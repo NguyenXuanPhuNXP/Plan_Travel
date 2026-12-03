@@ -8,6 +8,7 @@ const evidenceDir = fileURLToPath(new URL('../../private-evidence/', import.meta
 const types = ['food', 'stay', 'activity'];
 const units = { food: 'person', stay: 'night', activity: 'ticket' };
 const currencies = ['VND', 'USD'];
+const businessCategories = ['restaurant', 'food_stall', 'cafe', 'hotel', 'homestay', 'resort', 'tourism', 'entertainment', 'shopping', 'travel_service'];
 export const normalizePlaceName = value => String(value || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const fail = (status, message) => { throw { status, message }; };
 export const idOf = value => {
@@ -34,9 +35,12 @@ const list = (value, max = 12) => {
   if (!Array.isArray(value) || value.length > max) fail(400, 'Danh sách không hợp lệ.');
   return value.map(item => str(item, 200, true));
 };
-export function validateProfile(input) {
+export function validateProfile(input, options = {}) {
+  const locationOnly = options.registrationMethod === 'location_info' || input.registrationMethod === 'location_info';
   const type = str(input.type, 30, true);
   if (!types.includes(type)) fail(400, 'Loại hình không hợp lệ.');
+  const businessCategory = str(input.businessCategory || (type === 'food' ? 'restaurant' : type === 'stay' ? 'hotel' : 'tourism'), 30, true);
+  if (!businessCategories.includes(businessCategory)) fail(400, 'Danh mục kinh doanh không hợp lệ.');
   const currency = str(input.currency || 'VND', 3, true).toUpperCase();
   if (!currencies.includes(currency)) fail(400, 'Tiền tệ chỉ hỗ trợ VND hoặc USD.');
   const min = money(input.priceMin);
@@ -61,14 +65,17 @@ export function validateProfile(input) {
   if (clean.minAge != null && clean.minAge > 120) fail(400, 'Giới hạn tuổi không hợp lệ.');
   if (clean.suggestedMinutes != null && clean.suggestedMinutes > 10080) fail(400, 'Thời lượng gợi ý không hợp lệ.');
   for (const key of ['checkIn', 'checkOut']) if (clean[key] && !/^([01]\d|2[0-3]):[0-5]\d$/.test(clean[key])) fail(400, 'Giờ nhận/trả phòng cần định dạng HH:mm.');
-  const taxCode = str(input.taxCode, 30, true);
-  if (!/^\d{10}(?:-\d{3})?$/.test(taxCode) && taxCode !== 'Đã duyệt') fail(400, 'Mã số thuế cần 10 chữ số hoặc mã chi nhánh 10-3 chữ số.');
+  const openingHours = str(input.openingHours, 5);
+  const closingHours = str(input.closingHours, 5);
+  for (const value of [openingHours, closingHours]) if (value && !/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) fail(400, 'Giờ mở cửa cần định dạng HH:mm.');
+  const taxCode = locationOnly ? null : str(input.taxCode, 30, true);
+  if (!locationOnly && !/^\d{10}(?:-\d{3})?$/.test(taxCode) && taxCode !== 'Đã duyệt') fail(400, 'Mã số thuế cần 10 chữ số hoặc mã chi nhánh 10-3 chữ số.');
   return {
-    legalName: str(input.legalName, 200, true), taxCode,
+    legalName: locationOnly ? str(input.legalName || 'Chưa xác minh pháp lý', 200) : str(input.legalName, 200, true), taxCode, businessCategory,
     name: str(input.name, 200, true), address: str(input.address, 255, true),
     latitude: coordinate(input.latitude, 90), longitude: coordinate(input.longitude, 180),
-    type, contact: str(input.contact, 255, true), representativeProof: str(input.representativeProof, 1000, true),
-    description: str(input.description, 5000), openingHours: str(input.openingHours, 255),
+    type, contact: str(input.contact, 255, true), email: str(input.email, 255), representativeProof: locationOnly ? str(input.representativeProof, 1000) : str(input.representativeProof, 1000, true),
+    description: str(input.description, 5000), openingHours, closingHours,
     imageUrl: str(input.imageUrl, 500), gallery: input.gallery ? list(input.gallery, 20) : [],
     currency, priceMin: min, priceMax: max, priceUnit: `${currency}/${units[type]}`, attributes: clean
   };
@@ -130,8 +137,8 @@ export async function applyApproval(tx, application) {
     const category = await tx.categories.upsert({ where: { name: `business_${p.type}` }, create: { name: `business_${p.type}`, category_type: 'business' }, update: {} });
     await tx.businesses.update({ where: { id: businessId }, data: { name: p.name, address: p.address, latitude: p.latitude,
       longitude: p.longitude, category_id: category.id, business_type: p.type, contact: p.contact, detail: p.description,
-      opening_hours: p.openingHours, image_url: p.imageUrl || null, gallery: p.gallery,
-      price_min: p.priceMin, price_max: p.priceMax, price_unit: p.priceUnit, attributes: p.attributes } });
+      opening_hours: p.openingHours ? `${p.openingHours}${p.closingHours ? `-${p.closingHours}` : ''}` : null, image_url: p.imageUrl || null, gallery: p.gallery,
+      price_min: p.priceMin, price_max: p.priceMax, price_unit: p.priceUnit, attributes: { ...p.attributes, businessCategory: p.businessCategory, contactEmail: p.email } } });
     await tx.$executeRaw`UPDATE businesses SET geo_point = ST_SRID(POINT(${p.longitude}, ${p.latitude}), 4326) WHERE id = ${businessId}`;
     if (locationId) {
       await tx.locations.update({ where: { id: locationId }, data: { name: p.name, address: p.address, latitude: p.latitude, longitude: p.longitude, category: p.type } });
@@ -152,11 +159,11 @@ export async function applyApproval(tx, application) {
         locationId = (await tx.locations.findUnique({ where: { external_id: externalId }, select: { id: true } })).id;
       }
       const category = await tx.categories.upsert({ where: { name: `business_${p.type}` }, create: { name: `business_${p.type}`, category_type: 'business' }, update: {} });
-      await tx.$executeRaw`INSERT INTO businesses (category_id, location_id, name, address, latitude, longitude, geo_point, image_url, detail, opening_hours, business_type, contact, price_min, price_max, price_unit, attributes, gallery) VALUES (${category.id}, ${locationId}, ${p.name}, ${p.address}, ${p.latitude}, ${p.longitude}, ST_SRID(POINT(${p.longitude}, ${p.latitude}), 4326), ${p.imageUrl || null}, ${p.description}, ${p.openingHours}, ${p.type}, ${p.contact}, ${p.priceMin}, ${p.priceMax}, ${p.priceUnit}, ${JSON.stringify(p.attributes)}, ${JSON.stringify(p.gallery)})`;
+      await tx.$executeRaw`INSERT INTO businesses (category_id, location_id, name, address, latitude, longitude, geo_point, image_url, detail, opening_hours, business_type, contact, price_min, price_max, price_unit, attributes, gallery) VALUES (${category.id}, ${locationId}, ${p.name}, ${p.address}, ${p.latitude}, ${p.longitude}, ST_SRID(POINT(${p.longitude}, ${p.latitude}), 4326), ${p.imageUrl || null}, ${p.description}, ${p.openingHours ? `${p.openingHours}${p.closingHours ? `-${p.closingHours}` : ''}` : null}, ${p.type}, ${p.contact}, ${p.priceMin}, ${p.priceMax}, ${p.priceUnit}, ${JSON.stringify({ ...p.attributes, businessCategory: p.businessCategory, contactEmail: p.email })}, ${JSON.stringify(p.gallery)})`;
       businessId = (await tx.businesses.findUnique({ where: { location_id: locationId }, select: { id: true } })).id;
     } else if (application.kind === 'claim') {
       const category = await tx.categories.upsert({ where: { name: `business_${p.type}` }, create: { name: `business_${p.type}`, category_type: 'business' }, update: {} });
-      await tx.businesses.update({ where: { id: businessId }, data: { category_id: category.id, business_type: p.type, contact: p.contact, price_min: p.priceMin, price_max: p.priceMax, price_unit: p.priceUnit, attributes: p.attributes } });
+      await tx.businesses.update({ where: { id: businessId }, data: { category_id: category.id, business_type: p.type, contact: p.contact, price_min: p.priceMin, price_max: p.priceMax, price_unit: p.priceUnit, attributes: { ...p.attributes, businessCategory: p.businessCategory, contactEmail: p.email } } });
     }
     const activeOwner = await tx.business_managers.findFirst({ where: { business_id: businessId, status: 'active', NOT: { user_id: application.applicant_id } } });
     if (activeOwner) fail(409, 'Cơ sở đã có người quản lý. Hãy xử lý quyền hiện tại trước.');
