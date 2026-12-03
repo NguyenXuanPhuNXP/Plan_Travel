@@ -102,9 +102,52 @@ ThemeData travelTheme(Brightness brightness) {
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  final api = ApiClient();
-  await api.restore();
+  final ApiClient api;
+  try {
+    api = ApiClient();
+  } on ArgumentError {
+    runApp(
+      const StartupError(
+        'Kiểm tra API_BASE_URL trong mobile/.env rồi chạy lại với '
+        '--dart-define-from-file=.env. Bản release cần địa chỉ HTTPS.',
+      ),
+    );
+    return;
+  }
+  try {
+    await api.restore();
+  } on Exception {
+    api.dispose();
+    runApp(
+      const StartupError(
+        'Không đọc được phiên đăng nhập. Hãy đóng và mở lại PlanTravel.',
+      ),
+    );
+    return;
+  }
   runApp(PlanTravelApp(api: api));
+}
+
+class StartupError extends StatelessWidget {
+  final String message;
+  const StartupError(this.message, {super.key});
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    title: 'PlanTravel',
+    debugShowCheckedModeBanner: false,
+    theme: travelTheme(Brightness.light),
+    darkTheme: travelTheme(Brightness.dark),
+    home: Scaffold(
+      appBar: AppBar(title: const Text('PlanTravel')),
+      body: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: SelectableText(message),
+        ),
+      ),
+    ),
+  );
 }
 
 class PlanTravelApp extends StatelessWidget {
@@ -414,6 +457,7 @@ class _TripsPageState extends State<TripsPage> {
 
   @override
   Widget build(BuildContext context) => TravelHome(
+    api: widget.api,
     user: widget.api.user,
     trips: trips,
     loading: loading,
