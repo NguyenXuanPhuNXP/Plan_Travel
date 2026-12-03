@@ -55,22 +55,27 @@ router.get('/:id', optionalAuth, asyncHandler(async (req, res) => {
 router.use(authenticate, requireRoles('user', 'business'));
 router.post('/applications', asyncHandler(async (req, res) => {
   const kind = req.body.kind;
-  if (!['new', 'claim', 'change'].includes(kind)) fail(400, 'Loại hồ sơ không hợp lệ.');
-  const payload = validateProfile(req.body);
+  if (!['new', 'claim', 'change', 'tax_code', 'location_info'].includes(kind)) fail(400, 'Loại hồ sơ không hợp lệ.');
+  const payload = validateProfile(req.body, { registrationMethod: kind === 'location_info' ? 'location_info' : 'tax_code' });
   const locationId = req.body.locationId ? idOf(req.body.locationId) : null;
   const businessId = req.body.businessId ? idOf(req.body.businessId) : null;
   if (kind === 'claim' && !locationId) fail(400, 'Hãy chọn địa điểm có sẵn.');
   if (kind === 'change' && !businessId) fail(400, 'Hãy chọn cơ sở cần sửa.');
-  if (kind === 'new' && (locationId || businessId)) fail(400, 'Cơ sở mới không được gắn ID có sẵn.');
+  if (['new', 'tax_code', 'location_info'].includes(kind) && (locationId || businessId)) fail(400, 'Hồ sơ đăng ký mới không được gắn ID có sẵn.');
+  if (kind === 'location_info' && (req.body.taxCode || req.body.businessId || req.body.locationId)) fail(400, 'Đăng ký bằng thông tin chỉ dành cho địa điểm mới.');
   if (kind === 'claim') {
     const loc = await prisma.locations.findUnique({ where: { id: locationId } });
     if (!loc) fail(404, 'Không tìm thấy địa điểm.');
     const existing = await prisma.businesses.findUnique({ where: { location_id: locationId } });
     if (existing && await prisma.business_managers.findFirst({ where: { business_id: existing.id, status: 'active' } })) fail(409, 'Cơ sở đã có người quản lý.');
   }
-  if (kind === 'new') {
+  if (['new', 'tax_code', 'location_info'].includes(kind)) {
     const near = await prisma.locations.findMany({ where: { latitude: { gte: payload.latitude - 0.001, lte: payload.latitude + 0.001 }, longitude: { gte: payload.longitude - 0.001, lte: payload.longitude + 0.001 } }, take: 100, select: { id: true, name: true, latitude: true, longitude: true } });
     if (near.some(loc => normalizePlaceName(loc.name) === normalizePlaceName(payload.name) && distance(payload.latitude, payload.longitude, number(loc.latitude), number(loc.longitude)) < 100)) fail(409, 'Địa điểm có vẻ đã tồn tại. Hãy gửi yêu cầu quản lý cơ sở có sẵn.');
+    if (kind === 'location_info') {
+      const pending = await prisma.business_applications.findMany({ where: { kind: 'location_info', status: { in: ['draft', 'pending', 'needs_info'] } }, select: { payload: true }, take: 500 });
+      if (pending.some(item => normalizePlaceName(item.payload?.name) === normalizePlaceName(payload.name) && distance(payload.latitude, payload.longitude, number(item.payload?.latitude), number(item.payload?.longitude)) < 100)) fail(409, 'Địa điểm này đang có hồ sơ chờ xét duyệt.');
+    }
   }
   if (kind === 'change') await requireManager(req.user.id, businessId);
   const created = await prisma.business_applications.create({ data: { applicant_id: idOf(req.user.id), business_id: businessId, location_id: locationId, kind, payload } });
@@ -81,8 +86,8 @@ router.put('/applications/:id', asyncHandler(async (req, res) => {
   const app = await prisma.business_applications.findUnique({ where: { id } });
   if (!app || app.applicant_id !== idOf(req.user.id)) fail(404, 'Không tìm thấy hồ sơ.');
   if (!['draft', 'needs_info'].includes(app.status)) fail(409, 'Hồ sơ đã nộp không thể sửa.');
-  const payload = validateProfile(req.body);
-  const updated = await prisma.business_applications.update({ where: { id }, data: { payload } });
+  const payload = validateProfile(req.body, { registrationMethod: app.kind === 'location_info' ? 'location_info' : 'tax_code' });
+  const updated = await prisma.business_applications.update({ where: { id }, data: { payload }, include: { evidence: true } });
   res.json(applicationView(updated));
 }));
 router.post('/applications/:id/evidence', asyncHandler(async (req, res) => {
@@ -92,7 +97,7 @@ router.post('/applications/:id/evidence', asyncHandler(async (req, res) => {
   if (!['draft', 'needs_info'].includes(app.status)) fail(409, 'Hồ sơ đã nộp không thể thêm bằng chứng.');
   if (app.evidence.length >= 12) fail(400, 'Mỗi hồ sơ tối đa 12 tệp.');
   const evidence = await saveEvidence(id, req.body);
-  res.status(201).json({ id: String(evidence.id), kind: evidence.kind, filename: evidence.filename });
+  res.status(201).json({ id: String(evidence.id), kind: evidence.kind, filename: evidence.filename, mimeType: evidence.mime_type });
 }));
 router.get('/applications/:id/evidence/:evidenceId', asyncHandler(async (req, res) => {
   const app = await prisma.business_applications.findUnique({ where: { id: idOf(req.params.id) } });
@@ -110,7 +115,10 @@ router.post('/applications/:id/submit', asyncHandler(async (req, res) => {
     if (app.status === 'pending') return app;
     if (!['draft', 'needs_info'].includes(app.status)) fail(409, 'Trạng thái hồ sơ không cho phép gửi lại.');
     const kinds = new Set(app.evidence.map(e => e.kind));
-    if (!kinds.has('operation') || !kinds.has('representative') || !kinds.has('legal')) fail(400, 'Cần giấy tờ pháp lý, ảnh hoạt động và bằng chứng quyền đại diện.');
+    if (app.kind === 'location_info') {
+      if (app.payload.taxCode || app.payload.legalName === 'Đã duyệt') fail(400, 'Hồ sơ location-info không được chứa thông tin MST đã xác minh.');
+      if (app.evidence.filter(e => e.kind === 'operation').length < 3) fail(400, 'Cần tối thiểu 3 ảnh thực tế của địa điểm.');
+    } else if (!kinds.has('operation') || !kinds.has('representative') || !kinds.has('legal')) fail(400, 'Cần giấy tờ pháp lý, ảnh hoạt động và bằng chứng quyền đại diện.');
     const updated = await tx.business_applications.update({ where: { id }, data: { status: 'pending' } });
     await tx.business_application_events.create({ data: { application_id: id, actor_id: userId, action: 'submitted' } });
     return updated;

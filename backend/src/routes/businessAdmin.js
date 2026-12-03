@@ -20,7 +20,8 @@ router.get('/stats', asyncHandler(async (_req, res) => {
 }));
 router.get('/applications', asyncHandler(async (req, res) => {
   const status = req.query.status ? String(req.query.status) : undefined;
-  const rows = await prisma.business_applications.findMany({ where: status ? { status } : {}, orderBy: { created_at: 'desc' }, take: 100, include });
+  const method = req.query.registrationMethod ? String(req.query.registrationMethod) : undefined;
+  const rows = await prisma.business_applications.findMany({ where: { ...(status ? { status } : {}), ...(method ? { kind: method } : {}) }, orderBy: { created_at: 'desc' }, take: 100, include });
   res.json(rows.map(applicationView));
 }));
 router.get('/applications/:id', asyncHandler(async (req, res) => {
