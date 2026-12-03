@@ -3,12 +3,14 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'api_client.dart';
 import 'brand_logo.dart';
+import 'feature_widgets.dart';
 import 'web_destinations.dart';
-import 'web_feature_preview.dart';
+import 'web_feature_page.dart';
 import 'travel_cover.dart';
 
 class TravelHome extends StatefulWidget {
   final Json? user;
+  final ApiClient? api;
   final List<Json> trips;
   final bool loading, hasMore;
   final Object? error;
@@ -19,6 +21,7 @@ class TravelHome extends StatefulWidget {
   const TravelHome({
     super.key,
     required this.user,
+    this.api,
     required this.trips,
     required this.loading,
     required this.hasMore,
@@ -37,12 +40,20 @@ class TravelHome extends StatefulWidget {
 class _TravelHomeState extends State<TravelHome> {
   int tab = 0, filter = 0;
   String query = '';
+  List<Json>? locations;
+  Object? locationError;
+  bool searchingLocations = false;
+  int locationRequest = 0;
   static const destinations = webDestinations;
 
   void openFeature(WebFeature feature) => Navigator.push(
     context,
     MaterialPageRoute<void>(
-      builder: (_) => WebFeaturePreview(feature: feature, user: widget.user),
+      builder: (_) => WebFeaturePage(
+        feature: feature,
+        api: widget.api,
+        onTripChanged: widget.refresh,
+      ),
     ),
   );
 
@@ -462,6 +473,35 @@ class _TravelHomeState extends State<TravelHome> {
       ),
   ];
 
+  Future<void> searchLocations() async {
+    final api = widget.api;
+    if (api == null || query.isEmpty) return;
+    final request = ++locationRequest;
+    setState(() {
+      searchingLocations = true;
+      locationError = null;
+      locations = null;
+    });
+    try {
+      final queryString = Uri(queryParameters: {'region': query, 'limit': '20'})
+          .query;
+      final result = records(
+        await api.request('GET', '/locations?$queryString'),
+      );
+      if (mounted && request == locationRequest) {
+        setState(() => locations = result);
+      }
+    } catch (failure) {
+      if (mounted && request == locationRequest) {
+        setState(() => locationError = failure);
+      }
+    } finally {
+      if (mounted && request == locationRequest) {
+        setState(() => searchingLocations = false);
+      }
+    }
+  }
+
   Widget explore() {
     final active = widget.trips
         .where((t) => t['executionStatus'] == 'active')
@@ -494,11 +534,22 @@ class _TravelHomeState extends State<TravelHome> {
           ),
           const SizedBox(height: 24),
           TextField(
-            onChanged: (value) => setState(() => query = value.trim()),
+            onChanged: (value) => setState(() {
+              query = value.trim();
+              locationRequest++;
+              locations = null;
+              locationError = null;
+              searchingLocations = false;
+            }),
+            onSubmitted: (_) => searchLocations(),
             textInputAction: TextInputAction.search,
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               hintText: 'Tìm điểm đến',
-              prefixIcon: Icon(Icons.search_rounded),
+              prefixIcon: IconButton(
+                onPressed: searchLocations,
+                tooltip: 'Tìm địa điểm',
+                icon: const Icon(Icons.search_rounded),
+              ),
             ),
           ),
           if (query.isEmpty) ...[
@@ -542,8 +593,27 @@ class _TravelHomeState extends State<TravelHome> {
               ),
             ),
           ],
+          if (query.isNotEmpty && widget.api != null) ...[
+            if (searchingLocations) const LinearProgressIndicator(),
+            if (locationError != null) Text(locationError.toString()),
+            if (locations?.isEmpty == true)
+              const ListTile(title: Text('Không tìm thấy địa điểm phù hợp.')),
+            for (final place in locations ?? <Json>[])
+              ListTile(
+                leading: const Icon(Icons.place_outlined),
+                title: Text(place['name'].toString()),
+                subtitle: Text(
+                  (place['address'] ?? place['region'] ?? '').toString(),
+                ),
+                trailing: IconButton(
+                  tooltip: 'Lập kế hoạch',
+                  icon: const Icon(Icons.add),
+                  onPressed: () => widget.createPlan(place['name'].toString()),
+                ),
+              ),
+          ],
           heading(
-            'Điểm đến dành cho bạn',
+            'Điểm đến gợi ý',
             caption: 'Khám phá Việt Nam, từng hành trình.',
           ),
           for (final d in matches)
@@ -911,10 +981,14 @@ class _TravelHomeState extends State<TravelHome> {
           dashboard(),
           explore(),
           trips(),
-          const WebFeaturePreview(
-            feature: WebFeature.community,
-            embedded: true,
-          ),
+          tab == 3
+              ? WebFeaturePage(
+                  feature: WebFeature.community,
+                  api: widget.api,
+                  onTripChanged: widget.refresh,
+                  embedded: true,
+                )
+              : const SizedBox.shrink(),
           profile(),
         ],
       ),

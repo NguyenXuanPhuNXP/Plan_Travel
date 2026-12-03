@@ -53,7 +53,9 @@ class ApiClient extends ChangeNotifier {
   }
 
   Future<void> restore() async {
-    final saved = await _storage.read(key: 'plantravel_session');
+    final saved = await _storage
+        .read(key: 'plantravel_session')
+        .timeout(const Duration(seconds: 8));
     if (saved == null) return;
     try {
       _session = jsonDecode(saved) as Json;
@@ -74,6 +76,20 @@ class ApiClient extends ChangeNotifier {
     _generation++;
     _session = null;
     await _storage.delete(key: 'plantravel_session');
+    notifyListeners();
+  }
+
+  Future<void> updateSessionUser(Json user) async {
+    final session = _session;
+    if (session == null ||
+        session['user']['id'].toString() != user['id'].toString()) {
+      return;
+    }
+    _session = {...session, 'user': user};
+    await _storage.write(
+      key: 'plantravel_session',
+      value: jsonEncode(_session),
+    );
     notifyListeners();
   }
 

@@ -4,7 +4,7 @@ Flutter companion app for personal trip execution and opt-in group location shar
 
 The initial mobile design uses Android Material controls and follows the system light or dark theme. The trip list puts an active trip first. Within a trip, the next stop stands out from the other stops, and the group map stays one tap away.
 
-The redesigned home has Home, Explore, Trips, Feed and Profile tabs, the web wordmark, a matching Android launcher/splash/notification mark, a traveler menu, and destination content/photos shared with the web. The additional AI, feed, business, settings and inbox screens are explicitly labeled UI prototypes and do not submit data. Destination sheets still open the real prefilled plan editor. Design references, preview instructions and verification notes are in [design/RESEARCH.md](design/RESEARCH.md). Run `flutter run -t tool/design_preview.dart` for an isolated sample with no backend requests; run `flutter run --dart-define-from-file=.env` for the real app.
+The home has Home, Explore, Trips, Feed and Profile tabs. The production entry point uses the Express API for location search, AI planning, community posts, business listings and applications, account settings, notifications, and chat. The Explore recommendations use curated destination content and open the prefilled plan editor. Run `flutter run -t tool/design_preview.dart` for the isolated visual sample or `flutter run --dart-define-from-file=.env` for the connected app.
 
 ## Run
 
@@ -16,7 +16,7 @@ flutter pub get
 flutter run --dart-define-from-file=.env
 ```
 
-`10.0.2.2` reaches the development computer from the Android emulator. For a physical phone use the computer's LAN address and allow the API port through its firewall. HTTP is enabled only in Android debug builds. Release requires an HTTPS API and your own signing key; no release signing secrets are checked in.
+`10.0.2.2` reaches the development computer from the Android emulator. Debug runs launched without Dart defines use `http://10.0.2.2:5000/api` and OpenStreetMap. Use the command above to load custom settings. For a physical phone use the computer's LAN address and allow the API port through its firewall. HTTP is enabled only in Android debug builds. Release requires an HTTPS API and your own signing key; no release signing secrets are checked in.
 
 For native Google sign-in, register Android package `vn.plantravel.plantravel_mobile` and its signing certificate in Google Cloud. Set `GOOGLE_SERVER_CLIENT_ID` in `.env` to your Web/server OAuth client ID:
 
@@ -33,7 +33,11 @@ Configuration lives in `mobile/.env` (ignored by Git); `mobile/.env.example` lis
 
 - Password registration/sign-in and native Google sign-in; credentials stored with Flutter Secure Storage. Concurrent 401 responses share one refresh, and account changes cannot be overwritten by an older refresh.
 - Paginated trip list, basic manual plan creation/editing (name, destination, custom stops), and viewing existing web plans. Editing preserves fields not exposed in the basic editor.
-- Start a personal execution, follow the snapshotted stops, mark arrival/completion/skip, and finish. Progress is committed only after server acknowledgement. The complete web planner, AI planner, community, chat and business interfaces remain available on the web; they have not been recreated as Flutter screens.
+- Generate and save itineraries from the AI planner. The app labels server responses that use rule-based scheduling.
+- Browse the community feed, publish a saved plan, copy it to your trips, comment and rate.
+- Browse tourism businesses, verify a visit using GPS, leave a review, and submit a new business application with supporting files.
+- Edit profile information and notification preferences, change your password, respond to friend requests, and send direct and group messages. Pull to refresh or use the conversation refresh button to load new messages.
+- Start a personal execution, follow the snapshotted stops, mark arrival/completion/skip, and finish. Progress is committed only after server acknowledgement.
 - Group map with the latest shared location, capture time, accuracy and a stale label after two minutes. Group positions refresh every 15 seconds only while the execution screen is visible.
 - Opt-in native Android foreground location service, started from the visible app, with a persistent notification and **Dừng chia sẻ** action. It requests new GPS/network fixes and attempts upload every 30 seconds when a fresh sample exists. It holds only the latest sample in memory and a scoped 24-hour upload capability, not account access/refresh tokens.
 - Leaving the execution screen or locking the phone keeps the service running. Stop, finish and logout clear the sharing session; the server also cancels a removed member's active execution and rejects its uploads. Expired/revoked capabilities stop the service.

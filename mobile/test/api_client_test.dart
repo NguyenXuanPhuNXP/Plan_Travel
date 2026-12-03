@@ -10,6 +10,12 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
 
+  test('Debug without API defines uses the Android emulator backend', () {
+    final api = ApiClient();
+    addTearDown(api.dispose);
+    expect(api.base, 'http://10.0.2.2:5000/api');
+  });
+
   test('API configuration rejects missing or malformed base URLs', () {
     for (final base in [
       '',
