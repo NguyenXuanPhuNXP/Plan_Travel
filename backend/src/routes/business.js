@@ -3,6 +3,8 @@ import prisma from '../config/db.js';
 import { authenticate, optionalAuth, requireRoles } from '../middleware/authMiddleware.js';
 import { asyncHandler } from '../middleware/asyncHandler.js';
 import { idOf, validateProfile, publicBusiness, applicationView, requireManager, saveEvidence, readEvidence, normalizePlaceName } from '../services/businessService.js';
+import { checkBusinessInformation, verificationRequestView } from '../services/businessVerificationService.js';
+import { createNotification } from '../services/notificationService.js';
 
 const router = express.Router();
 const fail = (status, message) => { throw { status, message }; };
@@ -36,7 +38,7 @@ router.get('/', optionalAuth, asyncHandler(async (req, res) => {
 router.get('/mine', authenticate, requireRoles('user', 'business'), asyncHandler(async (req, res) => {
   const [managers, applications] = await Promise.all([
     prisma.business_managers.findMany({ where: { user_id: idOf(req.user.id) }, include: { business: true } }),
-    prisma.business_applications.findMany({ where: { applicant_id: idOf(req.user.id) }, orderBy: { created_at: 'desc' }, include: { evidence: true, events: { orderBy: { created_at: 'asc' } } } })
+    prisma.business_applications.findMany({ where: { applicant_id: idOf(req.user.id) }, orderBy: { created_at: 'desc' }, include: { evidence: true, events: { orderBy: { created_at: 'asc' } }, matching_results: true } })
   ]);
   res.json({ businesses: managers.map(m => ({ ...publicBusiness(m.business), managementStatus: m.status })), applications: applications.map(applicationView) });
 }));
@@ -85,16 +87,26 @@ router.put('/applications/:id', asyncHandler(async (req, res) => {
   const id = idOf(req.params.id);
   const app = await prisma.business_applications.findUnique({ where: { id } });
   if (!app || app.applicant_id !== idOf(req.user.id)) fail(404, 'Không tìm thấy hồ sơ.');
-  if (!['draft', 'needs_info'].includes(app.status)) fail(409, 'Hồ sơ đã nộp không thể sửa.');
+  if (!['draft', 'checked', 'needs_info'].includes(app.status)) fail(409, 'Hồ sơ đã nộp không thể sửa.');
   const payload = validateProfile(req.body, { registrationMethod: app.kind === 'location_info' ? 'location_info' : 'tax_code' });
-  const updated = await prisma.business_applications.update({ where: { id }, data: { payload }, include: { evidence: true } });
+  const taxFieldsChanged = app.kind === 'tax_code' && ['taxCode', 'legalName', 'address'].some(field => String(app.payload?.[field] ?? '') !== String(payload[field] ?? ''));
+    const updated = await prisma.business_applications.update({ where: { id }, data: { payload, ...(taxFieldsChanged ? { status: 'draft', tax_lookup_status: null, tax_lookup_data: null, tax_lookup_at: null, matching_status: null, matching_summary: null, matching_at: null, ai_result: null, ai_status: 'idle', ai_error: null, ai_last_analyzed_at: null } : {}) }, include: { evidence: true, matching_results: true } });
   res.json(applicationView(updated));
+}));
+router.post('/applications/:id/check-information', asyncHandler(async (req, res) => {
+  const app = await checkBusinessInformation(req.params.id, req.user.id);
+  res.json(applicationView(app));
+}));
+router.get('/applications/:id/matching-results', asyncHandler(async (req, res) => {
+  const app = await prisma.business_applications.findUnique({ where: { id: idOf(req.params.id) }, include: { matching_results: true } });
+  if (!app || app.applicant_id !== idOf(req.user.id)) fail(404, 'Không tìm thấy hồ sơ.');
+  res.json({ status: app.matching_status, summary: app.matching_summary, checkedAt: app.matching_at, results: applicationView(app).matchingResults });
 }));
 router.post('/applications/:id/evidence', asyncHandler(async (req, res) => {
   const id = idOf(req.params.id);
   const app = await prisma.business_applications.findUnique({ where: { id }, include: { evidence: true } });
   if (!app || app.applicant_id !== idOf(req.user.id)) fail(404, 'Không tìm thấy hồ sơ.');
-  if (!['draft', 'needs_info'].includes(app.status)) fail(409, 'Hồ sơ đã nộp không thể thêm bằng chứng.');
+  if (!['draft', 'needs_info', 'verification_required', 'verification_in_progress'].includes(app.status)) fail(409, 'Hồ sơ đã nộp không thể thêm bằng chứng.');
   if (app.evidence.length >= 12) fail(400, 'Mỗi hồ sơ tối đa 12 tệp.');
   const evidence = await saveEvidence(id, req.body);
   res.status(201).json({ id: String(evidence.id), kind: evidence.kind, filename: evidence.filename, mimeType: evidence.mime_type });
@@ -113,7 +125,9 @@ router.post('/applications/:id/submit', asyncHandler(async (req, res) => {
     const app = await tx.business_applications.findUnique({ where: { id }, include: { evidence: true } });
     if (!app || app.applicant_id !== userId) fail(404, 'Không tìm thấy hồ sơ.');
     if (app.status === 'pending') return app;
-    if (!['draft', 'needs_info'].includes(app.status)) fail(409, 'Trạng thái hồ sơ không cho phép gửi lại.');
+    if (app.kind === 'tax_code' && !['checked', 'needs_info', 'verification_submitted'].includes(app.status)) fail(409, 'Hãy kiểm tra và đối chiếu MST trước khi gửi hồ sơ.');
+    if (app.kind === 'tax_code' && ['MISMATCHED', 'PARTIAL_MATCH'].includes(app.matching_status) && !String(app.payload?.userExplanation || '').trim()) fail(400, 'Hãy nhập nội dung giải trình cho các thông tin chưa trùng khớp.');
+    if (!['draft', 'checked', 'needs_info', 'verification_submitted'].includes(app.status)) fail(409, 'Trạng thái hồ sơ không cho phép gửi lại.');
     const kinds = new Set(app.evidence.map(e => e.kind));
     if (app.kind === 'location_info') {
       if (app.payload.taxCode || app.payload.legalName === 'Đã duyệt') fail(400, 'Hồ sơ location-info không được chứa thông tin MST đã xác minh.');
@@ -124,6 +138,40 @@ router.post('/applications/:id/submit', asyncHandler(async (req, res) => {
     return updated;
   });
   res.json(applicationView(result));
+}));
+router.get('/applications/:id/verification-requests', asyncHandler(async (req, res) => {
+  const app = await prisma.business_applications.findUnique({ where: { id: idOf(req.params.id) } });
+  if (!app || app.applicant_id !== idOf(req.user.id)) fail(404, 'Không tìm thấy hồ sơ.');
+  const rows = await prisma.business_verification_requests.findMany({ where: { application_id: app.id }, orderBy: { created_at: 'desc' }, include: { items: true } });
+  res.json(rows.map(verificationRequestView));
+}));
+router.get('/verification-requests/:requestId', asyncHandler(async (req, res) => {
+  const request = await prisma.business_verification_requests.findUnique({ where: { id: idOf(req.params.requestId) }, include: { items: true, application: true } });
+  if (!request || request.user_id !== idOf(req.user.id)) fail(404, 'Không tìm thấy yêu cầu xác minh.');
+  res.json(verificationRequestView(request));
+}));
+router.post('/verification-requests/:requestId/items/:itemId/submit', asyncHandler(async (req, res) => {
+  const request = await prisma.business_verification_requests.findUnique({ where: { id: idOf(req.params.requestId) }, include: { items: true } });
+  const item = request?.items.find(row => row.id === idOf(req.params.itemId));
+  if (!request || request.user_id !== idOf(req.user.id) || !item) fail(404, 'Không tìm thấy bước xác minh.');
+  if (!['OPEN', 'IN_PROGRESS', 'NEED_RESUBMISSION'].includes(request.status)) fail(409, 'Yêu cầu xác minh không còn nhận kết quả.');
+  const resultReference = req.body.resultReference && typeof req.body.resultReference === 'object' ? req.body.resultReference : { note: String(req.body.note || '').trim() };
+  const updated = await prisma.business_verification_request_items.update({ where: { id: item.id }, data: { status: 'SUBMITTED', result_reference: resultReference, submitted_at: new Date() } });
+  res.json({ id: String(updated.id), status: updated.status, submittedAt: updated.submitted_at });
+}));
+router.post('/verification-requests/:requestId/complete', asyncHandler(async (req, res) => {
+  const request = await prisma.business_verification_requests.findUnique({ where: { id: idOf(req.params.requestId) }, include: { items: true } });
+  if (!request || request.user_id !== idOf(req.user.id)) fail(404, 'Không tìm thấy yêu cầu xác minh.');
+  if (request.items.some(item => item.is_required && !['SUBMITTED', 'PASSED'].includes(item.status))) fail(400, 'Bạn chưa hoàn thành toàn bộ yêu cầu bắt buộc.');
+  const updated = await prisma.$transaction(async tx => {
+    const row = await tx.business_verification_requests.update({ where: { id: request.id }, data: { status: 'SUBMITTED', completed_at: new Date() }, include: { items: true } });
+    await tx.business_applications.update({ where: { id: request.application_id }, data: { status: 'verification_submitted', verification_status: 'SUBMITTED' } });
+    await tx.business_application_events.create({ data: { application_id: request.application_id, actor_id: idOf(req.user.id), action: 'verification_submitted', reason: 'Người dùng đã gửi kết quả xác minh giai đoạn 2.' } });
+    return row;
+  });
+  const admins = await prisma.users.findMany({ where: { role: 'admin', is_active: true }, select: { id: true } });
+  await Promise.all(admins.map(admin => createNotification({ userId: admin.id, type: 'business_verification', title: 'Người dùng đã hoàn thành xác minh bổ sung', message: `Hồ sơ Business #${request.application_id} đã gửi kết quả xác minh giai đoạn 2.` })));
+  res.json(verificationRequestView(updated));
 }));
 router.get('/:id/dashboard', asyncHandler(async (req, res) => {
   const id = idOf(req.params.id);
