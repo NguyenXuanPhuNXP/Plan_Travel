@@ -4,11 +4,12 @@ import { authenticate } from '../middleware/authMiddleware.js';
 import { adminOnly } from '../middleware/adminMiddleware.js';
 import { asyncHandler } from '../middleware/asyncHandler.js';
 import { idOf, applicationView, publicBusiness, readEvidence, applyApproval, analyzeApplication } from '../services/businessService.js';
+import { createVerificationRequest, verificationRequestView } from '../services/businessVerificationService.js';
 
 const router = express.Router();
 router.use(authenticate, adminOnly);
 const fail = (status, message) => { throw { status, message }; };
-const include = { evidence: true, events: { orderBy: { created_at: 'asc' } } };
+const include = { evidence: true, events: { orderBy: { created_at: 'asc' } }, matching_results: true };
 
 router.get('/stats', asyncHandler(async (_req, res) => {
   const [total, pending, active, checkins, reviews] = await Promise.all([
@@ -36,6 +37,22 @@ router.get('/applications/:id/evidence/:evidenceId', asyncHandler(async (req, re
   res.send(await readEvidence(e.storage_key));
 }));
 router.post('/applications/:id/analyze', asyncHandler(async (req, res) => res.json(await analyzeApplication(idOf(req.params.id)))));
+router.post('/applications/:id/request-verification', asyncHandler(async (req, res) => {
+  res.status(201).json(await createVerificationRequest({ applicationId: req.params.id, adminId: req.user.id, reason: req.body.reason, instructions: req.body.instructions, items: req.body.items, dueAt: req.body.dueAt }));
+}));
+router.get('/applications/:id/verification-requests', asyncHandler(async (req, res) => {
+  const rows = await prisma.business_verification_requests.findMany({ where: { application_id: idOf(req.params.id) }, orderBy: { created_at: 'desc' }, include: { items: true } });
+  res.json(rows.map(verificationRequestView));
+}));
+router.patch('/verification-items/:itemId/review', asyncHandler(async (req, res) => {
+  const status = String(req.body.status || '').toUpperCase();
+  if (!['PASSED', 'FAILED', 'NEED_RESUBMISSION', 'CANCELLED'].includes(status)) fail(400, 'Trạng thái bước xác minh không hợp lệ.');
+  const item = await prisma.business_verification_request_items.findUnique({ where: { id: idOf(req.params.itemId) }, include: { request: true } });
+  if (!item) fail(404, 'Không tìm thấy bước xác minh.');
+  const updated = await prisma.business_verification_request_items.update({ where: { id: item.id }, data: { status, reviewed_by: idOf(req.user.id), reviewed_at: new Date(), review_note: String(req.body.note || '').trim() || null } });
+  await prisma.business_application_events.create({ data: { application_id: item.request.application_id, actor_id: idOf(req.user.id), action: 'verification_item_reviewed', reason: `${item.title}: ${status}` } });
+  res.json({ id: String(updated.id), status: updated.status, note: updated.review_note });
+}));
 router.post('/applications/:id/decision', asyncHandler(async (req, res) => {
   const id = idOf(req.params.id), actorId = idOf(req.user.id), action = req.body.action;
   if (!['approve', 'reject', 'needs_info'].includes(action)) fail(400, 'Quyết định không hợp lệ.');
@@ -48,7 +65,7 @@ router.post('/applications/:id/decision', asyncHandler(async (req, res) => {
     if (!app) fail(404, 'Không tìm thấy hồ sơ.');
     const status = action === 'approve' ? 'approved' : action === 'reject' ? 'rejected' : 'needs_info';
     if (app.status === status) return app;
-    if (app.status !== 'pending') fail(409, 'Hồ sơ không còn chờ duyệt.');
+    if (!['pending', 'checked', 'verification_submitted'].includes(app.status)) fail(409, 'Hồ sơ không còn chờ duyệt.');
     let ids = {};
     if (action === 'approve') ids = await applyApproval(tx, app);
     if (action === 'approve' && app.kind !== 'change') {

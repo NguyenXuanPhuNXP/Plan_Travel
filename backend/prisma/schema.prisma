@@ -312,6 +312,9 @@ model users {
   business_managers   business_managers[]
   business_applications business_applications[]
   business_reviews_reported business_review_reports[]
+  business_verification_user business_verification_requests[] @relation("business_verification_user")
+  business_verification_requester business_verification_requests[] @relation("business_verification_requester")
+  business_verification_reviewer business_verification_request_items[] @relation("business_verification_reviewer")
 }
 
 model trip_posts {
@@ -430,7 +433,19 @@ model business_applications {
   ai_result      Json?
   ai_status      String    @default("idle") @db.VarChar(20)
   ai_error       String?   @db.Text
+  ai_last_analyzed_at DateTime? @db.Timestamp(0)
   decision_reason String?  @db.Text
+  tax_lookup_status String? @db.VarChar(30)
+  tax_lookup_provider String? @db.VarChar(80)
+  tax_lookup_data Json?
+  tax_lookup_at DateTime? @db.Timestamp(0)
+  matching_status String? @db.VarChar(30)
+  matching_summary Json?
+  matching_at DateTime? @db.Timestamp(0)
+  submitted_data_version Int @default(0)
+  current_verification_stage Int @default(1)
+  stage_two_required Boolean @default(false)
+  verification_status String? @db.VarChar(30)
   created_at     DateTime  @default(now()) @db.Timestamp(0)
   updated_at     DateTime  @updatedAt @db.Timestamp(0)
   applicant      users     @relation(fields: [applicant_id], references: [id], onDelete: Cascade)
@@ -438,8 +453,63 @@ model business_applications {
   location       locations? @relation(fields: [location_id], references: [id], onDelete: SetNull)
   evidence       business_evidence[]
   events         business_application_events[]
+  matching_results business_matching_results[]
+  verification_requests business_verification_requests[]
   @@index([status, created_at])
   @@index([applicant_id, status])
+}
+
+model business_matching_results {
+  id             BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
+  application_id BigInt   @db.UnsignedBigInt
+  field_name     String   @db.VarChar(60)
+  submitted_value String? @db.Text
+  official_value String? @db.Text
+  matching_status String  @db.VarChar(30)
+  matching_method String? @db.VarChar(60)
+  explanation    String?  @db.Text
+  suggested_value String? @db.Text
+  data_version   Int      @default(0)
+  created_at     DateTime @default(now()) @db.Timestamp(0)
+  application    business_applications @relation(fields: [application_id], references: [id], onDelete: Cascade)
+  @@index([application_id, field_name])
+}
+
+model business_verification_requests {
+  id             BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
+  application_id BigInt   @db.UnsignedBigInt
+  user_id        BigInt   @db.UnsignedBigInt
+  requested_by   BigInt   @db.UnsignedBigInt
+  reason         String   @db.Text
+  instructions   String?  @db.Text
+  status         String   @default("OPEN") @db.VarChar(30)
+  due_at         DateTime? @db.Timestamp(0)
+  created_at     DateTime @default(now()) @db.Timestamp(0)
+  completed_at   DateTime? @db.Timestamp(0)
+  application    business_applications @relation(fields: [application_id], references: [id], onDelete: Cascade)
+  user           users @relation("business_verification_user", fields: [user_id], references: [id], onDelete: Cascade)
+  requester      users @relation("business_verification_requester", fields: [requested_by], references: [id], onDelete: Cascade)
+  items          business_verification_request_items[]
+  @@index([application_id, status])
+  @@index([user_id, status])
+}
+
+model business_verification_request_items {
+  id             BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
+  request_id     BigInt   @db.UnsignedBigInt
+  verification_type String @db.VarChar(50)
+  title          String   @db.VarChar(255)
+  description    String?  @db.Text
+  is_required    Boolean  @default(true)
+  status         String   @default("NOT_STARTED") @db.VarChar(30)
+  result_reference Json?
+  submitted_at   DateTime? @db.Timestamp(0)
+  reviewed_by    BigInt?
+  reviewed_at    DateTime? @db.Timestamp(0)
+  review_note    String?  @db.Text
+  request        business_verification_requests @relation(fields: [request_id], references: [id], onDelete: Cascade)
+  reviewer       users? @relation("business_verification_reviewer", fields: [reviewed_by], references: [id], onDelete: SetNull)
+  @@index([request_id, status])
 }
 
 model business_evidence {

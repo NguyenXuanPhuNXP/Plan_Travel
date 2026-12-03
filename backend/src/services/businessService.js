@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { GoogleGenerativeAI } from '@google/generative-ai';
 
 const evidenceDir = fileURLToPath(new URL('../../private-evidence/', import.meta.url));
 const types = ['food', 'stay', 'activity'];
@@ -75,7 +76,7 @@ export function validateProfile(input, options = {}) {
     name: str(input.name, 200, true), address: str(input.address, 255, true),
     latitude: coordinate(input.latitude, 90), longitude: coordinate(input.longitude, 180),
     type, contact: str(input.contact, 255, true), email: str(input.email, 255), representativeProof: locationOnly ? str(input.representativeProof, 1000) : str(input.representativeProof, 1000, true),
-    description: str(input.description, 5000), openingHours, closingHours,
+    description: str(input.description, 5000), userExplanation: str(input.userExplanation, 2000), openingHours, closingHours,
     imageUrl: str(input.imageUrl, 500), gallery: input.gallery ? list(input.gallery, 20) : [],
     currency, priceMin: min, priceMax: max, priceUnit: `${currency}/${units[type]}`, attributes: clean
   };
@@ -90,7 +91,12 @@ export function publicBusiness(b) {
 export function applicationView(a) {
   return { id: String(a.id), applicantId: String(a.applicant_id), businessId: a.business_id ? String(a.business_id) : null,
     locationId: a.location_id ? String(a.location_id) : null, kind: a.kind, status: a.status,
-    payload: a.payload, aiResult: a.ai_result, aiStatus: a.ai_status, aiError: a.ai_error,
+    payload: a.payload, aiResult: a.ai_result, aiStatus: a.ai_status, aiError: a.ai_error, aiLastAnalyzedAt: a.ai_last_analyzed_at,
+    taxLookup: a.tax_lookup_status ? { status: a.tax_lookup_status, provider: a.tax_lookup_provider, data: a.tax_lookup_data, checkedAt: a.tax_lookup_at } : null,
+    matchingStatus: a.matching_status, matchingSummary: a.matching_summary, matchingAt: a.matching_at,
+    submittedDataVersion: a.submitted_data_version, currentVerificationStage: a.current_verification_stage,
+    stageTwoRequired: a.stage_two_required, verificationStatus: a.verification_status,
+    matchingResults: a.matching_results?.map(item => ({ id: String(item.id), field: item.field_name, submittedValue: item.submitted_value, officialValue: item.official_value, status: item.matching_status, method: item.matching_method, explanation: item.explanation, suggestedValue: item.suggested_value, dataVersion: item.data_version, createdAt: item.created_at })) || [],
     reason: a.decision_reason, createdAt: a.created_at, updatedAt: a.updated_at,
     evidence: a.evidence?.map(e => ({ id: String(e.id), kind: e.kind, filename: e.filename, mimeType: e.mime_type })) || [],
     events: a.events?.map(e => ({ action: e.action, actorId: String(e.actor_id), reason: e.reason, at: e.created_at })) || [] };
@@ -175,25 +181,72 @@ export async function applyApproval(tx, application) {
 export async function analyzeApplication(applicationId) {
   const app = await prisma.business_applications.findUnique({ where: { id: applicationId }, include: { evidence: true } });
   if (!app) fail(404, 'Không tìm thấy hồ sơ.');
-  if (app.ai_status === 'running' && app.updated_at > new Date(Date.now() - 120_000)) fail(409, 'Hồ sơ đang được phân tích.');
-  if (['done', 'failed'].includes(app.ai_status) && app.updated_at > new Date(Date.now() - 60_000)) fail(429, 'Vui lòng chờ 60 giây trước khi phân tích lại.');
-  await prisma.business_applications.update({ where: { id: applicationId }, data: { ai_status: 'running', ai_error: null } });
+  if (app.ai_status === 'running' && app.ai_last_analyzed_at > new Date(Date.now() - 120_000)) fail(409, 'Hồ sơ đang được phân tích.');
+  if (['done', 'failed'].includes(app.ai_status) && app.ai_last_analyzed_at > new Date(Date.now() - 60_000)) fail(429, 'Vui lòng chờ 60 giây trước khi phân tích lại hồ sơ này.');
+  await prisma.business_applications.update({ where: { id: applicationId }, data: { ai_status: 'running', ai_error: null, ai_last_analyzed_at: new Date() } });
   try {
     if (!process.env.GEMINI_API_KEY) throw new Error('Chưa cấu hình GEMINI_API_KEY. Admin có thể xét duyệt thủ công.');
-    const { GoogleGenerativeAI } = await import('@google/generative-ai');
     const files = await Promise.all(app.evidence.filter(e => e.mime_type.startsWith('image/')).slice(0, 3).map(async e => ({ inlineData: { mimeType: e.mime_type, data: (await readEvidence(e.storage_key)).toString('base64') } })));
     if (!files.length) throw new Error('Chưa có ảnh chứng minh để AI đọc. Admin có thể xét duyệt thủ công.');
-    const model = new GoogleGenerativeAI(process.env.GEMINI_API_KEY).getGenerativeModel({ model: process.env.BUSINESS_AI_MODEL || 'gemini-2.0-flash' });
-    const prompt = `Chỉ trích xuất dữ liệu nhìn thấy trong ảnh. Trả JSON gồm legalName, taxCode, address, mismatches (mảng), adminChecks (mảng). Đối chiếu với khai báo: ${JSON.stringify({ legalName: app.payload.legalName, taxCode: app.payload.taxCode, address: app.payload.address })}. Không xác nhận doanh nghiệp hợp lệ từ ảnh.`;
+    const prompt = `Chỉ trích xuất dữ liệu nhìn thấy trong ảnh. Trả JSON gồm legalName, taxCode, address, mismatches (mảng), adminChecks (mảng), approvalRecommendation (chỉ một trong: approve, needs_info, reject, manual_review), riskLevel (low, medium, high). Đối chiếu với khai báo: ${JSON.stringify({ registrationMethod: app.kind, legalName: app.payload.legalName, taxCode: app.payload.taxCode, address: app.payload.address, name: app.payload.name, contact: app.payload.contact })}. Không xác nhận doanh nghiệp hợp lệ từ ảnh; các trường approvalRecommendation và riskLevel chỉ là gợi ý tham khảo cho Admin.`;
     const timeout = Number(process.env.BUSINESS_AI_TIMEOUT_MS) || 15000;
-    const result = await model.generateContent([prompt, ...files], { timeout });
+    const result = await generateGeminiContent([prompt, ...files], timeout);
     const raw = result.response.text().replace(/^```(?:json)?\s*|\s*```$/g, '').trim();
     const parsed = JSON.parse(raw);
     const aiResult = { extracted: parsed, taxRegistryStatus: 'Chưa đối chiếu nguồn đăng ký', analyzedAt: new Date().toISOString(), advisoryOnly: true };
     await prisma.business_applications.update({ where: { id: applicationId }, data: { ai_status: 'done', ai_result: aiResult } });
     return aiResult;
   } catch (error) {
-    await prisma.business_applications.update({ where: { id: applicationId }, data: { ai_status: 'failed', ai_error: String(error.message).slice(0, 1000) } });
-    throw { status: 503, message: `${error.message} Admin vẫn có thể xét duyệt thủ công.` };
+    const message = String(error?.message || error);
+    if (/Chưa cấu hình GEMINI_API_KEY|Chưa có ảnh chứng minh/i.test(message)) {
+      await prisma.business_applications.update({ where: { id: applicationId }, data: { ai_status: 'failed', ai_error: message.slice(0, 1000) } });
+      throw { status: 503, message: `${message} Admin vẫn có thể xét duyệt thủ công.` };
+    }
+    const fallback = {
+      provider: 'backend_rules',
+      advisoryOnly: true,
+      fallbackReason: 'AI tạm thời không khả dụng; kết quả này chỉ là gợi ý để Admin kiểm tra thủ công.',
+      extracted: {
+        legalName: app.payload.legalName || null,
+        taxCode: app.payload.taxCode || null,
+        address: app.payload.address || null,
+        mismatches: ['Không thể kết nối AI để đọc và đối chiếu ảnh.'],
+        adminChecks: ['Kiểm tra trực tiếp ảnh, thông tin liên hệ và bằng chứng trước khi quyết định.'],
+        approvalRecommendation: 'manual_review',
+        riskLevel: 'medium'
+      },
+      analyzedAt: new Date().toISOString()
+    };
+    await prisma.business_applications.update({ where: { id: applicationId }, data: { ai_status: 'done', ai_result: fallback, ai_error: null } });
+    return fallback;
   }
+}
+
+function aiModelCandidates() {
+  return [...new Set([
+    process.env.BUSINESS_AI_MODEL || 'gemini-3.8-flash',
+    ...(process.env.BUSINESS_AI_FALLBACK_MODELS || 'gemini-3.6-flash,gemini-2.5-flash')
+      .split(',').map(model => model.trim()).filter(Boolean)
+  ])];
+}
+
+export async function generateGeminiContent(parts, timeout) {
+  const client = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
+  let lastError;
+  for (const modelName of aiModelCandidates()) {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        const model = client.getGenerativeModel({ model: modelName });
+        return await model.generateContent(parts, { timeout });
+      } catch (error) {
+        lastError = error;
+        const message = String(error?.message || '');
+        const retryable = error?.status === 429 || error?.status === 500 || error?.status === 503
+          || /429|500|503|unavailable|overloaded|temporarily/i.test(message);
+        if (!retryable) throw error;
+        if (attempt === 0) await new Promise(resolve => setTimeout(resolve, 600));
+      }
+    }
+  }
+  throw lastError;
 }
