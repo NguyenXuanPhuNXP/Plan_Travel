@@ -477,6 +477,16 @@
   line-height: 1.5;
 }
 
+.assistant-prompts { display: grid; gap: 0.45rem; margin: 1rem 0; }
+.assistant-prompts button { border: 1px solid #ddd6fe; background: #faf5ff; color: #5b21b6; border-radius: 999px; padding: 0.45rem 0.65rem; text-align: left; cursor: pointer; }
+.assistant-messages { display: grid; gap: 0.4rem; max-height: 220px; overflow: auto; width: 100%; }
+.assistant-message { margin: 0; padding: 0.55rem 0.7rem; border-radius: 0.7rem; white-space: pre-wrap; }
+.assistant-message.user { background: #eef2ff; text-align: right; }
+.assistant-message.assistant { background: #f8fafc; text-align: left; }
+.assistant-input { display: flex; gap: 0.4rem; width: 100%; margin-top: 0.75rem; }
+.assistant-input input { flex: 1; min-width: 0; border: 1px solid #cbd5e1; border-radius: 0.5rem; padding: 0.55rem; }
+.assistant-input button { border: 0; border-radius: 0.5rem; background: #6d28d9; color: white; padding: 0 0.75rem; cursor: pointer; }
+
 @media (max-width: 520px) {
   .chat-widget-container {
     right: 12px;

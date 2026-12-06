@@ -2,6 +2,7 @@ import prisma from "../config/db.js";
 import { createNotification } from './notificationService.js';
 import { resolveManualPlanLocation } from './manualPlanLocation.js';
 import { deletePlanWithExecutionGuard } from './executionService.js';
+import { recordSignal } from './rankService.js';
 
 /**
  * Lấy danh mục đồ cần chuẩn bị mặc định (dùng chung cho tất cả)
@@ -406,6 +407,8 @@ export async function addItem(itineraryId, userId, data) {
         title: 'Đã thêm điểm dừng vào lịch trình',
         message: `Một điểm dừng mới đã được thêm vào chuyến đi "${await getItineraryName(itineraryId)}".`
     });
+
+    if (item.location_id) recordSignal({ locationId: item.location_id, signal: 'adds', subjectKey: String(userId), tripKey: String(itineraryId) }).catch(() => {});
 
     return serializeItem(item);
 }

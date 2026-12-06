@@ -6,6 +6,7 @@ import { friendService } from '../../services/friendService';
 import { useAuth } from '../../context/AuthContext';
 import { useNotifications } from '../../context/NotificationContext';
 import BrandMascot from '../Common/BrandMascot';
+import { assistantService, ASSISTANT_PROMPTS } from '../../services/assistantService';
 import './ChatWidget.css';
 
 const ChatWidget = () => {
@@ -21,6 +22,10 @@ const ChatWidget = () => {
   const [messages, setMessages] = useState([]);
   const [newMessage, setNewMessage] = useState('');
   const [totalUnread, setTotalUnread] = useState(0);
+  const [assistantQuestion, setAssistantQuestion] = useState('');
+  const [assistantMessages, setAssistantMessages] = useState([]);
+  const [assistantLoading, setAssistantLoading] = useState(false);
+  const [assistantContext, setAssistantContext] = useState({});
 
   const messagesEndRef = useRef(null);
   const assistantDialogRef = useRef(null);
@@ -230,6 +235,23 @@ const ChatWidget = () => {
     }
   };
 
+  const askAssistant = async (question = assistantQuestion) => {
+    const value = question.trim();
+    if (!value || assistantLoading) return;
+    setAssistantQuestion('');
+    setAssistantMessages(previous => [...previous, { role: 'user', text: value }]);
+    setAssistantLoading(true);
+    try {
+      const result = await assistantService.ask(value, assistantContext);
+      setAssistantContext(result.context || assistantContext);
+      setAssistantMessages(previous => [...previous, { role: 'assistant', text: result.answer }]);
+    } catch (error) {
+      setAssistantMessages(previous => [...previous, { role: 'assistant', text: error.response?.data?.message || 'Trợ lý hiện chưa phản hồi. Vui lòng thử lại sau.' }]);
+    } finally {
+      setAssistantLoading(false);
+    }
+  };
+
   const handleOpenFriendChat = (friend) => {
     setActiveTrip(null);
     setActiveFriend(friend);
@@ -259,8 +281,6 @@ const ChatWidget = () => {
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen]);
-
-  if (!user) return null;
 
   // Merge recent chats and friends
   const displayFriendList = friends.map(f => {
@@ -292,7 +312,17 @@ const ChatWidget = () => {
         <div className="chat-assistant-body">
           <BrandMascot />
           <p>Xin chào! Mình là trợ lý du lịch PlanTravel.</p>
-          <p>Tính năng trò chuyện với trợ lý đang được hoàn thiện. Hẹn sớm đồng hành cùng bạn!</p>
+          <div className="assistant-prompts">
+            {ASSISTANT_PROMPTS.map(prompt => <button key={prompt} type="button" onClick={() => askAssistant(prompt)}>{prompt}</button>)}
+          </div>
+          <div className="assistant-messages" aria-live="polite">
+            {assistantMessages.map((message, index) => <p key={`${message.role}-${index}`} className={`assistant-message ${message.role}`}>{message.text}</p>)}
+            {assistantLoading && <p className="assistant-message assistant">Đang tìm thông tin du lịch…</p>}
+          </div>
+          <form className="assistant-input" onSubmit={event => { event.preventDefault(); askAssistant(); }}>
+            <input value={assistantQuestion} onChange={event => setAssistantQuestion(event.target.value)} maxLength={1000} placeholder="Hỏi về địa điểm, lịch trình hoặc thời tiết…" />
+            <button type="submit" disabled={!assistantQuestion.trim() || assistantLoading} aria-label="Gửi câu hỏi trợ lý"><Send size={16} /></button>
+          </form>
         </div>
       </dialog>
       <AnimatePresence>
@@ -499,7 +529,7 @@ const ChatWidget = () => {
 
       {!isOpen && (
         <>
-        <button type="button" className="chat-assistant-mascot" aria-label="Mở trợ lý PlanTravel" aria-haspopup="dialog" onClick={() => assistantDialogRef.current?.showModal()}>
+        <button type="button" className="chat-assistant-mascot" aria-label="Mở trợ lý PlanTravel" aria-haspopup="dialog" onClick={() => assistantDialogRef.current?.show()}>
           <BrandMascot />
         </button>
         <button

@@ -167,7 +167,17 @@ export default function TripEdit({ embedded = false, onSaved, onCancel, onDraftC
       const updated = await itineraryService.savePlan(id, planPayload(nextDraft, trip, isOwner));
       addTrip(updated); setTrip(updated); setDraft(createPlanDraft(updated)); setDirty(false); if (embedded) onSaved?.(updated); else navigate(`/trip/${id}`, { replace: true });
       return updated;
-    } catch (err) { setError(err.response?.data?.message || 'Chưa lưu được thay đổi. Dữ liệu bạn đang nhập vẫn được giữ.'); }
+    } catch (err) {
+      if (err.response?.status === 409) {
+        try {
+          const latest = await itineraryService.getById(id);
+          setTrip(latest);
+          setError('Kế hoạch đã được cập nhật ở phiên khác. Bản bạn đang chọn vẫn được giữ; hãy đối chiếu với phiên bản mới trước khi xác nhận lại.');
+        } catch {
+          setError('Kế hoạch đã được cập nhật ở phiên khác. Hãy tải lại để đối chiếu trước khi lưu.');
+        }
+      } else setError(err.response?.data?.message || 'Chưa lưu được thay đổi. Dữ liệu bạn đang nhập vẫn được giữ.');
+    }
     finally { setSaving(false); }
   };
   if (loading) return <EditorFrame embedded={embedded}><div className={embedded ? "plan-editor plan-editor-embedded" : "plan-editor"}><Loader2 className="animate-spin" /> Đang tải kế hoạch…</div></EditorFrame>;

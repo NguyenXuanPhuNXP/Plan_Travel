@@ -7,11 +7,16 @@ import { randomUUID } from "crypto";
 import fs from "fs/promises";
 import path from "path";
 import { generateLocationEmbedding, refreshSearchCache } from "../services/embeddingService.js";
+import { getRankStatus, recomputeRanks } from "../services/rankService.js";
+import { asyncHandler } from '../middleware/asyncHandler.js';
 
 const router = express.Router();
 
 router.use(authenticate);
 router.use(adminOnly);
+
+router.get('/rank/status', asyncHandler(async (_req, res) => res.json(await getRankStatus())));
+router.post('/rank/recompute', asyncHandler(async (_req, res) => res.json(await recomputeRanks())));
 
 const serializeUser = (user, extra = {}) => ({
     id: user.id?.toString(),

@@ -10,5 +10,7 @@ router.use(authenticate, userOnly);
 router.post("/destinations", asyncHandler(suggestionController.getDestinationSuggestions));
 router.post("/auto-plan", asyncHandler(suggestionController.createAutoPlan));
 router.post("/revise-plan", asyncHandler(suggestionController.reviseAutoPlan));
+router.post("/places", asyncHandler(suggestionController.getManualPlaceSuggestions));
+router.post("/revise-trip", asyncHandler(suggestionController.reviseTrip));
 
 export default router;

@@ -223,6 +223,14 @@ class WeatherResponse(BaseModel):
     rain_mm: float
     city: str
 
+class WeatherForecastResponse(BaseModel):
+    temp: str
+    condition: str
+    rain_mm: float
+    city: str
+    forecast_at: str
+    source: str
+
 @app.get("/")
 async def health_check():
     return {"message": "PlanTravel AI & Weather Service is running"}
@@ -261,6 +269,41 @@ async def get_weather(lat: float, lon: float):
         rain_mm=rain_mm,
         city=data.get('name', 'Không rõ')
     )
+
+@app.get('/api/weather/forecast', response_model=WeatherForecastResponse)
+async def get_weather_forecast(lat: float, lon: float, date: str, hour: int = 12):
+    if not OPEN_WEATHER_KEY:
+        raise HTTPException(status_code=503, detail='Chưa cấu hình nguồn dự báo thời tiết.')
+    if not (8.179 <= lat <= 23.393 and 102.144 <= lon <= 109.464):
+        raise HTTPException(status_code=400, detail='Chỉ hỗ trợ vị trí trong lãnh thổ Việt Nam.')
+    try:
+        from datetime import datetime, timedelta, timezone
+        # The product operates in Vietnam local time. OpenWeather timestamps
+        # are UTC, so compare against a timezone-aware UTC+07 target.
+        vietnam_tz = timezone(timedelta(hours=7))
+        target = datetime.strptime(date, '%Y-%m-%d').replace(hour=max(0, min(23, hour)), tzinfo=vietnam_tz)
+    except ValueError:
+        raise HTTPException(status_code=400, detail='Ngày dự báo không hợp lệ.')
+    now_vietnam = datetime.now(vietnam_tz)
+    if (target.date() - now_vietnam.date()).days < 0 or (target - now_vietnam).total_seconds() > 5 * 86400:
+        raise HTTPException(status_code=422, detail='Ngày nằm ngoài tầm dự báo của nguồn thời tiết.')
+    url = f'https://api.openweathermap.org/data/2.5/forecast?lat={lat}&lon={lon}&appid={OPEN_WEATHER_KEY}&units=metric&lang=vi'
+    async with httpx.AsyncClient(timeout=10.0) as client:
+        try:
+            resp = await client.get(url)
+            resp.raise_for_status()
+            data = resp.json()
+        except httpx.RequestError:
+            raise HTTPException(status_code=503, detail='Nguồn dự báo thời tiết không phản hồi.')
+        except httpx.HTTPStatusError as error:
+            raise HTTPException(status_code=503, detail=f'Nguồn dự báo thời tiết lỗi: {error.response.text[:200]}')
+    entries = data.get('list') or []
+    if not entries:
+        raise HTTPException(status_code=503, detail='Nguồn không trả về dữ liệu dự báo.')
+    selected = min(entries, key=lambda item: abs(datetime.fromtimestamp(item.get('dt', 0), timezone.utc).astimezone(vietnam_tz) - target))
+    rain = (selected.get('rain') or {}).get('3h', 0.0)
+    forecast_at = datetime.fromtimestamp(selected.get('dt', 0), timezone.utc).astimezone(vietnam_tz).isoformat()
+    return WeatherForecastResponse(temp=f"{selected.get('main', {}).get('temp')}°C", condition=(selected.get('weather') or [{}])[0].get('description', 'Không rõ'), rain_mm=float(rain or 0), city=data.get('city', {}).get('name', 'Không rõ'), forecast_at=forecast_at, source='OpenWeatherMap 5-day/3-hour forecast')
 
 @app.post("/ai/generate-plan")
 async def generate_plan(request: TripRecommendationRequest):

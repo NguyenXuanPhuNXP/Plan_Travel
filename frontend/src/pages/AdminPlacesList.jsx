@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import AdminLayout from '../Components/AdminLayout/AdminLayout';
 import { adminService } from '../services/adminService';
-import { MapPin, Plus, Trash2, Search, Edit3, Eye } from 'lucide-react';
+import { MapPin, Plus, Trash2, Search, Edit3, Eye, RefreshCw } from 'lucide-react';
 import './Admin.css';
 
 const AdminPlacesList = () => {
@@ -15,6 +15,8 @@ const AdminPlacesList = () => {
   const [loading, setLoading] = useState(false);
   const [addingHotId, setAddingHotId] = useState(null);
   const [errorMessage, setErrorMessage] = useState('');
+  const [rankStatus, setRankStatus] = useState(null);
+  const [rankLoading, setRankLoading] = useState(false);
 
   const loadData = async () => {
     setLoading(true);
@@ -35,7 +37,19 @@ const AdminPlacesList = () => {
 
   useEffect(() => {
     loadData();
+    adminService.getRankStatus().then(setRankStatus).catch(() => {});
   }, []);
+
+  const handleRecomputeRank = async () => {
+    setRankLoading(true);
+    setErrorMessage('');
+    try {
+      const result = await adminService.recomputeRanks();
+      setRankStatus({ status: 'succeeded', ...result });
+    } catch (error) {
+      setErrorMessage(error.response?.data?.message || 'Không thể cập nhật Rank.');
+    } finally { setRankLoading(false); }
+  };
 
   const filteredAllLocations = useMemo(() => {
     const key = keyword.trim().toLowerCase();
@@ -119,6 +133,9 @@ const AdminPlacesList = () => {
             <p className="admin-subtitle">Danh sách tổng cho điểm hot.</p>
           </div>
           <div style={{ display: 'flex', gap: '0.5rem' }}>
+            <button className="btn btn-outline" onClick={handleRecomputeRank} disabled={rankLoading} title={rankStatus?.status || 'Rank'}>
+              <RefreshCw size={16} /> {rankLoading ? 'Đang cập nhật Rank...' : 'Cập nhật Rank'}
+            </button>
             <button className={`btn ${tab === 'hot' ? 'btn-primary' : 'btn-outline'}`} onClick={() => setTab('hot')}>
               Điểm hot
             </button>

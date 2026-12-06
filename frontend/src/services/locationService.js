@@ -148,6 +148,8 @@ export const locationService = {
   },
 
   reviseAutoPlan: async payload => (await apiClient.post('/suggestions/revise-plan', payload, { timeout: 30000 })).data,
+  getManualPlaceSuggestions: async payload => (await apiClient.post('/suggestions/places', payload, { timeout: 15000 })).data,
+  reviseTrip: async payload => (await apiClient.post('/suggestions/revise-trip', payload, { timeout: 60000 })).data,
 
   /**
    * Tìm kiếm địa điểm theo từ khóa hoặc vùng

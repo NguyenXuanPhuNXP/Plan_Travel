@@ -21,3 +21,9 @@
   .trip-map-footer p { font-size: 11px; }
   .trip-map-footer button { max-width: 180px; white-space: normal; }
 }
+.trip-map-rating-marker span,
+.trip-map-number span { border: 2px solid transparent; box-shadow: 0 2px 7px rgb(15 23 42 / 25%); color: white; font-weight: 800; }
+.trip-map-rating-marker span { border-radius: 50%; }
+.trip-map-suggestion-marker span { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: #7c3aed; border: 3px solid white; color: white; font-size: 1.25rem; font-weight: 800; box-shadow: 0 2px 7px rgb(15 23 42 / 30%); }
+.trip-map-comparison-marker { width: 38px !important; height: 38px !important; display: grid; place-items: center; border: 2px solid var(--text-muted); border-radius: 50%; background: rgba(255, 255, 255, .92); box-shadow: 0 2px 6px rgba(20, 52, 43, .18); }
+.trip-map-comparison-marker span { display: grid; place-items: center; width: 25px; height: 25px; border-radius: 50%; color: var(--text-muted); background: var(--bg-subtle); font-size: .75rem; font-weight: 700; }

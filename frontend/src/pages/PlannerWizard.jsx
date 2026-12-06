@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Layout from '../Components/Layout/Layout';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -14,6 +14,7 @@ import DestinationPicker from './DestinationPicker';
 import TripSetupForm from '../Components/Layout/TripSetupForm';
 import PlannerIntro from '../Components/Layout/PlannerIntro';
 import TimelineEditor from './TimelineEditor';
+import MapComponent from '../Components/Map/MapComponent';
 import { aiTripDates, aiPlanItems } from '../utils/aiPlan';
 import { aiPlanDescription } from '../utils/aiPlanDetails';
 import AiPlanOverview from '../Components/AiPlanOverview';
@@ -24,6 +25,32 @@ const isAccommodationStop = item => /khách sạn|khach san|hotel|hostel|resort|
 const stopName = item => item?.locationName || item?.location?.name || item?.customName || 'Điểm dừng';
 const localTodayIso = () => { const now = new Date(); return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`; };
 const warningKey = warning => `${warning.day || 'all'}-${warning.locationId || warning.location || warning.reason}`;
+const revisionNormalize = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+const revisionVisitKey = (item, dayNumber) => {
+  const locationId = item?.locationId || item?.location?.id;
+  if (locationId != null && /^\d+$/.test(String(locationId))) return `location:${String(locationId)}`;
+  return `custom:${revisionNormalize(item?.customName || item?.locationName || item?.location?.name)}:${Number(dayNumber) || 1}`;
+};
+const hasCoordinates = location => Number.isFinite(Number(location?.lat ?? location?.latitude)) && Number.isFinite(Number(location?.lng ?? location?.longitude));
+const revisionMapLocation = (item, day, stopNumber) => {
+  const location = item?.location || item || {};
+  return {
+    ...location,
+    id: location.id || item?.locationId || item?.id,
+    name: location.name || item?.locationName || item?.customName || 'Điểm dừng',
+    address: location.address || item?.address,
+    category: location.category || item?.category,
+    rating: location.rating,
+    reviewCount: location.reviewCount ?? location.ratingCount ?? location.reviewsCount,
+    suggestedDuration: location.suggestedDuration || item?.durationMinutes,
+    description: location.description,
+    image: location.image || location.imageUrl,
+    lat: location.lat ?? location.latitude,
+    lng: location.lng ?? location.longitude,
+    day: Number(day),
+    stopNumber
+  };
+};
 
 const PlannerWizard = () => {
   const navigate = useNavigate();
@@ -79,6 +106,30 @@ const PlannerWizard = () => {
   const [pendingAdjustment, setPendingAdjustment] = useState(null);
   const [adjustmentLoading, setAdjustmentLoading] = useState(false);
   const [acknowledgedLongTravel, setAcknowledgedLongTravel] = useState(new Set());
+  const [showRevision, setShowRevision] = useState(false);
+  const [revisionDescription, setRevisionDescription] = useState('');
+  const [revisionStates, setRevisionStates] = useState({});
+  const [revisionPreview, setRevisionPreview] = useState(null);
+  const [revisionLoading, setRevisionLoading] = useState(false);
+  const [revisionDay, setRevisionDay] = useState('all');
+  const [revisionActiveKey, setRevisionActiveKey] = useState(null);
+  const [revisionFocusedLocation, setRevisionFocusedLocation] = useState(null);
+  const revisionCloseRef = useRef(null);
+
+  useEffect(() => {
+    if (!showRevision) return undefined;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    requestAnimationFrame(() => revisionCloseRef.current?.focus());
+    const onKeyDown = event => {
+      if (event.key === 'Escape') setShowRevision(false);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [showRevision]);
 
   // Computed days from dates
   const computeDays = () => {
@@ -187,6 +238,70 @@ const PlannerWizard = () => {
   };
 
   const handleNextToStep3 = () => generatePlan(selectedLocations);
+
+  const revisionEntries = currentPlan?.days?.flatMap(day => (day.items || []).map((item, index) => ({
+    key: revisionVisitKey(item, day.dayNumber),
+    uiKey: `revision:${day.dayNumber}:stop:${index + 1}`,
+    day: day.dayNumber,
+    item,
+    name: stopName(item),
+    category: item.location?.category || item.category || 'Điểm dừng'
+  }))) || [];
+  const revisionDays = [...new Set(revisionEntries.map(entry => Number(entry.day)).filter(Number.isFinite))].sort((a, b) => a - b);
+  const revisionMapEntries = (plan) => plan?.days?.flatMap(day => (day.items || []).map((item, index) => revisionMapLocation(item, day.dayNumber, index + 1))) || [];
+  const currentRevisionMapLocations = revisionMapEntries(currentPlan);
+  const previewRevisionMapLocations = revisionMapEntries(revisionPreview?.newPlan || currentPlan);
+  const displayedRevisionLocations = revisionDay === 'all' ? previewRevisionMapLocations : previewRevisionMapLocations.filter(location => Number(location.day) === Number(revisionDay));
+  const displayedCurrentRevisionLocations = revisionDay === 'all' ? currentRevisionMapLocations : currentRevisionMapLocations.filter(location => Number(location.day) === Number(revisionDay));
+  const revisionLocationsWithCoordinates = displayedRevisionLocations.filter(hasCoordinates);
+  const revisionCurrentWithCoordinates = displayedCurrentRevisionLocations.filter(hasCoordinates);
+  const revisionActiveEntry = revisionEntries.find(entry => entry.uiKey === revisionActiveKey);
+  const focusRevisionEntry = entry => {
+    const location = revisionMapLocation(entry.item, entry.day, revisionEntries.filter(item => Number(item.day) === Number(entry.day)).indexOf(entry) + 1);
+    if (hasCoordinates(location)) setRevisionFocusedLocation({ ...location, hasRealCoords: true });
+  };
+  const openRevision = () => {
+    const next = {};
+    revisionEntries.forEach(entry => { next[entry.uiKey] = 'normal'; });
+    setRevisionStates(next);
+    setRevisionDescription('');
+    setRevisionPreview(null);
+    setRevisionDay('all');
+    setRevisionActiveKey(null);
+    setRevisionFocusedLocation(null);
+    setShowRevision(true);
+  };
+  const requestRevision = async () => {
+    if (revisionLoading || !currentPlan) return;
+    setRevisionLoading(true); setToast('');
+    try {
+      const statePriority = { normal: 1, similar: 2, keep: 3, drop: 4 };
+      const statesForBackend = revisionEntries.reduce((result, entry) => {
+        const state = revisionStates[entry.uiKey] || 'normal';
+        if (!result[entry.key] || statePriority[state] > statePriority[result[entry.key]]) result[entry.key] = state;
+        return result;
+      }, {});
+      const result = await locationService.reviseTrip({
+        plan: currentPlan, region: tripInfo.destination, description: revisionDescription,
+        states: statesForBackend, expectedUpdatedAt: currentPlan.revision?.expectedUpdatedAt || null,
+        travelerCount: Number(tripInfo.travelerCount) || 1, departureTime: tripInfo.departureTime,
+        startLocation: tripInfo.startLocation, maxStopsPerDay: tripInfo.maxStopsPerDay === 'auto' ? 8 : Number(tripInfo.maxStopsPerDay),
+        transportMode: tripInfo.transportMode, budget: getEffectiveBudget()
+      });
+      setRevisionPreview(result);
+    } catch (error) {
+      setToast(error.response?.data?.message || 'Không thể tạo bản xem trước lập lại lịch trình. Lịch hiện tại vẫn được giữ.');
+    } finally { setRevisionLoading(false); }
+  };
+  const applyRevision = () => {
+    if (!revisionPreview?.newPlan) return;
+    setCurrentPlan(revisionPreview.newPlan);
+    const locations = revisionPreview.newPlan.days.flatMap(day => (day.items || []).map(item => item.location || item).filter(item => item?.id || item?.name));
+    setSelectedLocations([...new Map(locations.map(item => [String(item.id || item.name), item])).values()]);
+    const method = revisionPreview.newPlan.generationMethod === 'rule-based' ? ' theo bộ quy tắc dự phòng' : ' bằng AI';
+    setPlanNotice(`Đã áp dụng bản lập lại${method}: giữ ${revisionPreview.diff.kept.length}, thêm ${revisionPreview.diff.added.length}, bỏ ${revisionPreview.diff.removed.length} điểm.`);
+    setShowRevision(false); setRevisionPreview(null);
+  };
 
   const getEffectiveBudget = () => {
     if (tripInfo.budget !== '') return Number(tripInfo.budget);
@@ -472,6 +587,14 @@ const PlannerWizard = () => {
                   });
                 }}
               />
+              <section className="card planner-revision-panel" aria-labelledby="planner-revision-heading">
+                <div className="planner-revision-panel-copy">
+                  <span className="planner-section-kicker">Điều chỉnh bằng AI</span>
+                  <h3 id="planner-revision-heading">Lập kế hoạch lại theo nhu cầu mới</h3>
+                  <p>Giữ lại điểm yêu thích, bỏ điểm không phù hợp hoặc tìm lựa chọn tương tự. Bạn cũng có thể mô tả mong muốn mới.</p>
+                </div>
+                <button type="button" className="btn btn-primary planner-revision-trigger" onClick={openRevision}><Wand2 size={16} /> Lập kế hoạch lại</button>
+              </section>
               <div className="wizard-nav-buttons">
                 <button onClick={() => setStep(2)} className="btn btn-outline wizard-back-btn">
                   <ChevronLeft size={18} /> Chỉnh danh sách địa điểm
@@ -493,6 +616,52 @@ const PlannerWizard = () => {
               </div>
 
               <AnimatePresence>
+                {showRevision && <div className="trip-details-modal-overlay planner-revision-overlay" role="dialog" aria-modal="true" aria-labelledby="planner-revision-modal-title">
+                  <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} className="card trip-details-modal-card planner-revision-modal" tabIndex={-1}>
+                    <div className="trip-details-modal-header"><div><span className="planner-section-kicker">Bản xem trước</span><h2 id="planner-revision-modal-title" className="trip-details-modal-title">Lập kế hoạch lại</h2></div><button ref={revisionCloseRef} type="button" onClick={() => setShowRevision(false)} className="trip-details-modal-close" aria-label="Đóng cửa sổ lập kế hoạch lại">×</button></div>
+                    <div className="trip-details-modal-body planner-revision-modal-body">
+                      <div className="planner-revision-main">
+                        <div className="planner-revision-list-column">
+                          <p className="planner-revision-intro">Chọn trạng thái cho từng điểm dừng. Những lựa chọn này chỉ dùng để tạo bản xem trước.</p>
+                          <div className="revision-day-filter" role="group" aria-label="Lọc điểm dừng theo ngày">
+                            <button type="button" className={revisionDay === 'all' ? 'active' : ''} aria-pressed={revisionDay === 'all'} onClick={() => { setRevisionDay('all'); setRevisionFocusedLocation(null); }}>Tất cả</button>
+                            {revisionDays.map(day => <button type="button" key={day} className={Number(revisionDay) === day ? 'active' : ''} aria-pressed={Number(revisionDay) === day} onClick={() => { setRevisionDay(day); const firstEntry = revisionEntries.find(entry => Number(entry.day) === day); if (firstEntry) focusRevisionEntry(firstEntry); }}>{`Ngày ${day}`}</button>)}
+                          </div>
+                          <div className="revision-stop-list" aria-label="Danh sách điểm dừng hiện tại">{revisionEntries.length > 0 ? revisionEntries.map(entry => {
+                            const details = entry.item?.location || entry.item || {};
+                            const entryLocation = revisionMapLocation(entry.item, entry.day, revisionEntries.filter(item => Number(item.day) === Number(entry.day)).indexOf(entry) + 1);
+                            const isOpen = revisionActiveKey === entry.uiKey;
+                            const suggestedDuration = typeof (details.suggestedDuration || entry.item?.durationMinutes) === 'number' ? `${details.suggestedDuration || entry.item.durationMinutes} phút` : (details.suggestedDuration || entry.item?.durationMinutes);
+                            return <div className={`revision-stop-row ${isOpen ? 'is-inspected' : ''}`} key={entry.uiKey} onMouseEnter={() => { setRevisionActiveKey(entry.uiKey); focusRevisionEntry(entry); }} onMouseLeave={() => setRevisionActiveKey(null)}>
+                              <div className="revision-stop-info-wrap">
+                                <button type="button" className="revision-stop-info" aria-expanded={isOpen} onFocus={() => { setRevisionActiveKey(entry.uiKey); focusRevisionEntry(entry); }} onClick={() => { setRevisionActiveKey(current => current === entry.uiKey ? null : entry.uiKey); focusRevisionEntry(entry); }}>
+                                  <strong>{entry.name}</strong><small>Ngày {entry.day} · {entry.category}{hasCoordinates(entryLocation) ? ' · Có vị trí trên bản đồ' : ' · Chưa có tọa độ'}</small>
+                                </button>
+                                {isOpen && <div className="revision-place-popover" role="dialog" aria-label={`Thông tin ${entry.name}`} onMouseEnter={() => setRevisionActiveKey(entry.uiKey)} onMouseLeave={() => setRevisionActiveKey(null)}>
+                                  {details.image && <img src={details.image} alt="" />}
+                                  <div className="revision-place-popover-content"><strong>{entry.name}</strong>{details.address && <span>{details.address}</span>}{details.category && <span>Loại: {details.category}</span>}{details.rating != null && <span>Đánh giá: {details.rating}{details.reviewCount != null ? ` · ${details.reviewCount} lượt đánh giá` : ''}</span>}{suggestedDuration && <span>Thời lượng gợi ý: {suggestedDuration}</span>}{details.description && <p>{details.description}</p>}</div>
+                                </div>}
+                              </div>
+                              <div className="revision-stop-actions" role="group" aria-label={`Tùy chọn cho ${entry.name}`}>{[['keep', 'Giữ'], ['drop', 'Bỏ'], ['similar', 'Tương tự'], ['normal', 'Bình thường']].map(([value, label]) => <button type="button" key={value} className={revisionStates[entry.uiKey] === value ? 'active' : ''} aria-pressed={revisionStates[entry.uiKey] === value} onClick={() => setRevisionStates(previous => ({ ...previous, [entry.uiKey]: value }))}>{label}</button>)}</div>
+                            </div>;
+                          }) : <p className="planner-revision-empty">Kế hoạch hiện tại chưa có điểm dừng để điều chỉnh.</p>}</div>
+                          <label className="wizard-label" htmlFor="revision-description"><span>Mô tả nhu cầu mới</span><small>Tùy chọn</small></label>
+                          <textarea id="revision-description" className="wizard-input" rows={4} value={revisionDescription} onChange={event => setRevisionDescription(event.target.value)} placeholder="Ví dụ: bỏ bảo tàng, ưu tiên quán ăn địa phương…" />
+                          {revisionPreview && <div className="revision-preview-summary" aria-live="polite" aria-label="So sánh bản xem trước"><strong>Thay đổi dự kiến</strong><div className="revision-preview-counts"><span className="is-kept">Giữ <b>{revisionPreview.diff.kept.length}</b></span><span className="is-added">Thêm <b>{revisionPreview.diff.added.length}</b></span><span className="is-removed">Bỏ <b>{revisionPreview.diff.removed.length}</b></span></div>{revisionPreview.newPlan.warnings?.length > 0 && <p role="alert">Có {revisionPreview.newPlan.warnings.length} cảnh báo cần điều chỉnh.</p>}</div>}
+                        </div>
+                        <section className="planner-revision-map-column" aria-labelledby="planner-revision-map-title">
+                          <div className="planner-revision-map-heading"><div><span className="planner-section-kicker">Đối chiếu vị trí</span><h3 id="planner-revision-map-title">Bản đồ hành trình</h3></div><span>{revisionDay === 'all' ? 'Toàn chuyến' : `Ngày ${revisionDay}`}</span></div>
+                          <div className="planner-revision-map-legend"><span><i className="legend-dot legend-dot-preview" />Bản xem trước</span>{revisionPreview && <span><i className="legend-dot legend-dot-current" />Hiện tại</span>}</div>
+                          <div className="planner-revision-map-canvas">
+                            {revisionLocationsWithCoordinates.length > 0 || revisionCurrentWithCoordinates.length > 0 ? <MapComponent selectedLocations={revisionLocationsWithCoordinates} comparisonLocations={revisionPreview ? revisionCurrentWithCoordinates : []} comparisonLabel="Kế hoạch hiện tại" startLocation={null} showRoute={revisionLocationsWithCoordinates.length > 1} numberMarkers searchContext={tripInfo.destination} focusedLocation={revisionFocusedLocation} /> : <div className="planner-revision-map-empty" role="status"><MapPin size={22} /><strong>Chưa có vị trí để hiển thị</strong><p>Điểm dừng thiếu tọa độ vẫn được giữ trong danh sách. Khi có vị trí hợp lệ, chúng sẽ xuất hiện trên bản đồ.</p></div>}
+                          </div>
+                          {revisionActiveEntry && !hasCoordinates(revisionMapLocation(revisionActiveEntry.item, revisionActiveEntry.day, 1)) && <p className="planner-revision-map-note">“{revisionActiveEntry.name}” chưa có tọa độ nên không được vẽ ghim.</p>}
+                        </section>
+                      </div>
+                    </div>
+                    <div className="trip-details-modal-footer"><button type="button" onClick={() => setShowRevision(false)} className="btn btn-outline">Hủy</button>{revisionPreview ? <><button type="button" onClick={applyRevision} className="btn btn-primary">Áp dụng kế hoạch mới</button><button type="button" onClick={requestRevision} className="btn btn-outline" disabled={revisionLoading}>Xác nhận lựa chọn</button></> : <button type="button" onClick={requestRevision} className="btn btn-primary" disabled={revisionLoading}>{revisionLoading ? 'Đang tạo bản xem trước…' : 'Tạo bản xem trước'}</button>}</div>
+                  </motion.div>
+                </div>}
                 {showEditTripInfo && (
                   <div className="trip-details-modal-overlay">
                     <motion.div
