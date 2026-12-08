@@ -30,8 +30,8 @@
   --bg-glass: rgba(251, 249, 244, 0.9);
 
   /* Typography */
-  --text-main: #1A241F;
-  --text-muted: #627068;
+  --text-main: #171717;
+  --text-muted: #545454;
   --text-light: #98A69E;
   --text-inverse: #FFFFFF;
 
@@ -78,7 +78,7 @@ body {
 }
 ::selection { color: white; background: var(--forest); }
 input, textarea { caret-color: var(--forest); }
-input::placeholder, textarea::placeholder { color: #6c7971; opacity: 1; }
+input::placeholder, textarea::placeholder { color: var(--text-muted); opacity: 1; }
 
 /* Typography */
 h1, h2, h3, h4, h5, h6 {

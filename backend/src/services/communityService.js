@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { saveCommunityPhotos, removeCommunityPhotos } from './communityPhotos.js';
 import { createNotification } from './notificationService.js';
 import { createItinerary } from './itineraryService.js';
+import { publicPlan, dayOfPlan } from './itineraryPreview.js';
 
 const authorSelect = { id: true, full_name: true, avatar_url: true };
 const postInclude = { author: { select: authorSelect }, _count: { select: { comments: { where: { deleted_at: null } }, ratings: true, copies: true } } };
@@ -165,22 +166,6 @@ async function ownTrip(id, userId) {
   return trip;
 }
 
-function publicPlan(trip) {
-  return { name: trip.name, destination: trip.destination, startDate: (trip.start_time || trip.trip_date)?.toISOString() || null, endDate: trip.end_time?.toISOString() || null,
-    totalDays: trip.total_days || (trip.end_time && (trip.start_time || trip.trip_date) ? Math.max(1, Math.round((Date.parse(calendarDate(trip.end_time)) - Date.parse(calendarDate(trip.start_time || trip.trip_date))) / 86400000) + 1) : 1),
-    travelerCount: trip.traveler_count, transportMode: trip.transport_mode, preferences: trip.preferences || [], budget: trip.budget == null ? null : Number(trip.budget),
-    items: trip.itinerary_items.map(item => {
-      const place = item.locations || item.businesses;
-      return { name: item.custom_name || place?.name || 'Điểm dừng', day: Number(String(item.note || '').match(/\[DAY:(\d+)\]/i)?.[1]) || dayOfPlan(item.planned_start_time, trip.start_time || trip.trip_date), startTime: item.planned_start_time?.toISOString() || null, endTime: item.planned_end_time?.toISOString() || null,
-        durationMinutes: item.duration_minutes, travelMinutes: item.travel_minutes, address: place?.address || null,
-        latitude: place ? Number(place.latitude) : null, longitude: place ? Number(place.longitude) : null };
-    }),
-  };
-}
-
-const calendarDate = value => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date(value));
-const dayOfPlan = (time, start) => time && start ? Math.max(1, Math.round((Date.parse(calendarDate(time)) - Date.parse(calendarDate(start))) / 86400000) + 1) : 1;
-
 export async function copyPostPlan(postId, userId) {
   const post = await requirePost(postId);
   const plan = post.itinerary_snapshot;
@@ -196,10 +181,10 @@ export async function copyPostPlan(postId, userId) {
     totalDays: Math.max(plan.totalDays || 1, ...items.map(item => item.day)),
     travelerCount: plan.travelerCount || 1, transportMode: plan.transportMode, budget: plan.budget,
     preferences: plan.preferences || [], status: 'draft', visibility: 'private', items,
-  }, async tx => {
+  }, { afterCreate: async tx => {
     await lockPost(tx, post.id);
     await tx.trip_post_copies.createMany({ data: [{ post_id: post.id, user_id: idValue(userId) }], skipDuplicates: true });
-  });
+  } });
 }
 
 export async function updatePost(id, userId, input) {

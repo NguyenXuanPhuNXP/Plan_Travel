@@ -149,7 +149,7 @@ function PostDetail({ id, user, onClose, onChange }) {
       {!post && error && <p role="alert" className="community-error">{error}</p>}
       {!post && !error && <p role="status">Đang tải câu chuyện…</p>}
       {post && <>
-        <p className="community-byline">{post.author.name} · {displayDate(post.traveledOn)} · {post.destination}</p>
+        <p className="community-byline"><Link to={`/profile/${post.author.id}`}>{post.author.name}</Link> · {displayDate(post.traveledOn)} · {post.destination}</p>
         <nav className="community-detail-nav" aria-label="Nội dung bài viết">
           <button type="button" className="community-text-button" onClick={() => document.getElementById('community-ratings-heading')?.focus()}>Đánh giá</button>
           <button type="button" className="community-text-button" onClick={() => document.getElementById('community-comments-heading')?.focus()}>Bình luận</button>
@@ -233,7 +233,7 @@ function CommunityFeed({ user }) {
     {!loading && !error && posts.length > 0 && <p role="status" className="community-result-count">Đã tìm thấy {posts.length}{cursor ? '+' : ''} chuyến đi{filtering ? ' phù hợp' : ''}.</p>}
     <div className="community-feed">{posts.map(post => <article className="community-post" key={post.id}>
       <div className="community-post-cover"><img src={communityImageUrl(post.photos?.[0] || post.coverImage) || destinationImage(post.destination)} alt={post.coverImage || post.photos?.length ? post.title : `Ảnh minh họa ${post.destination}`} loading="lazy" width="960" height="640" onError={handleImageError} referrerPolicy="no-referrer" />{!post.coverImage && !post.photos?.length && <span>Ảnh minh họa điểm đến</span>}</div>
-      <div className="community-post-body"><p className="community-byline">{post.author.name} · {displayDate(post.traveledOn)}</p><h3>{post.title}</h3><p className="community-post-destination"><MapPin size={15} />{post.destination}{post.plan?.totalDays > 0 && ` · ${post.plan.totalDays} ngày`}</p>
+      <div className="community-post-body"><p className="community-byline"><Link to={`/profile/${post.author.id}`}>{post.author.name}</Link> · {displayDate(post.traveledOn)}</p><h3>{post.title}</h3><p className="community-post-destination"><MapPin size={15} />{post.destination}{post.plan?.totalDays > 0 && ` · ${post.plan.totalDays} ngày`}</p>
         <div className="community-post-stats"><span><Star size={16} />{ratingText(post)}</span><span><MessageCircle size={16} />{post.commentCount} bình luận</span>{post.plan && <span><Copy size={16} />{post.copyCount ?? 0} người đã sao chép</span>}</div>
         <div className="community-post-actions"><button className="community-read" onClick={() => setParams({ post: post.id })}>Xem chi tiết <ArrowUpRight size={18} /></button>{user && String(user.id) === post.author.id && <div><button aria-label={`Sửa bài ${post.title}`} onClick={() => setComposer(post)}><Pencil size={18} /></button><button disabled={busy} aria-label={`Xóa bài ${post.title}`} onClick={() => remove(post)}><Trash2 size={18} /></button></div>}</div>
       </div>

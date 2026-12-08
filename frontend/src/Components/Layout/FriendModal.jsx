@@ -1,9 +1,24 @@
 import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
+import { Link } from 'react-router-dom';
 import { X, Search, UserPlus, Users, Check, Trash2, UserCheck, Loader2 } from 'lucide-react';
 import { friendService } from '../../services/friendService';
 import { useNotifications } from '../../context/NotificationContext';
 import './FriendModal.css';
+
+const defaultAvatar = '/avatars/traveler.svg';
+
+function FriendProfileLink({ person, description, onClose }) {
+  const name = person.name || person.fullName;
+  return <Link className="friend-item-info friend-profile-link" to={`/profile/${person.id}`} onClick={onClose} aria-label={`Xem hồ sơ ${name}`}>
+    <img src={person.avatar || person.avatarUrl || defaultAvatar} alt="" className="friend-avatar"
+      onError={event => { if (!event.currentTarget.src.endsWith(defaultAvatar)) event.currentTarget.src = defaultAvatar; }} />
+    <div>
+      <div className="friend-name">{name}</div>
+      <div className="friend-email">{description || person.email}</div>
+    </div>
+  </Link>;
+}
 
 const FriendModal = ({ isOpen, onClose }) => {
   const [activeTab, setActiveTab] = useState('friends'); // friends, add, requests
@@ -45,7 +60,10 @@ const FriendModal = ({ isOpen, onClose }) => {
       const timer = setTimeout(async () => {
         try {
           const res = await friendService.searchUsers(trimmed);
-          if (active) setSearchResults((res || []).filter(user => !user.isFriend && user.requestStatus !== 'received'));
+          if (active) {
+            const results = res || [];
+            setSearchResults(trimmed ? results : results.filter(user => !user.isFriend && user.requestStatus !== 'received'));
+          }
         } catch (error) {
           console.error("Lỗi tìm kiếm user:", error);
           if (active) setSearchResults([]);
@@ -142,18 +160,7 @@ const FriendModal = ({ isOpen, onClose }) => {
               ) : (
                 friends.map(friend => (
                   <div key={friend.id} className="friend-item">
-                    <div className="friend-item-info">
-                      <img
-                        src={friend.avatar || friend.avatarUrl || '/avatars/traveler.svg'}
-                        alt={friend.name || friend.fullName}
-                        className="friend-avatar"
-                        onError={(e) => { e.target.src = '/avatars/traveler.svg'; }}
-                      />
-                      <div>
-                        <div className="friend-name">{friend.name || friend.fullName}</div>
-                        <div className="friend-email">{friend.email}</div>
-                      </div>
-                    </div>
+                    <FriendProfileLink person={friend} onClose={onClose} />
                     <div className="friend-actions">
                       <button className="btn btn-outline friend-btn" onClick={() => handleRemoveFriend(friend.id)} title="Hủy kết bạn">
                         <Trash2 size={16} />
@@ -172,18 +179,7 @@ const FriendModal = ({ isOpen, onClose }) => {
               ) : (
                 requests.map(req => (
                   <div key={req.id} className="friend-item">
-                    <div className="friend-item-info">
-                      <img
-                        src={req.user.avatar || req.user.avatarUrl || '/avatars/traveler.svg'}
-                        alt={req.user.name || req.user.fullName}
-                        className="friend-avatar"
-                        onError={(e) => { e.target.src = '/avatars/traveler.svg'; }}
-                      />
-                      <div>
-                        <div className="friend-name">{req.user.name || req.user.fullName}</div>
-                        <div className="friend-email">Đã gửi lời mời cho bạn</div>
-                      </div>
-                    </div>
+                    <FriendProfileLink person={req.user} description="Đã gửi lời mời cho bạn" onClose={onClose} />
                     <div className="friend-actions">
                       <button className="btn btn-primary friend-btn" onClick={() => handleAcceptRequest(req.id, req.user.name || req.user.fullName)}>
                         <Check size={16} /> Đồng ý
@@ -204,6 +200,7 @@ const FriendModal = ({ isOpen, onClose }) => {
                 <Search size={18} className="friend-search-icon" />
                 <input
                   type="text"
+                  aria-label="Tìm theo email hoặc tên"
                   placeholder="Nhập email hoặc tên người dùng..."
                   className="friend-search-input"
                   value={searchQuery}
@@ -231,18 +228,7 @@ const FriendModal = ({ isOpen, onClose }) => {
                 ) : (
                   searchResults.map(user => (
                     <div key={user.id} className="friend-item">
-                      <div className="friend-item-info">
-                        <img
-                          src={user.avatar || user.avatarUrl || '/avatars/traveler.svg'}
-                          alt={user.name || user.fullName}
-                          className="friend-avatar"
-                          onError={(e) => { e.target.src = '/avatars/traveler.svg'; }}
-                        />
-                        <div>
-                          <div className="friend-name">{user.name || user.fullName}</div>
-                          <div className="friend-email">{user.email}</div>
-                        </div>
-                      </div>
+                      <FriendProfileLink person={user} onClose={onClose} />
                       <div className="friend-actions">
                         {user.isFriend ? (
                           <span className="friend-email" style={{color: 'var(--primary)', display: 'inline-flex', alignItems: 'center', gap: '0.25rem'}}>

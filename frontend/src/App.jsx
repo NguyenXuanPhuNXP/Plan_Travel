@@ -18,6 +18,7 @@ const TripEditRedirect = () => {
   return <Navigate to={`/trip/${id}?edit=1`} replace />;
 };
 const Profile = lazy(() => import('./pages/Profile'));
+const PublicProfile = lazy(() => import('./pages/PublicProfile'));
 const SharedTripView = lazy(() => import('./pages/SharedTripView'));
 const GroupInvite = lazy(() => import('./pages/GroupInvite'));
 const Notifications = lazy(() => import('./pages/Notifications'));
@@ -131,6 +132,7 @@ function App() {
               <Profile />
             </ProtectedRoute>
           } />
+          <Route path="/profile/:userId" element={<PublicProfile />} />
           <Route path="/business" element={<ProtectedRoute><BusinessOverview /></ProtectedRoute>} />
           <Route path="/business/registration" element={<ProtectedRoute><BusinessRegistration /></ProtectedRoute>} />
           <Route path="/business/:id/edit" element={<ProtectedRoute roles={['business']}><BusinessEdit /></ProtectedRoute>} />
