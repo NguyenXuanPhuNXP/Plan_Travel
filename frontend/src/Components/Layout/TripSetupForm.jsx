@@ -7,7 +7,7 @@ import AiPlannerDetails from './AiPlannerDetails';
 const TRANSPORT = [['auto', 'AI đề xuất', Sparkles], ['flight', 'Máy bay', Plane], ['coach', 'Xe khách', Bus], ['train', 'Tàu hỏa', TrainFront], ['motorbike', 'Xe máy', Bike], ['car', 'Ô tô', Car], ['other', 'Đi bộ / Khác', Footprints]];
 const PREFERENCES = [['beach', 'Biển', Waves], ['mountain', 'Núi rừng', Mountain], ['food', 'Ẩm thực', Utensils], ['culture', 'Văn hóa', Landmark], ['nature', 'Thiên nhiên', Trees], ['shopping', 'Mua sắm', ShoppingBag], ['nightlife', 'Về đêm', Moon], ['adventure', 'Mạo hiểm', Tent], ['relax', 'Nghỉ dưỡng', Armchair], ['photography', 'Chụp ảnh', Camera]];
 
-export default function TripSetupForm({ info, onChange, friends = [], selectedFriendIds = [], onFriendsChange }) {
+export default function TripSetupForm({ info, onChange, friends = [], selectedFriendIds = [], onFriendsChange, manual = false }) {
   const now = new Date();
   const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   const destinationSuggestions = info.destination.trim() ? suggestVietnamDestinations(info.destination).slice(0, 6) : VIETNAM_DESTINATIONS.slice(0, 6);
@@ -15,7 +15,7 @@ export default function TripSetupForm({ info, onChange, friends = [], selectedFr
   const toggleFriend = id => {
     const next = selectedFriendIds.includes(id) ? selectedFriendIds.filter(value => value !== id) : [...selectedFriendIds, id];
     onFriendsChange(next);
-    change('travelerCount', Math.max(Number(info.travelerCount) || 1, next.length + 1));
+    if (!manual) change('travelerCount', Math.max(Number(info.travelerCount) || 1, next.length + 1));
   };
   return <div className="trip-setup-form">
     <div className="trip-setup-destination">
@@ -32,12 +32,14 @@ export default function TripSetupForm({ info, onChange, friends = [], selectedFr
     <section className="trip-setup-companions"><h3><Users size={17} /> Bạn cùng lập kế hoạch</h3><p>Bạn có thể mời thêm người và lập ngân sách chung sau.</p>
       {friends.length ? <div className="trip-setup-choices">{friends.map(friend => { const id = String(friend.id); const selected = selectedFriendIds.includes(id); return <button type="button" key={id} aria-pressed={selected} onClick={() => toggleFriend(id)}><Users size={16} />{friend.fullName || friend.name || friend.email}{selected && <Check size={15} />}</button>; })}</div> : <p className="text-muted">Chưa có bạn bè để mời. Bạn vẫn có thể bắt đầu một mình.</p>}
     </section>
-    <details className="trip-setup-more"><summary>Tên chuyến đi, phương tiện & sở thích</summary>
-      <div className="trip-setup-row"><label className="trip-setup-field"><span><Tag size={17} /> Tên chuyến đi (tùy chọn)</span><input maxLength={200} value={info.name} placeholder={`Chuyến đi ${info.destination || 'của bạn'}`} onChange={event => change('name', event.target.value)} /></label>
-      <label className="trip-setup-field"><span><Users size={17} /> Tổng số người đi</span><input type="number" min={selectedFriendIds.length + 1} max={100} value={info.travelerCount} onChange={event => change('travelerCount', event.target.value)} /></label></div>
-      <fieldset><legend>Phương tiện</legend><div className="trip-setup-choices">{TRANSPORT.map(([value, label, Icon]) => <button type="button" key={value} aria-pressed={info.transportMode === value} onClick={() => change('transportMode', value)}><Icon size={17} />{label}</button>)}</div></fieldset>
-      <fieldset><legend>Sở thích</legend><div className="trip-setup-choices">{PREFERENCES.map(([value, label, Icon]) => <button type="button" key={value} aria-pressed={info.preferences.includes(value)} onClick={() => change('preferences', info.preferences.includes(value) ? info.preferences.filter(item => item !== value) : [...info.preferences, value])}><Icon size={17} />{label}</button>)}</div></fieldset>
-    </details>
-    <AiPlannerDetails info={info} onChange={onChange} />
+    {!manual && <>
+      <details className="trip-setup-more"><summary>Tên chuyến đi, phương tiện & sở thích</summary>
+        <div className="trip-setup-row"><label className="trip-setup-field"><span><Tag size={17} /> Tên chuyến đi (tùy chọn)</span><input maxLength={200} value={info.name} placeholder={`Chuyến đi ${info.destination || 'của bạn'}`} onChange={event => change('name', event.target.value)} /></label>
+        <label className="trip-setup-field"><span><Users size={17} /> Tổng số người đi</span><input type="number" min={selectedFriendIds.length + 1} max={100} value={info.travelerCount} onChange={event => change('travelerCount', event.target.value)} /></label></div>
+        <fieldset><legend>Phương tiện</legend><div className="trip-setup-choices">{TRANSPORT.map(([value, label, Icon]) => <button type="button" key={value} aria-pressed={info.transportMode === value} onClick={() => change('transportMode', value)}><Icon size={17} />{label}</button>)}</div></fieldset>
+        <fieldset><legend>Sở thích</legend><div className="trip-setup-choices">{PREFERENCES.map(([value, label, Icon]) => <button type="button" key={value} aria-pressed={info.preferences.includes(value)} onClick={() => change('preferences', info.preferences.includes(value) ? info.preferences.filter(item => item !== value) : [...info.preferences, value])}><Icon size={17} />{label}</button>)}</div></fieldset>
+      </details>
+      <AiPlannerDetails info={info} onChange={onChange} />
+    </>}
   </div>;
 }

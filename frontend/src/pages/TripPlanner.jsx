@@ -45,7 +45,7 @@ export default function TripPlanner() {
     <PlannerIntro destination={info.destination} manual />
     <form className="planner-start-form" onSubmit={startPlanning}>
       <header><h2>Bắt đầu hành trình</h2><p>Chọn thông tin chuyến đi trước khi sắp xếp điểm dừng.</p></header>
-      <fieldset disabled={saving} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}><TripSetupForm info={info} onChange={setInfo} friends={friends} selectedFriendIds={selectedFriendIds} onFriendsChange={setSelectedFriendIds} /></fieldset>
+      <fieldset disabled={saving} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}><TripSetupForm manual info={info} onChange={setInfo} friends={friends} selectedFriendIds={selectedFriendIds} onFriendsChange={setSelectedFriendIds} /></fieldset>
       {error && <p role="alert">{error}</p>}
       <footer><button className="btn btn-primary" disabled={saving}>{saving ? <Loader2 size={17} className="animate-spin" /> : <ArrowRight size={17} />} {saving ? 'Đang tạo bản nháp…' : 'Bắt đầu lập lịch trình'}</button></footer>
     </form>

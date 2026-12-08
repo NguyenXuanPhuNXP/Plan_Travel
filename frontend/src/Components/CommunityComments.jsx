@@ -1,0 +1,192 @@
+import { useState } from 'react';
+import { Ellipsis, Flag, ImagePlus, Pencil, ThumbsUp, Trash2 } from 'lucide-react';
+import { Link, useLocation } from 'react-router-dom';
+import { communityImageUrl, communityService } from '../services/communityService';
+import { prepareTripPhotos } from '../utils/tripPhotos';
+
+const date = value => new Date(value).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
+
+function CommentForm({ form, disabled, onSave, onCancel }) {
+  const [content, setContent] = useState(form?.initial?.content || '');
+  const [photos, setPhotos] = useState(form?.initial?.photos || []);
+  const [processing, setProcessing] = useState(false);
+  const [error, setError] = useState('');
+  const reporting = form?.type === 'report';
+  const label = reporting ? 'Lý do báo cáo' : form?.type === 'reply' ? `Trả lời ${form.name}` : form?.type === 'edit' ? 'Sửa bình luận' : 'Nội dung bình luận';
+  const submitLabel = reporting ? 'Gửi báo cáo' : form?.type === 'reply' ? 'Gửi phản hồi' : form?.type === 'edit' ? 'Lưu bình luận' : 'Gửi bình luận';
+  const locked = disabled || processing;
+
+  async function addPhotos(event) {
+    const files = Array.from(event.target.files);
+    event.target.value = '';
+    if (!files.length) return;
+    setProcessing(true);
+    setError('');
+    try {
+      if (files.length + photos.length > 8) throw new Error('Mỗi bình luận được đính kèm tối đa 8 ảnh.');
+      const next = [...photos, ...await prepareTripPhotos(files)];
+      const bytes = next.filter(photo => photo.startsWith('data:')).reduce((sum, photo) => sum + photo.split(',')[1].length * 0.75, 0);
+      if (bytes > 8 * 1024 * 1024) throw new Error('Tổng ảnh mới cần nhỏ hơn 8 MB.');
+      setPhotos(next);
+    } catch (err) { setError(err.message); }
+    finally { setProcessing(false); }
+  }
+
+  return <form className="community-comment-form" onSubmit={async event => {
+    event.preventDefault();
+    if (locked || (!content.trim() && !photos.length)) return;
+    setError('');
+    try {
+      await onSave({ content, photos });
+      setContent('');
+      setPhotos([]);
+    } catch (err) { setError(err.response?.data?.message || 'Chưa gửi được. Hãy thử lại.'); }
+  }}>
+    <label className="community-comment-field"><span className={form ? undefined : 'community-sr-only'}>{label}</span>
+      <textarea autoFocus={Boolean(form)} required={reporting} disabled={locked} maxLength={reporting ? 500 : 2000} rows={form ? 2 : 3}
+        placeholder={form ? undefined : 'Chia sẻ cảm nhận hoặc hỏi thêm về chuyến đi…'} value={content} onChange={event => setContent(event.target.value)} />
+    </label>
+    {photos.length > 0 && <div className="community-comment-photos">{photos.map((photo, index) => <figure key={index}>
+      <img src={communityImageUrl(photo)} alt={`Ảnh đính kèm ${index + 1}`} />
+      <button type="button" aria-label={`Bỏ ảnh ${index + 1}`} disabled={locked} onClick={() => setPhotos(current => current.filter((_, i) => i !== index))}><Trash2 size={16} /></button>
+    </figure>)}</div>}
+    {processing && <p role="status">Đang chuẩn bị ảnh…</p>}
+    {error && <p role="alert" className="community-error">{error}</p>}
+    <div className="community-comment-actions">
+      <button className="btn btn-forest" disabled={locked || (!content.trim() && !photos.length)}>{submitLabel}</button>
+      {!reporting && <label className="community-attach"><ImagePlus size={18} aria-hidden="true" /> Đính kèm ảnh
+        <input className="community-sr-only" disabled={locked} type="file" multiple accept="image/jpeg,image/png,image/webp" onChange={addPhotos} />
+      </label>}
+      {onCancel && <button type="button" className="community-text-button" disabled={disabled} onClick={onCancel}>Hủy</button>}
+    </div>
+  </form>;
+}
+
+function Comment({ item, postOwner, viewer, busy, editor, onEdit, onReply, onDelete, onLike, onReport, children }) {
+  if (item.deleted) return <article className="community-comment"><p className="community-deleted-comment">Bình luận đã bị xóa.</p>{children}</article>;
+  const own = viewer === item.author.id;
+  const canDelete = own || viewer === postOwner;
+  const close = event => {
+    const disclosure = event.currentTarget.closest('details');
+    disclosure.open = false;
+    disclosure.querySelector('summary').focus();
+  };
+  return <article className={`community-comment${children ? '' : ' community-reply'}`}>
+    <header className="community-comment-header">
+      <div><strong>{item.author.name}</strong>{item.author.id === postOwner && <span className="community-author-label">Chủ bài viết</span>}
+        <time dateTime={item.createdAt}>{date(item.createdAt)}{item.editedAt && ' · Đã sửa'}</time></div>
+      {viewer && <details className="community-comment-menu" name="community-comment-menu"
+        onBlur={event => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false; }}
+        onKeyDown={event => { if (event.key === 'Escape' && event.currentTarget.open) { event.preventDefault(); event.stopPropagation(); event.currentTarget.open = false; event.currentTarget.querySelector('summary').focus(); } }}>
+        <summary aria-label={`Thao tác bình luận của ${item.author.name}`}><Ellipsis size={20} aria-hidden="true" /></summary>
+        <div className="community-comment-menu-items">
+          {own && <button type="button" disabled={busy} onClick={event => { close(event); onEdit(); }}><Pencil size={16} /> Sửa bình luận</button>}
+          {canDelete && <button type="button" disabled={busy} onClick={event => { close(event); onDelete(); }}><Trash2 size={16} /> Xóa bình luận</button>}
+          {!own && <button type="button" disabled={busy || item.reported} onClick={event => { close(event); onReport(); }}><Flag size={16} /> {item.reported ? 'Đã báo cáo' : 'Báo cáo bình luận'}</button>}
+        </div>
+      </details>}
+    </header>
+    {item.content && <p>{item.content}</p>}
+    {item.photos?.length > 0 && <div className="community-comment-photos">{item.photos.map((photo, index) => <a key={photo} href={communityImageUrl(photo)} target="_blank" rel="noreferrer">
+      <img src={communityImageUrl(photo)} alt={`Ảnh đính kèm ${index + 1} của ${item.author.name}`} loading="lazy" />
+    </a>)}</div>}
+    <div className="community-comment-actions">
+      {viewer ? <>
+        <button type="button" className="community-like" aria-pressed={Boolean(item.liked)} disabled={busy} onClick={onLike}><ThumbsUp size={16} aria-hidden="true" /> Thích{item.likeCount > 0 && ` · ${item.likeCount}`}</button>
+        <button type="button" className="community-text-button" aria-expanded={editor?.type === 'reply'} disabled={busy} onClick={onReply}>Trả lời</button>
+      </> : item.likeCount > 0 && <span className="community-like"><ThumbsUp size={16} aria-hidden="true" /> {item.likeCount} lượt thích</span>}
+    </div>
+    {editor?.element}
+    {children}
+  </article>;
+}
+
+export default function CommunityComments({ post, user, onUpdate }) {
+  const location = useLocation();
+  const [active, setActive] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const viewer = user ? String(user.id) : null;
+  const { id } = post;
+
+  function changeComments(transform, count) {
+    onUpdate(current => ({ ...current, comments: transform(current.comments), ...(count == null ? {} : { commentCount: count }) }), count);
+  }
+
+  function changeComment(rootId, itemId, transform, count) {
+    changeComments(comments => comments.flatMap(root => {
+      if (root.id !== rootId) return [root];
+      if (root.id === itemId) {
+        const next = transform(root);
+        return next ? [next] : [];
+      }
+      const replies = root.replies.flatMap(reply => {
+        if (reply.id !== itemId) return [reply];
+        const next = transform(reply);
+        return next ? [next] : [];
+      });
+      return root.deleted && !replies.length ? [] : [{ ...root, replies }];
+    }), count);
+  }
+
+  async function run(task, form = false) {
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try { await task(); }
+    catch (err) {
+      if (form) throw err;
+      setError(err.response?.data?.message || 'Chưa thực hiện được. Hãy thử lại.');
+    } finally { setBusy(false); }
+  }
+
+  const renderComment = (item, rootId, children) => {
+    const select = type => setActive({ type, id: item.id, name: item.author.name, initial: type === 'edit' ? item : null });
+    const form = active?.id === item.id ? active : null;
+    const editor = form && { type: form.type, element: <CommentForm key={`${form.type}-${item.id}`} form={form} disabled={busy} onCancel={() => setActive(null)} onSave={input => run(async () => {
+      if (form.type === 'report') {
+        await communityService.reportComment(id, item.id, input.content);
+        changeComment(rootId, item.id, current => ({ ...current, reported: true }));
+        setNotice('Đã gửi báo cáo bình luận.');
+      } else if (form.type === 'edit') {
+        const next = await communityService.editComment(id, item.id, input);
+        changeComment(rootId, item.id, current => ({ ...current, ...next }));
+      } else {
+        const next = await communityService.comment(id, { ...input, parentId: item.id });
+        changeComment(rootId, rootId, root => ({ ...root, replies: [...(root.replies || []), next.reply] }), next.commentCount);
+      }
+      setActive(null);
+    }, true)} /> };
+    return <Comment key={item.id} item={item} postOwner={post.author.id} viewer={viewer} busy={busy} editor={editor}
+      onEdit={() => select('edit')} onReport={() => select('report')} onReply={() => form?.type === 'reply' ? setActive(null) : select('reply')}
+      onLike={() => run(async () => {
+        const next = await communityService.likeComment(id, item.id, !item.liked);
+        changeComment(rootId, item.id, current => ({ ...current, ...next }));
+      })}
+      onDelete={() => {
+        if (!window.confirm('Xóa bình luận này?')) return;
+        run(async () => {
+          const next = await communityService.deleteComment(id, item.id);
+          changeComment(rootId, item.id, current => next.comment ? { ...next.comment, replies: current.replies } : null, next.commentCount);
+          if (form) setActive(null);
+        });
+      }}>{children}</Comment>;
+  };
+
+  return <section className="community-comments" aria-labelledby="community-comments-heading">
+    <h3 id="community-comments-heading" tabIndex={-1}>Bình luận ({post.commentCount})</h3>
+    {viewer ? <CommentForm disabled={busy} onSave={input => run(async () => {
+      const next = await communityService.comment(id, input);
+      changeComments(current => [{ ...next.comment, replies: [] }, ...current], next.commentCount);
+    }, true)} /> : <p><Link to="/login" state={{ from: location.pathname + location.search }}>Đăng nhập</Link> để tham gia bình luận.</p>}
+    {notice && <p role="status">{notice}</p>}
+    {error && <p role="alert" className="community-error">{error}</p>}
+    {!post.comments.length && <p>Chưa có bình luận.</p>}
+    {post.comments.map(root => renderComment(root, root.id, (root.replies || []).map(reply => renderComment(reply, root.id))))}
+    {post.nextCommentCursor && <button className="btn btn-outline" disabled={busy} onClick={() => run(async () => {
+      const next = await communityService.get(id, post.nextCommentCursor);
+      onUpdate(current => ({ ...current, comments: [...current.comments, ...next.comments.filter(item => !current.comments.some(existing => existing.id === item.id))], nextCommentCursor: next.nextCommentCursor }));
+    })}>Xem bình luận trước</button>}
+  </section>;
+}

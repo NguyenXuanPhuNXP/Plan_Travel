@@ -11,8 +11,11 @@ export const communityService = {
   create: input => apiClient.post('/community', input).then(response => response.data),
   update: (id, input) => apiClient.put(`/community/${id}`, input).then(response => response.data),
   delete: id => apiClient.delete(`/community/${id}`),
-  comment: (id, content, parentId) => apiClient.post(`/community/${id}/comments`, { content, parentId }).then(response => response.data),
-  deleteComment: (id, commentId) => apiClient.delete(`/community/${id}/comments/${commentId}`),
+  comment: (id, input) => apiClient.post(`/community/${id}/comments`, input).then(response => response.data),
+  editComment: (id, commentId, input) => apiClient.put(`/community/${id}/comments/${commentId}`, input).then(response => response.data),
+  deleteComment: (id, commentId) => apiClient.delete(`/community/${id}/comments/${commentId}`).then(response => response.data),
+  likeComment: (id, commentId, liked) => apiClient.request({ method: liked ? 'put' : 'delete', url: `/community/${id}/comments/${commentId}/like` }).then(response => response.data),
+  reportComment: (id, commentId, reason) => apiClient.post(`/community/${id}/comments/${commentId}/report`, { reason }),
   rate: (id, rating) => apiClient.put(`/community/${id}/rating`, { rating }).then(response => response.data),
   removeRating: id => apiClient.delete(`/community/${id}/rating`).then(response => response.data),
 };
