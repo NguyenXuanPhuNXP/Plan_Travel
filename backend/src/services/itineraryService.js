@@ -22,7 +22,7 @@ export async function getPackingCatalog() {
 /**
  * Tạo itinerary mới kèm items và danh sách đồ mang theo
  */
-export async function createItinerary(userId, data) {
+export async function createItinerary(userId, data, afterCreate) {
     const items = Array.isArray(data.items) ? data.items : [];
     const packingItems = Array.isArray(data.packingItems) ? data.packingItems : [];
     const collaboratorIds = Array.isArray(data.collaboratorIds) ? data.collaboratorIds : [];
@@ -104,6 +104,7 @@ export async function createItinerary(userId, data) {
             }
         });
 
+        if (afterCreate) await afterCreate(tx);
         return tx.itineraries.findUnique({
             where: { id: created.id },
             include: {
