@@ -5,7 +5,7 @@ const clock = value => new Date(value).toLocaleTimeString('vi-VN', { timeZone: '
 const modes = { flight: 'Máy bay', coach: 'Xe khách', train: 'Tàu hỏa', motorbike: 'Xe máy', car: 'Ô tô', other: 'Đi bộ / Khác' };
 const preferences = { beach: 'Biển', mountain: 'Núi rừng', food: 'Ẩm thực', culture: 'Văn hóa', nature: 'Thiên nhiên', shopping: 'Mua sắm', nightlife: 'Về đêm', adventure: 'Mạo hiểm', relax: 'Nghỉ dưỡng', photography: 'Chụp ảnh' };
 
-export default function CommunityPlan({ plan }) {
+export default function CommunityPlan({ plan, heading = 'Kế hoạch đã trải nghiệm', showName = true }) {
   const calendarDay = value => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date(value));
   const firstDay = plan.startDate ? Date.parse(`${calendarDay(plan.startDate)}T00:00:00Z`) : null;
   const count = Math.min(365, Math.max(1, Number(plan.totalDays) || 1));
@@ -17,7 +17,7 @@ export default function CommunityPlan({ plan }) {
     days.get(key).push(item);
   }
   return <section className="community-plan" id="community-itinerary">
-    <h3>Kế hoạch đã trải nghiệm</h3><h4 className="community-plan-name">{plan.name || plan.title}</h4>
+    <h3>{heading}</h3>{showName && <h4 className="community-plan-name">{plan.name || plan.title}</h4>}
     <dl className="community-plan-meta">
       <div><dt>Điểm đến</dt><dd>{plan.destination || 'Chưa có điểm đến'}</dd></div>
       <div><dt>Thời gian</dt><dd>{plan.startDate ? date(plan.startDate) : 'Chưa chọn ngày'}{plan.endDate && ` – ${date(plan.endDate)}`}{plan.totalDays > 0 && ` · ${plan.totalDays} ngày`}</dd></div>

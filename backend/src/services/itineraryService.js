@@ -22,7 +22,7 @@ export async function getPackingCatalog() {
 /**
  * Tạo itinerary mới kèm items và danh sách đồ mang theo
  */
-export async function createItinerary(userId, data, afterCreate) {
+export async function createItinerary(userId, data, { afterCreate, profileVisibility } = {}) {
     const items = Array.isArray(data.items) ? data.items : [];
     const packingItems = Array.isArray(data.packingItems) ? data.packingItems : [];
     const collaboratorIds = Array.isArray(data.collaboratorIds) ? data.collaboratorIds : [];
@@ -37,7 +37,8 @@ export async function createItinerary(userId, data, afterCreate) {
         const created = await tx.itineraries.create({
             data: {
                 ...itineraryData,
-                visibility: collaboratorIds.length > 0 ? "shared" : (data.visibility || "private")
+                visibility: collaboratorIds.length > 0 ? "shared" : (data.visibility || "private"),
+                profile_visibility: profileVisibility
             }
         });
 
@@ -778,6 +779,7 @@ function serializeItinerary(it) {
         description: it.description,
         status: it.status,
         visibility: it.visibility,
+        profileVisibility: it.profile_visibility,
         shareToken: it.share_token,
         createdAt: it.created_at,
         updatedAt: it.updated_at,

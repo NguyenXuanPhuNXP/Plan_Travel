@@ -13,9 +13,11 @@
 .trip-setup-form { display: flex; flex-direction: column; gap: 24px; }
 .trip-setup-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .trip-setup-field { display: flex; flex-direction: column; gap: 8px; font-size: 15px; }
-.trip-setup-field > span, .trip-setup-companions h3 { display: flex; align-items: center; gap: 8px; color: #252a2e; font-size: 16px; font-weight: 600; }
-.trip-setup-field input { padding: 13px 14px; min-width: 0; width: 100%; border: 1px solid var(--border-color); border-radius: 8px; background: #fafcf9; color: var(--text-main); transition: background-color 150ms ease, border-color 150ms ease; }
-.trip-setup-field input:focus { background: white; border-color: var(--forest); }
+.trip-setup-field > span, .trip-setup-companions h3 { display: flex; align-items: center; gap: 8px; color: var(--text-main); font-size: 16px; font-weight: 600; }
+.trip-setup-field :is(input, select) { padding: 13px 14px; min-width: 0; width: 100%; border: 1px solid var(--border-color); border-radius: 8px; background: #fafcf9; color: var(--text-main); transition: background-color 150ms ease, border-color: 150ms ease; }
+.trip-setup-field :is(input, select):focus { background: white; border-color: var(--forest); }
+.trip-setup-profile-visibility { margin-top: 24px; }
+.trip-setup-profile-visibility small { color: var(--text-muted); }
 .trip-setup-destination { display: grid; gap: 12px; }
 .trip-setup-destination-suggestions > p { font-size: 14px; color: #627068; margin-bottom: 8px; }
 .trip-setup-destination-suggestions .trip-setup-choices button { min-height: 44px; }
