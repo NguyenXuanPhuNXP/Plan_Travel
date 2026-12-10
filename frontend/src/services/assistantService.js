@@ -9,5 +9,5 @@ export const ASSISTANT_PROMPTS = [
 ];
 
 export const assistantService = {
-  ask: async (question, context) => (await apiClient.post('/assistant', { question, context }, { timeout: 20000 })).data
+  ask: async (question, context, requestId) => (await apiClient.post('/assistant', { question, context, requestId }, { timeout: 30000 })).data
 };

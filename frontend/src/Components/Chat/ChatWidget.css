@@ -51,8 +51,14 @@
   inset: auto 24px 100px auto;
   margin: 0;
   width: min(360px, calc(100vw - 24px));
+  min-width: 0;
+  min-height: 0;
+  max-width: calc(100vw - 48px);
   max-height: calc(100dvh - 124px);
-  overflow-y: auto;
+  overflow: hidden;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
   padding: 0;
   border: 1px solid var(--border-color);
   border-radius: 16px;
@@ -62,16 +68,39 @@
 }
 
 .chat-assistant-dialog::backdrop { background: rgb(0 0 0 / .18); }
-.chat-assistant-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 16px; background: #14342b; color: #fff; }
+.chat-assistant-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 16px; background: #14342b; color: #fff; flex-shrink: 0; }
 .chat-assistant-header h2 { margin: 0; color: inherit; font-size: 17px; font-weight: 600; }
+.chat-assistant-header-actions { display: flex; align-items: center; gap: 4px; }
+.chat-assistant-header-actions form { margin: 0; }
 .chat-assistant-header button { display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 8px; background: transparent; color: inherit; cursor: pointer; }
 .chat-assistant-header button:hover { background: rgb(255 255 255 / .15); }
-.chat-assistant-body { display: grid; justify-items: start; gap: 16px; padding: 28px 24px; }
+.chat-assistant-body { display: flex; flex-direction: column; align-items: stretch; gap: 16px; min-height: 0; flex: 1; overflow: hidden; padding: 28px 24px; }
 .chat-assistant-body .brand-mascot { width: 56px; height: 60px; animation-duration: 4s; }
 .chat-assistant-body p { margin: 0; font-size: 15px; line-height: 1.6; }
+.chat-assistant-dialog.is-density-compact.has-conversation .chat-assistant-body > .brand-mascot,
+.chat-assistant-dialog.is-density-compact.has-conversation .chat-assistant-body > p:first-of-type { display: none; }
+.chat-assistant-resize-handle { position: absolute; top: 0; left: 0; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 16px 0 12px 0; background: transparent; color: #145c43; cursor: nwse-resize; touch-action: none; z-index: 2; }
+.chat-assistant-resize-handle span,
+.chat-assistant-resize-handle::before,
+.chat-assistant-resize-handle::after { content: ''; position: absolute; left: 8px; width: 13px; height: 2px; border-radius: 2px; background: currentColor; transform: rotate(-45deg); transform-origin: left center; }
+.chat-assistant-resize-handle span { top: 14px; }
+.chat-assistant-resize-handle::before { top: 19px; width: 9px; }
+.chat-assistant-resize-handle::after { top: 9px; width: 9px; }
+.chat-assistant-resize-handle:focus-visible { outline: 3px solid #d39a32; outline-offset: 2px; }
 
 @media (max-width: 520px) {
-  .chat-assistant-dialog { right: 12px; bottom: 84px; max-height: calc(100dvh - 108px); }
+  .chat-assistant-dialog { right: 12px; bottom: 84px; max-width: calc(100vw - 24px); max-height: calc(100dvh - 108px); }
+  .chat-assistant-body { padding: 20px 16px; gap: 12px; }
+  .chat-assistant-header { padding: 10px 12px 10px 18px; }
+}
+
+@media (max-height: 560px) {
+  .chat-assistant-body { gap: 8px; padding: 10px 14px; }
+  .chat-assistant-body .brand-mascot { display: none; }
+  .chat-assistant-body > p { font-size: 13px; line-height: 1.35; }
+  .assistant-prompts { max-height: 96px; overflow-y: auto; margin: 0; }
+  .assistant-prompts button { padding: 0.35rem 0.55rem; }
+  .assistant-input { flex-shrink: 0; margin-top: 0.25rem; }
 }
 
 .chat-assistant-mascot .brand-mascot {
@@ -479,15 +508,19 @@
 
 .assistant-prompts { display: grid; gap: 0.45rem; margin: 1rem 0; }
 .assistant-prompts button { border: 1px solid #ddd6fe; background: #faf5ff; color: #5b21b6; border-radius: 999px; padding: 0.45rem 0.65rem; text-align: left; cursor: pointer; }
-.assistant-messages { display: grid; gap: 0.4rem; max-height: 220px; overflow: auto; width: 100%; }
+.assistant-messages { display: grid; gap: 0.4rem; min-height: 0; flex: 1; overflow: auto; width: 100%; padding-right: 2px; }
 .assistant-message { margin: 0; padding: 0.55rem 0.7rem; border-radius: 0.7rem; white-space: pre-wrap; }
 .assistant-message.user { background: #eef2ff; text-align: right; }
 .assistant-message.assistant { background: #f8fafc; text-align: left; }
+.assistant-retry { align-self: flex-start; border: 1px solid #145c43; border-radius: 7px; background: #fff; color: #145c43; padding: 5px 9px; cursor: pointer; font-size: 12px; }
+.assistant-retry:disabled { opacity: 0.55; cursor: wait; }
 .assistant-input { display: flex; gap: 0.4rem; width: 100%; margin-top: 0.75rem; }
+.assistant-input { flex: 0 0 auto; }
 .assistant-input input { flex: 1; min-width: 0; border: 1px solid #cbd5e1; border-radius: 0.5rem; padding: 0.55rem; }
 .assistant-input button { border: 0; border-radius: 0.5rem; background: #6d28d9; color: white; padding: 0 0.75rem; cursor: pointer; }
 
 @media (max-width: 520px) {
+  .chat-assistant-resize-handle { width: 38px; height: 38px; }
   .chat-widget-container {
     right: 12px;
     bottom: 12px;
@@ -503,4 +536,41 @@
   .chat-widget-button {
     align-self: flex-end;
   }
+}
+.assistant-message-wrap { display: flex; flex-direction: column; gap: 6px; }
+.assistant-sources { display: flex; flex-direction: column; gap: 4px; margin: 0 8px 8px; }
+.assistant-sources a { display: inline-flex; align-items: center; gap: 5px; color: #2563eb; font-size: 12px; text-decoration: none; }
+.assistant-sources a:hover { text-decoration: underline; }
+.assistant-sources small { color: #64748b; }
+.assistant-place-actions, .assistant-plan-card { display: grid; gap: 6px; align-items: start; }
+.assistant-add-place, .assistant-plan-place { align-self: flex-start; display: inline-flex; align-items: center; gap: 5px; border: 1px solid #bfdbfe; border-radius: 8px; background: #eff6ff; color: #1d4ed8; padding: 7px 9px; cursor: pointer; font-size: 12px; text-align: left; }
+.assistant-plan-place { width: fit-content; border-color: #b8d8c9; background: #edf8f1; color: #145c43; }
+.assistant-plan-all { width: 100%; border: 1px solid #145c43; border-radius: 9px; background: #145c43; color: white; padding: 9px 12px; cursor: pointer; font-weight: 600; }
+.assistant-plan-card { padding: 9px; border: 1px solid #e2e8f0; border-radius: 10px; background: #fff; }
+.assistant-plan-card span { color: #64748b; font-size: 12px; }
+.assistant-add-dialog { width: min(580px, calc(100% - 24px)); max-height: calc(100dvh - 32px); }
+.assistant-add-dialog .plan-dialog-content { padding: 24px 28px 28px; }
+.assistant-add-dialog form { display: grid; gap: 16px; }
+.assistant-add-intro { margin: 0; padding: 12px 14px; border-left: 3px solid #d39a32; border-radius: 8px; background: #f7f4ed; line-height: 1.5; }
+.assistant-add-dialog label { display: grid; gap: 8px; font-size: 15px; color: #252a2e; }
+.assistant-add-dialog select { box-sizing: border-box; width: 100%; min-height: 44px; border: 1px solid #d9dfe4; border-radius: 10px; padding: 10px 12px; background: white; color: #252a2e; }
+.assistant-add-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; margin-top: 4px; }
+.assistant-add-actions .btn { min-width: 130px; }
+.assistant-open-trip { color: #145c43; font-weight: 600; text-align: center; }
+.assistant-plan-form { display: grid; gap: 10px; width: 100%; padding: 12px; border: 1px solid #b8d8c9; border-radius: 12px; background: #f4faf6; box-sizing: border-box; }
+.assistant-plan-form { flex: 0 1 auto; min-height: 0; max-height: min(62%, 520px); overflow-y: auto; overscroll-behavior: contain; }
+.assistant-plan-form-heading { display: flex; align-items: center; justify-content: space-between; color: #145c43; }
+.assistant-plan-form-heading button { display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 7px; background: transparent; cursor: pointer; }
+.assistant-plan-form label { display: grid; gap: 5px; color: #334155; font-size: 12px; }
+.assistant-plan-form input { box-sizing: border-box; width: 100%; min-height: 38px; border: 1px solid #cbd5e1; border-radius: 8px; padding: 8px; background: white; }
+.assistant-plan-form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.assistant-plan-selected, .assistant-plan-status { margin: 0; color: #475569; font-size: 12px; line-height: 1.4; }
+@media (max-width: 520px) {
+  .assistant-add-dialog { inset: auto 0 0; margin: 0; width: 100%; max-width: none; max-height: min(88dvh, 620px); border-radius: 22px 22px 0 0; }
+  .assistant-add-dialog .plan-dialog-content { padding: 20px 16px 24px; }
+  .assistant-add-dialog .plan-dialog-content > header { margin-bottom: 16px; }
+  .assistant-add-dialog .plan-dialog-content > header h2 { font-size: 22px; }
+  .assistant-add-actions { justify-content: stretch; }
+  .assistant-add-actions .btn { flex: 1; }
+  .assistant-plan-form-row { grid-template-columns: 1fr; }
 }

@@ -5,10 +5,15 @@ import { aiTripDates, aiPlanItems } from '../../frontend/src/utils/aiPlan.js';
 import { aiPlanCosts, aiPlanDescription, getPlanDayWarnings } from '../../frontend/src/utils/aiPlanDetails.js';
 
 test('AI budget is for the entire group and advisory details survive saving', () => {
-    const input = parseAiPlannerInput({ region: 'Hanoi', budget: 10000000, travelerCount: 4, startDate: '2026-12-01', endDate: '2026-12-03', transportMode: 'train' });
+    const start = new Date();
+    start.setDate(start.getDate() + 30);
+    const end = new Date(start);
+    end.setDate(end.getDate() + 2);
+    const iso = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+    const input = parseAiPlannerInput({ region: 'Hanoi', budget: 10000000, travelerCount: 4, startDate: iso(start), endDate: iso(end), transportMode: 'train' });
     assert.equal(input.budget, 10000000);
     assert.equal(input.travelerCount, 4);
-    assert.equal(input.startDate, '2026-12-01');
+    assert.equal(input.startDate, iso(start));
     const plan = { description: 'Trip', transport: 'Train', accommodation: 'Two rooms', weather: 'No verified forecast', risks: ['Check tickets'], costAllocation: { transport: 2000000, accommodation: 3000000, meals: 2000000, attractions: 2000000, contingency: 1000000 } };
     assert.equal(aiPlanCosts(plan).totalCost, input.budget);
     assert.equal(aiPlanCosts(plan).costAccommodation, 3000000);
@@ -98,4 +103,9 @@ test('AI plan persistence uses real trip dates and keeps custom activities, dura
     assert.match(items[1].note, /^\[DAY:3\]/);
     assert.throws(() => aiTripDates('2026-11-12', '2026-11-10', 3));
     assert.throws(() => aiPlanItems({ days: [{ items: [{ locationName: 'Bad clock', startTime: '26:00' }] }] }, dates.startDate));
+});
+
+test('one-day chat handoff keeps the same start and end date', () => {
+    assert.deepEqual(aiTripDates('2026-12-11', '2026-12-11', 1), { startDate: '2026-12-11', endDate: '2026-12-11' });
+    assert.deepEqual(aiTripDates('2026-12-11', '', 1), { startDate: '2026-12-11', endDate: '2026-12-11' });
 });

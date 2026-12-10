@@ -1,16 +1,32 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { MessageCircle, X, Send, ChevronLeft, User, Users, MapPin } from 'lucide-react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { MessageCircle, X, Send, ChevronLeft, User, Users, MapPin, ExternalLink, CalendarPlus, Maximize2, Minimize2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { chatService } from '../../services/chatService';
 import { friendService } from '../../services/friendService';
 import { useAuth } from '../../context/AuthContext';
 import { useNotifications } from '../../context/NotificationContext';
 import BrandMascot from '../Common/BrandMascot';
+import PlanDialog from '../Layout/PlanDialog';
 import { assistantService, ASSISTANT_PROMPTS } from '../../services/assistantService';
+import { itineraryService } from '../../services/itineraryService';
+import { locationService } from '../../services/locationService';
 import './ChatWidget.css';
+import { assistantStorageKey, parseAssistantState, serializeAssistantState } from '../../utils/assistantSession';
+
+// Measured in the shared Chrome tab before opening the planner form.
+// Keep this reference fixed; only the viewport scale changes at runtime.
+const ASSISTANT_FORM_REFERENCE = Object.freeze({
+  width: 296,
+  height: 372,
+  viewportWidth: 320,
+  viewportHeight: 480
+});
 
 const ChatWidget = () => {
-  const { user } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { user, authSessionId } = useAuth();
   const { pushNotification } = useNotifications();
   const [isOpen, setIsOpen] = useState(false);
   const [activeTab, setActiveTab] = useState('groups'); // 'groups' | 'friends'
@@ -26,15 +42,187 @@ const ChatWidget = () => {
   const [assistantMessages, setAssistantMessages] = useState([]);
   const [assistantLoading, setAssistantLoading] = useState(false);
   const [assistantContext, setAssistantContext] = useState({});
+  const [assistantTrips, setAssistantTrips] = useState([]);
+  const [addPlace, setAddPlace] = useState(null);
+  const [addTripId, setAddTripId] = useState('');
+  const [addDate, setAddDate] = useState('');
+  const [addStatus, setAddStatus] = useState('');
+  const [chatPlan, setChatPlan] = useState(null);
+  const [chatPlanStatus, setChatPlanStatus] = useState('');
+  const [assistantSize, setAssistantSize] = useState({ width: 360, height: 520 });
+  const [assistantExpanded, setAssistantExpanded] = useState(false);
 
   const messagesEndRef = useRef(null);
+  const assistantInputRef = useRef(null);
+  const assistantMessageRefs = useRef(new Map());
+  const assistantTurnIdRef = useRef(0);
+  const assistantScrollRequestedRef = useRef(false);
   const assistantDialogRef = useRef(null);
+  const assistantResizeRef = useRef(null);
+  const chatPlanPreviousSizeRef = useRef(null);
+  const addPlaceTriggerRef = useRef(null);
+  const planningNavigationRef = useRef(false);
   const chatSnapshotRef = useRef(new Map());
   const initializedRef = useRef(false);
   const activeFriendRef = useRef(null);
   const activeTripRef = useRef(null);
   const isOpenRef = useRef(false);
   const pushNotificationRef = useRef(pushNotification);
+  const assistantSessionRef = useRef('');
+  const assistantRequestGenerationRef = useRef(0);
+  const assistantHydratedKeyRef = useRef(null);
+  const assistantRestorePendingRef = useRef(false);
+  const hasAssistantConversation = assistantMessages.length > 0;
+
+  const getAssistantSizeLimits = useCallback(() => {
+    const compact = window.innerWidth <= 520;
+    const horizontalGap = compact ? 24 : 48;
+    const verticalGap = compact ? 96 : 124;
+    const maxWidth = Math.max(280, window.innerWidth - horizontalGap);
+    const maxHeight = Math.max(320, window.innerHeight - verticalGap);
+    const viewportScale = Math.min(
+      window.innerWidth / ASSISTANT_FORM_REFERENCE.viewportWidth,
+      window.innerHeight / ASSISTANT_FORM_REFERENCE.viewportHeight
+    );
+    const desiredMinWidth = chatPlan
+      ? Math.round(ASSISTANT_FORM_REFERENCE.width * viewportScale)
+      : 320;
+    const desiredMinHeight = chatPlan
+      ? Math.round(ASSISTANT_FORM_REFERENCE.height * viewportScale)
+      : (hasAssistantConversation ? 500 : 420);
+    const minWidth = compact ? Math.min(320, Math.max(280, window.innerWidth - horizontalGap)) : 320;
+    const formMinWidth = Math.min(desiredMinWidth, maxWidth);
+    const minHeight = Math.min(compact ? Math.min(420, Math.max(360, maxHeight)) : desiredMinHeight, maxHeight);
+    return {
+      minWidth: chatPlan ? formMinWidth : minWidth,
+      maxWidth: Math.max(formMinWidth, maxWidth),
+      minHeight,
+      maxHeight: Math.max(minHeight, maxHeight)
+    };
+  }, [chatPlan, hasAssistantConversation]);
+
+  const clampAssistantSize = useCallback(size => {
+    const limits = getAssistantSizeLimits();
+    return {
+      width: Math.round(Math.min(limits.maxWidth, Math.max(limits.minWidth, size.width))),
+      height: Math.round(Math.min(limits.maxHeight, Math.max(limits.minHeight, size.height)))
+    };
+  }, [getAssistantSizeLimits]);
+
+  const setAssistantPreset = preset => {
+    const limits = getAssistantSizeLimits();
+    if (preset === 'expanded') {
+      setAssistantExpanded(true);
+      setAssistantSize({ width: limits.maxWidth, height: limits.maxHeight });
+    } else {
+      setAssistantExpanded(false);
+      setAssistantSize(clampAssistantSize({ width: 360, height: 520 }));
+    }
+  };
+
+  useEffect(() => {
+    if (chatPlan && !chatPlanPreviousSizeRef.current) {
+      chatPlanPreviousSizeRef.current = { size: assistantSize, expanded: assistantExpanded };
+      const limits = getAssistantSizeLimits();
+      setAssistantExpanded(false);
+      setAssistantSize(current => clampAssistantSize({
+        width: Math.max(current.width, limits.minWidth),
+        height: Math.max(current.height, limits.minHeight)
+      }));
+      return;
+    }
+    if (!chatPlan && chatPlanPreviousSizeRef.current) {
+      const previous = chatPlanPreviousSizeRef.current;
+      chatPlanPreviousSizeRef.current = null;
+      setAssistantExpanded(previous.expanded);
+      setAssistantSize(clampAssistantSize(previous.size));
+    }
+  }, [assistantExpanded, assistantSize, chatPlan, clampAssistantSize, getAssistantSizeLimits]);
+
+  const handleAssistantResizeStart = event => {
+    if (window.innerWidth <= 520 && window.innerWidth - 24 < 320) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    assistantResizeRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      size: assistantSize
+    };
+    setAssistantExpanded(false);
+  };
+
+  const handleAssistantResizeMove = event => {
+    const resize = assistantResizeRef.current;
+    if (!resize || resize.pointerId !== event.pointerId) return;
+    event.preventDefault();
+    setAssistantSize(clampAssistantSize({
+      width: resize.size.width - (event.clientX - resize.startX),
+      height: resize.size.height - (event.clientY - resize.startY)
+    }));
+  };
+
+  const handleAssistantResizeEnd = event => {
+    if (assistantResizeRef.current?.pointerId === event.pointerId) assistantResizeRef.current = null;
+  };
+
+  const handleAssistantResizeKeyDown = event => {
+    const step = event.shiftKey ? 80 : 24;
+    const next = { ...assistantSize };
+    if (event.key === 'ArrowLeft') next.width += step;
+    else if (event.key === 'ArrowRight') next.width -= step;
+    else if (event.key === 'ArrowUp') next.height += step;
+    else if (event.key === 'ArrowDown') next.height -= step;
+    else if (event.key === 'Home') { setAssistantPreset('expanded'); event.preventDefault(); return; }
+    else if (event.key === 'End') { setAssistantPreset('compact'); event.preventDefault(); return; }
+    else return;
+    event.preventDefault();
+    setAssistantExpanded(false);
+    setAssistantSize(clampAssistantSize(next));
+  };
+
+  useEffect(() => {
+    const handleViewportChange = () => setAssistantSize(current => clampAssistantSize(current));
+    window.addEventListener('resize', handleViewportChange);
+    window.visualViewport?.addEventListener('resize', handleViewportChange);
+    return () => {
+      window.removeEventListener('resize', handleViewportChange);
+      window.visualViewport?.removeEventListener('resize', handleViewportChange);
+    };
+  }, [clampAssistantSize]);
+
+  const assistantKey = assistantStorageKey(user, authSessionId);
+
+  useEffect(() => {
+    const generation = ++assistantRequestGenerationRef.current;
+    assistantSessionRef.current = assistantKey || '';
+    assistantHydratedKeyRef.current = null;
+    assistantRestorePendingRef.current = Boolean(assistantKey);
+    if (!assistantKey) {
+      setAssistantMessages([]);
+      setAssistantContext({});
+      setChatPlan(null);
+      setAssistantLoading(false);
+      return;
+    }
+    const restored = parseAssistantState(sessionStorage.getItem(assistantKey));
+    setAssistantMessages(restored.messages);
+    setAssistantContext(restored.context);
+    setChatPlan(restored.chatPlan);
+    setAssistantLoading(false);
+    setChatPlanStatus('');
+    assistantHydratedKeyRef.current = assistantKey;
+    return () => { if (assistantRequestGenerationRef.current === generation) assistantRequestGenerationRef.current += 1; };
+  }, [assistantKey]);
+
+  useEffect(() => {
+    if (!assistantKey || assistantHydratedKeyRef.current !== assistantKey) return;
+    if (assistantRestorePendingRef.current) {
+      assistantRestorePendingRef.current = false;
+      return;
+    }
+    sessionStorage.setItem(assistantKey, serializeAssistantState(assistantMessages, assistantContext, chatPlan));
+  }, [assistantKey, assistantMessages, assistantContext, chatPlan]);
 
   useEffect(() => {
     pushNotificationRef.current = pushNotification;
@@ -51,6 +239,13 @@ const ChatWidget = () => {
   useEffect(() => {
     isOpenRef.current = isOpen;
   }, [isOpen]);
+
+  useEffect(() => {
+    if (location.pathname !== '/planner') {
+      planningNavigationRef.current = false;
+      if (chatPlanStatus === 'Đang mở trang lập kế hoạch…') setChatPlanStatus('');
+    }
+  }, [location.pathname, chatPlanStatus]);
 
   // Listen to open-trip-chat custom window event
   useEffect(() => {
@@ -153,7 +348,7 @@ const ChatWidget = () => {
     const interval = setInterval(loadData, 5000);
 
     return () => clearInterval(interval);
-  }, [user?.id]);
+  }, [user?.id, user]);
 
   // Load 1-1 conversation messages when a friend is selected
   useEffect(() => {
@@ -235,20 +430,171 @@ const ChatWidget = () => {
     }
   };
 
-  const askAssistant = async (question = assistantQuestion) => {
+  const askAssistant = async (question = assistantQuestion, requestIdOverride = null, contextOverride = null, existingAssistantMessageId = null) => {
     const value = question.trim();
     if (!value || assistantLoading) return;
+    if (chatPlan && /^(từ|xuất phát|khởi hành)\b/i.test(value)) {
+      const userMessageId = `assistant-user-${++assistantTurnIdRef.current}`;
+      const replyId = `assistant-plan-note-${assistantTurnIdRef.current}`;
+      const departure = value.replace(/^(từ|xuất phát|khởi hành)\s*/i, '').trim();
+      updateChatPlan({ departure });
+      setAssistantQuestion('');
+      setAssistantMessages(previous => [...previous, { id: userMessageId, role: 'user', text: value }, { id: replyId, role: 'assistant', text: `Đã ghi nhận nơi xuất phát: ${departure}. Bạn có thể bấm “Tạo lịch trình” để tiếp tục.` }]);
+      requestAnimationFrame(() => assistantInputRef.current?.focus());
+      return;
+    }
+    const turnId = existingAssistantMessageId ? assistantTurnIdRef.current : ++assistantTurnIdRef.current;
+    const userMessageId = `assistant-user-${turnId}`;
+    const assistantMessageId = existingAssistantMessageId || `assistant-reply-${turnId}`;
+    const requestId = requestIdOverride || `assistant-turn-${turnId}`;
+    const requestGeneration = assistantRequestGenerationRef.current;
+    const requestSessionKey = assistantSessionRef.current;
     setAssistantQuestion('');
-    setAssistantMessages(previous => [...previous, { role: 'user', text: value }]);
+    assistantScrollRequestedRef.current = true;
+    setAssistantMessages(previous => existingAssistantMessageId
+      ? previous.map(message => message.id === assistantMessageId ? { ...message, text: 'Đang tìm thông tin du lịch…', pending: true, error: false } : message)
+      : [...previous, { id: userMessageId, role: 'user', text: value }, { id: assistantMessageId, role: 'assistant', text: 'Đang tìm thông tin du lịch…', pending: true, question: value, requestId }]);
     setAssistantLoading(true);
     try {
-      const result = await assistantService.ask(value, assistantContext);
+      let context = contextOverride || assistantContext;
+      // Ask for device location only for a weather request, and only pass it after success.
+      if (/thời tiết|mưa|nắng|nhiệt độ|dự báo/i.test(value) && navigator.geolocation && !context.deviceLocation) {
+        try {
+          const position = await new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: false, timeout: 5000, maximumAge: 300000 }));
+          context = { ...context, locationPermissionGranted: true, deviceLocation: { latitude: position.coords.latitude, longitude: position.coords.longitude } };
+        } catch (_locationError) {
+          // The backend will ask for a city when permission is denied/unavailable.
+        }
+      }
+      setAssistantMessages(previous => previous.map(message => message.id === assistantMessageId ? { ...message, question: value, requestId, requestContext: context } : message));
+      const result = await assistantService.ask(value, context, requestId);
+      if (requestGeneration !== assistantRequestGenerationRef.current || requestSessionKey !== assistantSessionRef.current) return;
       setAssistantContext(result.context || assistantContext);
-      setAssistantMessages(previous => [...previous, { role: 'assistant', text: result.answer }]);
+      assistantScrollRequestedRef.current = true;
+      setAssistantMessages(previous => previous.map(message => message.id === assistantMessageId
+        ? { ...message, text: result.answer, pending: false, error: false, retryable: Boolean(result.retryable), analysisError: Boolean(result.analysisError), sources: result.sources || [], places: result.places || [], plans: result.plans || [], planningDefaults: result.planningDefaults || null }
+        : message));
     } catch (error) {
-      setAssistantMessages(previous => [...previous, { role: 'assistant', text: error.response?.data?.message || 'Trợ lý hiện chưa phản hồi. Vui lòng thử lại sau.' }]);
+      if (requestGeneration !== assistantRequestGenerationRef.current || requestSessionKey !== assistantSessionRef.current) return;
+      assistantScrollRequestedRef.current = true;
+      setAssistantMessages(previous => previous.map(message => message.id === assistantMessageId
+        ? { ...message, text: error.response?.data?.message || 'Trợ lý hiện chưa phản hồi. Vui lòng thử lại sau.', pending: false, error: true, retryable: true }
+        : message));
     } finally {
-      setAssistantLoading(false);
+      if (requestGeneration === assistantRequestGenerationRef.current && requestSessionKey === assistantSessionRef.current) {
+        setAssistantLoading(false);
+        requestAnimationFrame(() => assistantInputRef.current?.focus());
+      }
+    }
+  };
+
+  const retryAssistant = message => askAssistant(message.question, message.requestId, message.requestContext || assistantContext, message.id);
+
+  useEffect(() => {
+    if (!assistantScrollRequestedRef.current) return;
+    const target = assistantMessageRefs.current.get(`assistant-reply-${assistantTurnIdRef.current}`);
+    target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    assistantScrollRequestedRef.current = false;
+  }, [assistantMessages]);
+
+  const openAddPlace = async (place) => {
+    addPlaceTriggerRef.current = document.activeElement;
+    setAddPlace(place);
+    setAddStatus('');
+    try {
+      const trips = await itineraryService.getAll();
+      setAssistantTrips(trips || []);
+      setAddTripId(String(trips?.[0]?.id || ''));
+      setAddDate('');
+    } catch (_error) {
+      setAssistantTrips([]);
+      setAddStatus('Không tải được danh sách chuyến đi. Bạn có thể thử lại.');
+    }
+  };
+
+  const closeAddPlace = () => {
+    setAddPlace(null);
+    requestAnimationFrame(() => addPlaceTriggerRef.current?.focus?.());
+  };
+
+  const openAiPlanner = (defaults = {}, suggestedPlaces = [], suggestedPlans = []) => {
+    const firstPlan = suggestedPlans.find(plan => plan?.destination);
+    const destinations = [...new Set(suggestedPlans.map(plan => plan?.destination).filter(Boolean))];
+    const destination = defaults.destination || firstPlan?.destination || '';
+    const normalize = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const destinationKey = normalize(destination);
+    const places = [...new Map(suggestedPlaces.filter(place => place?.id).map(place => [String(place.id), place])).values()]
+      .filter(place => {
+        if (!destinationKey) return true;
+        const area = normalize([place.region, place.city, place.province, place.address].filter(Boolean).join(' '));
+        return !area || area.includes(destinationKey);
+      });
+    setChatPlan({
+      destination,
+      departure: defaults.departure || '',
+      startDate: defaults.startDate || '',
+      totalDays: Number(defaults.totalDays) || 1,
+      travelerCount: Number(defaults.travelerCount) || 1,
+      budget: defaults.budget == null ? '' : String(defaults.budget),
+      places,
+      destinations,
+      startLocation: null
+    });
+    setChatPlanStatus('');
+  };
+
+  const updateChatPlan = changes => setChatPlan(previous => ({ ...previous, ...changes }));
+  const getCurrentLocation = () => new Promise((resolve, reject) => {
+    if (!navigator.geolocation) return reject(new Error('Thiết bị không hỗ trợ lấy vị trí.'));
+    navigator.geolocation.getCurrentPosition(position => resolve({ latitude: position.coords.latitude, longitude: position.coords.longitude, name: 'Vị trí hiện tại' }), () => reject(new Error('Không lấy được vị trí. Hãy cho biết thành phố hoặc khu vực xuất phát.')), { enableHighAccuracy: false, timeout: 5000, maximumAge: 300000 });
+  });
+  const submitChatPlan = async event => {
+    event.preventDefault();
+    if (!chatPlan || assistantLoading || planningNavigationRef.current || chatPlanStatus === 'Đang mở trang lập kế hoạch…') return;
+    const totalDays = Number(chatPlan.totalDays);
+    const travelerCount = Number(chatPlan.travelerCount);
+    const budget = chatPlan.budget === '' ? null : Number(chatPlan.budget);
+    const today = new Date();
+    const todayIso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    if (!chatPlan.destination?.trim() || !chatPlan.startDate || chatPlan.startDate < todayIso || !Number.isInteger(totalDays) || totalDays < 1 || totalDays > 30 || !Number.isInteger(travelerCount) || travelerCount < 1 || !Number.isFinite(budget ?? 0) || (budget != null && budget < 0)) {
+      setChatPlanStatus('Hãy điền điểm đến, ngày đi, thời lượng và số người.');
+      return;
+    }
+    setChatPlanStatus('Đang mở trang lập kế hoạch…');
+    try {
+      let startLocation = chatPlan.startLocation;
+      if (!startLocation && /vị trí hiện tại|địa điểm hiện tại/i.test(chatPlan.departure || '')) startLocation = await getCurrentLocation();
+      if (!startLocation) {
+        const found = await locationService.searchLocations(chatPlan.departure, 1);
+        const candidate = (found?.locations || found || [])[0];
+        if (candidate) startLocation = { latitude: candidate.latitude ?? candidate.lat, longitude: candidate.longitude ?? candidate.lng, name: candidate.name, address: candidate.address };
+      }
+      if (!startLocation || !Number.isFinite(Number(startLocation.latitude)) || !Number.isFinite(Number(startLocation.longitude))) throw new Error('Bạn xuất phát từ đâu? Hãy nhập thành phố/khu vực hoặc chọn vị trí hiện tại khi đã cấp quyền.');
+      const end = new Date(`${chatPlan.startDate}T00:00:00`);
+      end.setDate(end.getDate() + totalDays - 1);
+      const endDate = `${end.getFullYear()}-${String(end.getMonth() + 1).padStart(2, '0')}-${String(end.getDate()).padStart(2, '0')}`;
+      const params = new URLSearchParams({ destination: chatPlan.destination.trim(), totalDays: String(totalDays), travelerCount: String(travelerCount), startDate: chatPlan.startDate, endDate, autoRun: '1', autoRunToken: `${Date.now()}-${Math.random().toString(36).slice(2)}`, startLat: String(startLocation.latitude), startLng: String(startLocation.longitude), startName: startLocation.name || startLocation.address || chatPlan.departure || 'Nơi xuất phát' });
+      if (budget != null) params.set('budget', String(budget));
+      if (chatPlan.departure) params.set('departure', chatPlan.departure);
+      const selectedIds = [...new Set(chatPlan.places.map(place => String(place.id)).filter(id => /^\d+$/.test(id)))];
+      if (selectedIds.length) params.set('selectedLocationIds', selectedIds.join(','));
+      planningNavigationRef.current = true;
+      navigate(`/planner?${params.toString()}`);
+    } catch (error) {
+      planningNavigationRef.current = false;
+      setChatPlanStatus(error.response?.data?.message || error.message || 'Chưa mở được trang lập kế hoạch. Bạn có thể thử lại.');
+    }
+  };
+
+  const confirmAddPlace = async (event) => {
+    event.preventDefault();
+    if (!addPlace?.id || !addTripId) return;
+    setAddStatus('Đang lưu…');
+    try {
+      await itineraryService.addItem(addTripId, { locationId: addPlace.id, day: addDate ? Number(addDate) : undefined, assistantSuggestion: true });
+      setAddStatus('Đã thêm vào lịch trình.');
+    } catch (error) {
+      setAddStatus(error.response?.data?.message || 'Lưu thất bại. Bạn có thể thử lại.');
     }
   };
 
@@ -299,32 +645,85 @@ const ChatWidget = () => {
   });
 
   const isChatting = Boolean(activeFriend || activeTrip);
+  const selectedAssistantTrip = assistantTrips.find(trip => String(trip.id) === String(addTripId));
+  const derivedTripDays = selectedAssistantTrip?.startDate && selectedAssistantTrip?.endDate
+    ? Math.max(1, Math.round((new Date(selectedAssistantTrip.endDate) - new Date(selectedAssistantTrip.startDate)) / 86400000) + 1)
+    : 1;
+  const addDayCount = Math.min(365, Math.max(1, Number(selectedAssistantTrip?.totalDays) || derivedTripDays));
 
   return (
     <div className="chat-widget-container">
-      <dialog ref={assistantDialogRef} className="chat-assistant-dialog" aria-labelledby="assistant-dialog-title">
+      <dialog ref={assistantDialogRef} className={`chat-assistant-dialog${assistantExpanded ? ' is-expanded' : ''}${hasAssistantConversation ? ' has-conversation' : ''}${chatPlan ? ' has-plan-form' : ''}${assistantSize.height < 500 ? ' is-density-compact' : ''}`} aria-labelledby="assistant-dialog-title" style={{ width: `${assistantSize.width}px`, height: `${assistantSize.height}px` }}>
         <div className="chat-assistant-header">
           <h2 id="assistant-dialog-title">Trợ lý PlanTravel</h2>
-          <form method="dialog">
-            <button type="submit" aria-label="Đóng trợ lý"><X size={20} /></button>
-          </form>
+          <div className="chat-assistant-header-actions">
+            <button type="button" onClick={() => setAssistantPreset(assistantExpanded ? 'compact' : 'expanded')} aria-label={assistantExpanded ? 'Thu gọn khung trợ lý' : 'Mở rộng khung trợ lý'}>
+              {assistantExpanded ? <Minimize2 size={18} /> : <Maximize2 size={18} />}
+            </button>
+            <form method="dialog">
+              <button type="submit" aria-label="Đóng trợ lý"><X size={20} /></button>
+            </form>
+          </div>
         </div>
         <div className="chat-assistant-body">
           <BrandMascot />
           <p>Xin chào! Mình là trợ lý du lịch PlanTravel.</p>
-          <div className="assistant-prompts">
+          {assistantMessages.length === 0 && <div className="assistant-prompts">
             {ASSISTANT_PROMPTS.map(prompt => <button key={prompt} type="button" onClick={() => askAssistant(prompt)}>{prompt}</button>)}
-          </div>
+          </div>}
           <div className="assistant-messages" aria-live="polite">
-            {assistantMessages.map((message, index) => <p key={`${message.role}-${index}`} className={`assistant-message ${message.role}`}>{message.text}</p>)}
-            {assistantLoading && <p className="assistant-message assistant">Đang tìm thông tin du lịch…</p>}
+            {assistantMessages.map((message, index) => (
+              <div key={message.id || `${message.role}-${index}`} ref={message.id ? node => { if (node) assistantMessageRefs.current.set(message.id, node); else assistantMessageRefs.current.delete(message.id); } : undefined} className={`assistant-message-wrap ${message.role}`}>
+                <p className={`assistant-message ${message.role}`}>{message.text}</p>
+                {message.retryable && !message.pending && message.question && <button type="button" className="assistant-retry" onClick={() => retryAssistant(message)} disabled={assistantLoading}>Thử lại</button>}
+                {message.sources?.length > 0 && <div className="assistant-sources">
+                  {message.sources.map(source => <a key={`${source.type}-${source.id || source.title}`} href={source.url || '#'} target={source.url?.startsWith('http') ? '_blank' : undefined} rel="noreferrer"><ExternalLink size={13} /> {source.title} <small>· {source.kind}</small></a>)}
+                </div>}
+                {message.places?.filter(place => place.id).map(place => <div key={place.id} className="assistant-place-actions"><button type="button" className="assistant-add-place" onClick={() => openAddPlace(place)}><CalendarPlus size={14} /> Thêm “{place.name}” vào chuyến đi</button></div>)}
+                {message.plans?.filter(plan => plan.destination).map(plan => <div key={plan.id} className="assistant-plan-card"><strong>{plan.title}</strong><span>{plan.destination}</span></div>)}
+                {(message.places?.some(place => place.id) || message.plans?.some(plan => plan.destination)) && <button type="button" className="assistant-plan-all" onClick={() => openAiPlanner({ ...(message.planningDefaults || {}), destination: message.planningDefaults?.destination || message.plans?.[0]?.destination || assistantContext.place }, message.places || [], message.plans || [])}>Lập kế hoạch bằng AI</button>}
+              </div>
+            ))}
           </div>
+          {chatPlan && <form className="assistant-plan-form" onSubmit={submitChatPlan}>
+            <div className="assistant-plan-form-heading"><strong>Lập kế hoạch trong chat</strong><button type="button" onClick={() => setChatPlan(null)} aria-label="Đóng lập kế hoạch"><X size={16} /></button></div>
+            {chatPlan.destinations.length > 1 ? <label>Chọn điểm đến<select required value={chatPlan.destination} onChange={event => updateChatPlan({ destination: event.target.value })}>{chatPlan.destinations.map(destination => <option key={destination} value={destination}>{destination}</option>)}</select></label> : <label>Điểm đến<input required value={chatPlan.destination} onChange={event => updateChatPlan({ destination: event.target.value })} /></label>}
+            <label>Nơi xuất phát<input required value={chatPlan.departure} onChange={event => updateChatPlan({ departure: event.target.value })} placeholder="Thành phố hoặc ‘Vị trí hiện tại’" /></label>
+            <div className="assistant-plan-form-row"><label>Ngày đi<input required type="date" value={chatPlan.startDate} onChange={event => updateChatPlan({ startDate: event.target.value })} /></label><label>Số ngày<input required type="number" min="1" max="30" value={chatPlan.totalDays} onChange={event => updateChatPlan({ totalDays: event.target.value })} /></label></div>
+            <div className="assistant-plan-form-row"><label>Số người<input required type="number" min="1" max="100" value={chatPlan.travelerCount} onChange={event => updateChatPlan({ travelerCount: event.target.value })} /></label><label>Ngân sách dự kiến<input type="number" min="0" value={chatPlan.budget} onChange={event => updateChatPlan({ budget: event.target.value })} placeholder="VNĐ" /></label></div>
+            {chatPlan.places.length > 0 && <p className="assistant-plan-selected">Đang giữ {chatPlan.places.length} điểm đã gợi ý: {chatPlan.places.map(place => place.name).join(', ')}</p>}
+            {chatPlanStatus && <p role="status" className="assistant-plan-status">{chatPlanStatus}</p>}
+            <button type="submit" className="btn btn-primary" disabled={chatPlanStatus === 'Đang mở trang lập kế hoạch…'}>Tạo lịch trình</button>
+          </form>}
           <form className="assistant-input" onSubmit={event => { event.preventDefault(); askAssistant(); }}>
-            <input value={assistantQuestion} onChange={event => setAssistantQuestion(event.target.value)} maxLength={1000} placeholder="Hỏi về địa điểm, lịch trình hoặc thời tiết…" />
+            <input ref={assistantInputRef} value={assistantQuestion} onChange={event => setAssistantQuestion(event.target.value)} maxLength={1000} placeholder="Hỏi về địa điểm, lịch trình hoặc thời tiết…" />
             <button type="submit" disabled={!assistantQuestion.trim() || assistantLoading} aria-label="Gửi câu hỏi trợ lý"><Send size={16} /></button>
           </form>
         </div>
+        <button type="button" className="chat-assistant-resize-handle" aria-label="Thay đổi kích thước khung trợ lý" title="Kéo để thay đổi kích thước; dùng phím mũi tên khi đang chọn" onPointerDown={handleAssistantResizeStart} onPointerMove={handleAssistantResizeMove} onPointerUp={handleAssistantResizeEnd} onPointerCancel={handleAssistantResizeEnd} onLostPointerCapture={handleAssistantResizeEnd} onKeyDown={handleAssistantResizeKeyDown}>
+          <span aria-hidden="true" />
+        </button>
       </dialog>
+      {addPlace && <PlanDialog title="Thêm địa điểm vào chuyến đi" onClose={closeAddPlace} className="assistant-add-dialog">
+        <form onSubmit={confirmAddPlace}>
+          <p className="assistant-add-intro">Địa điểm đang thêm: <strong>{addPlace.name}</strong></p>
+          <label>Chọn chuyến đi
+            <select value={addTripId} onChange={event => setAddTripId(event.target.value)} required>
+              <option value="">Chọn chuyến đi</option>
+              {assistantTrips.map(trip => <option key={trip.id} value={trip.id}>{trip.name || trip.title || `Chuyến đi #${trip.id}`}</option>)}
+            </select>
+          </label>
+          <label>Ngày trong chuyến đi
+            <select value={addDate} onChange={event => setAddDate(event.target.value)} required>
+              <option value="">Chọn ngày</option>
+              {Array.from({ length: addDayCount }, (_, index) => <option key={index + 1} value={index + 1}>Ngày {index + 1}</option>)}
+            </select>
+          </label>
+          {addStatus && <p role="status">{addStatus}</p>}
+          <div className="assistant-add-actions"><button type="button" className="btn btn-secondary" onClick={closeAddPlace}>Huỷ</button><button type="submit" className="btn btn-primary" disabled={!addTripId || !addDate || addStatus === 'Đang lưu…'}>Xác nhận thêm</button></div>
+          {addStatus === 'Đã thêm vào lịch trình.' && <a className="assistant-open-trip" href={`/trip/${addTripId}`}>Mở lịch trình đã cập nhật</a>}
+        </form>
+      </PlanDialog>}
       <AnimatePresence>
         {isOpen && (
           <motion.div

@@ -368,6 +368,18 @@ export async function addItem(itineraryId, userId, data) {
     const canEdit = await checkEditPermission(itineraryId, userId);
     if (!canEdit) throw { status: 403, message: "Bạn không có quyền chỉnh sửa." };
 
+    // Assistant retries/double clicks are idempotent. Normal manual planning can
+    // still add the same location more than once when the user intends a repeat visit.
+    const requestedLocationId = toBigIntId(data.locationId);
+    if (data.assistantSuggestion && requestedLocationId) {
+        const existing = await prisma.itinerary_items.findFirst({
+            where: { itinerary_id: BigInt(itineraryId), location_id: requestedLocationId },
+            include: { locations: true },
+            orderBy: { id: 'asc' }
+        });
+        if (existing) return serializeItem(existing);
+    }
+
     // Get max sort_order
     const maxOrder = await prisma.itinerary_items.aggregate({
         where: { itinerary_id: BigInt(itineraryId) },
@@ -379,7 +391,7 @@ export async function addItem(itineraryId, userId, data) {
     const item = await prisma.itinerary_items.create({
         data: {
             itinerary_id: BigInt(itineraryId),
-            location_id: toBigIntId(data.locationId),
+            location_id: requestedLocationId,
             business_id: toBigIntId(data.businessId),
             custom_name: data.customName || null,
             sort_order: nextOrder,
@@ -392,7 +404,7 @@ export async function addItem(itineraryId, userId, data) {
             travel_minutes_from_previous: toPositiveInt(data.travelMinutesFromPrevious),
             travel_distance_from_previous_km: data.travelDistanceFromPreviousKm == null || data.travelDistanceFromPreviousKm === '' ? null : Number(data.travelDistanceFromPreviousKm),
             travel_is_estimated_from_previous: Boolean(data.travelIsEstimatedFromPrevious),
-            note: data.note || null
+            note: data.day == null ? (data.note || null) : formatStopNote(data.day, data.note)
         },
         include: { locations: true }
     });

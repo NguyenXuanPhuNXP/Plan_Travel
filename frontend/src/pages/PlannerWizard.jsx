@@ -64,6 +64,9 @@ const PlannerWizard = () => {
   // Step 1: Trip info - pre-fill destination from URL if available
   const initialDestination = searchParams.get('destination') || '';
   const initialBudget = searchParams.get('budget') || '';
+  const initialStartDate = searchParams.get('startDate') || '';
+  const initialEndDate = searchParams.get('endDate') || '';
+  const initialTravelerCount = Number(searchParams.get('travelerCount') || 1);
   const initialTotalDays = Number(searchParams.get('totalDays') || 3);
   const initialPrefs = (searchParams.get('preferences') || '')
     .split(',')
@@ -71,19 +74,26 @@ const PlannerWizard = () => {
     .filter(Boolean);
   const initialRegion = searchParams.get('region') || '';
   const initialLocationId = searchParams.get('locationId') || '';
+  const initialSelectedLocationIds = [...new Set((searchParams.get('selectedLocationIds') || '').split(',').map(value => value.trim()).filter(value => /^\d+$/.test(value)))];
+  const initialSelectedLocationIdsKey = initialSelectedLocationIds.join(',');
+  const initialStartLatitude = searchParams.get('startLat');
+  const initialStartLongitude = searchParams.get('startLng');
+  const initialStartLocation = Number.isFinite(Number(initialStartLatitude)) && Number.isFinite(Number(initialStartLongitude))
+    ? { latitude: Number(initialStartLatitude), longitude: Number(initialStartLongitude), name: searchParams.get('startName') || searchParams.get('departure') || 'Nơi xuất phát', address: searchParams.get('departure') || searchParams.get('startName') || 'Nơi xuất phát' }
+    : null;
 
   const [tripInfo, setTripInfo] = useState({
     destination: initialRegion || initialDestination,
     name: (initialRegion || initialDestination) ? `Du lịch ${initialRegion || initialDestination}` : '',
-    startDate: '',
-    endDate: '',
+    startDate: initialStartDate,
+    endDate: initialEndDate,
     totalDays: Number.isFinite(initialTotalDays) && initialTotalDays > 0 ? initialTotalDays : 3,
     budget: initialBudget,
     preferences: initialPrefs,
-    travelerCount: 1,
+    travelerCount: Number.isInteger(initialTravelerCount) && initialTravelerCount > 0 ? initialTravelerCount : 1,
     departureTime: '08:00',
     maxStopsPerDay: 'auto',
-    startLocation: null,
+    startLocation: initialStartLocation,
     transportMode: 'auto'
   });
 
@@ -97,6 +107,7 @@ const PlannerWizard = () => {
   // Step 2: Suggestions + selection
   const [suggestions, setSuggestions] = useState([]);
   const [selectedLocations, setSelectedLocations] = useState([]);
+  const [preselectedLocationsLoading, setPreselectedLocationsLoading] = useState(initialSelectedLocationIds.length > 0 || Boolean(initialLocationId));
 
   // Step 3: Timeline plan
   const [_autoPlan, setAutoPlan] = useState(null);
@@ -115,6 +126,7 @@ const PlannerWizard = () => {
   const [revisionActiveKey, setRevisionActiveKey] = useState(null);
   const [revisionFocusedLocation, setRevisionFocusedLocation] = useState(null);
   const revisionCloseRef = useRef(null);
+  const autoRunStartedRef = useRef(null);
 
   useEffect(() => {
     if (!showRevision) return undefined;
@@ -154,29 +166,26 @@ const PlannerWizard = () => {
   // Handle pre-selected location from Explore page
   useEffect(() => {
     const fetchPreselectedLocation = async () => {
-      if (initialLocationId && selectedLocations.length === 0) {
-        try {
-          const loc = await locationService.getLocationById(initialLocationId);
-          if (loc) {
-            setSelectedLocations([loc]);
-            if (!tripInfo.destination) {
-              setTripInfo(prev => ({
-                ...prev,
-                destination: loc.region || loc.city || loc.name,
-                name: `Chuyến đi ${loc.name}`
-              }));
-            }
-          }
-        } catch (err) {
-          console.error("Failed to fetch preselected location:", err);
+      const ids = [...new Set([...(initialLocationId ? [initialLocationId] : []), ...initialSelectedLocationIds])];
+      if (!ids.length) { setPreselectedLocationsLoading(false); return; }
+      try {
+        const locations = (await Promise.all(ids.map(id => locationService.getLocationById(id).catch(() => null)))).filter(Boolean);
+        setSelectedLocations(locations);
+        setSuggestions(locations);
+        if (!tripInfo.destination && locations[0]) {
+          setTripInfo(prev => ({ ...prev, destination: locations[0].region || locations[0].city || locations[0].name, name: `Chuyến đi ${locations[0].name}` }));
         }
+      } catch (err) {
+        console.error("Failed to fetch preselected locations:", err);
+      } finally {
+        setPreselectedLocationsLoading(false);
       }
     };
     fetchPreselectedLocation();
-  }, [initialLocationId]);
+  }, [initialLocationId, initialSelectedLocationIdsKey]);
 
   // Step 1: AI generates an initial editable plan
-  const handleNextToStep2 = async () => {
+  const handleNextToStep2 = async (locationsOverride = null) => {
     if (loading) return;
     if (!tripInfo.startDate || !tripInfo.endDate) { setToast('Hãy chọn ngày xuất phát và ngày kết thúc.'); return; }
     if (tripInfo.startDate < localTodayIso()) { setToast('Ngày xuất phát không thể trước ngày hiện tại.'); return; }
@@ -189,7 +198,7 @@ const PlannerWizard = () => {
       return;
     }
 
-    await generatePlan();
+    await generatePlan(locationsOverride || selectedLocations);
   };
 
   const generatePlan = async (locations = []) => {
@@ -238,6 +247,16 @@ const PlannerWizard = () => {
   };
 
   const handleNextToStep3 = () => generatePlan(selectedLocations);
+
+  useEffect(() => {
+    const token = searchParams.get('autoRunToken');
+    if (searchParams.get('autoRun') !== '1' || !token || autoRunStartedRef.current === token || preselectedLocationsLoading) return;
+    const storageKey = `plantravel:auto-run:${token}`;
+    if (sessionStorage.getItem(storageKey)) return;
+    sessionStorage.setItem(storageKey, 'started');
+    autoRunStartedRef.current = token;
+    handleNextToStep2(selectedLocations);
+  }, [preselectedLocationsLoading, selectedLocations, searchParams]);
 
   const revisionEntries = currentPlan?.days?.flatMap(day => (day.items || []).map((item, index) => ({
     key: revisionVisitKey(item, day.dayNumber),

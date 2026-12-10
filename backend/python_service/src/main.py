@@ -230,6 +230,9 @@ class WeatherForecastResponse(BaseModel):
     city: str
     forecast_at: str
     source: str
+    date: str = ''
+    hour: int = 12
+    source_url: str = 'https://openweathermap.org/forecast5'
 
 @app.get("/")
 async def health_check():
@@ -303,7 +306,8 @@ async def get_weather_forecast(lat: float, lon: float, date: str, hour: int = 12
     selected = min(entries, key=lambda item: abs(datetime.fromtimestamp(item.get('dt', 0), timezone.utc).astimezone(vietnam_tz) - target))
     rain = (selected.get('rain') or {}).get('3h', 0.0)
     forecast_at = datetime.fromtimestamp(selected.get('dt', 0), timezone.utc).astimezone(vietnam_tz).isoformat()
-    return WeatherForecastResponse(temp=f"{selected.get('main', {}).get('temp')}°C", condition=(selected.get('weather') or [{}])[0].get('description', 'Không rõ'), rain_mm=float(rain or 0), city=data.get('city', {}).get('name', 'Không rõ'), forecast_at=forecast_at, source='OpenWeatherMap 5-day/3-hour forecast')
+    selected_local = datetime.fromtimestamp(selected.get('dt', 0), timezone.utc).astimezone(vietnam_tz)
+    return WeatherForecastResponse(temp=f"{selected.get('main', {}).get('temp')}°C", condition=(selected.get('weather') or [{}])[0].get('description', 'Không rõ'), rain_mm=float(rain or 0), city=data.get('city', {}).get('name', 'Không rõ'), forecast_at=forecast_at, source='OpenWeatherMap 5-day/3-hour forecast', date=selected_local.date().isoformat(), hour=selected_local.hour)
 
 @app.post("/ai/generate-plan")
 async def generate_plan(request: TripRecommendationRequest):

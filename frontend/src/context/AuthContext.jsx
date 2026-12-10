@@ -9,6 +9,7 @@ const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [token, setToken] = useState(null);
+  const [authSessionId, setAuthSessionId] = useState(() => sessionStorage.getItem('plantravel:auth-session') || null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -26,10 +27,12 @@ export const AuthProvider = ({ children }) => {
     if (storedUser && storedToken && storedToken.split('.').length === 3) {
       try {
         const parsed = JSON.parse(storedUser);
+        const restoredSessionId = sessionStorage.getItem('plantravel:auth-session') || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+        sessionStorage.setItem('plantravel:auth-session', restoredSessionId);
         // Restore persisted session before the server refresh resolves.
-        // eslint-disable-next-line react-hooks/set-state-in-effect
         setUser(parsed);
         setToken(storedToken || 'local_session');
+        setAuthSessionId(restoredSessionId);
         // Synchronize tokens across both keys
         if (storedToken) {
           localStorage.setItem('access_token', storedToken);
@@ -48,8 +51,10 @@ export const AuthProvider = ({ children }) => {
       }).catch(error => {
         if (active && [401, 403, 404].includes(error.response?.status)) {
           ['access_token', 'travel_token', 'refresh_token', 'travel_user'].forEach(key => localStorage.removeItem(key));
+          sessionStorage.removeItem('plantravel:auth-session');
           setUser(null);
           setToken(null);
+          setAuthSessionId(null);
         }
       });
     if (storedToken) {
@@ -62,6 +67,9 @@ export const AuthProvider = ({ children }) => {
   }, []);
 
   const saveSession = (userData, userToken, refreshToken = null) => {
+    const nextSessionId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    sessionStorage.setItem('plantravel:auth-session', nextSessionId);
+    setAuthSessionId(nextSessionId);
     setUser(userData);
     setToken(userToken);
     localStorage.setItem('travel_user', JSON.stringify(userData));
@@ -92,6 +100,8 @@ export const AuthProvider = ({ children }) => {
     window.google?.accounts?.id?.disableAutoSelect();
     setUser(null);
     setToken(null);
+    sessionStorage.removeItem('plantravel:auth-session');
+    setAuthSessionId(null);
     localStorage.removeItem('travel_user');
     localStorage.removeItem('travel_token');
     localStorage.removeItem('access_token');
@@ -117,7 +127,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   return (
-    <AuthContext.Provider value={{ user, token, loading, login, loginWithGoogle, register, logout, updateProfile }}>
+    <AuthContext.Provider value={{ user, token, loading, authSessionId, login, loginWithGoogle, register, logout, updateProfile }}>
       {children}
     </AuthContext.Provider>
   );

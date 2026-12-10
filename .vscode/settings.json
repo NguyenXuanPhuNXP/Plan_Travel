@@ -1,5 +1,12 @@
 {
     "editor.formatOnSave": true,
     "files.autoSave": "afterDelay",
-    "chat.editing.autoAcceptDelay": 5
+    "chat.editing.autoAcceptDelay": 5,
+    "python-envs.pythonProjects": [
+        {
+            "path": "backend/python_service",
+            "envManager": "ms-python.python:venv",
+            "packageManager": "ms-python.python:pip"
+        }
+    ]
 }
