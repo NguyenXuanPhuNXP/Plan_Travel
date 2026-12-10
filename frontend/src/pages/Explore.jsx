@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { useDraft } from '../hooks/useDraft';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import Layout from '../Components/Layout/Layout';
 import { TRENDING_DESTINATIONS, PREFERENCE_TAGS } from '../utils/mockData';
@@ -113,8 +114,9 @@ const Explore = () => {
   const [searchParams] = useSearchParams();
   const queryParam = searchParams.get('q') || '';
   const locationIdParam = searchParams.get('locationId') || '';
-  const [searchQuery, setSearchQuery] = useState('');
-  const [activeTag, setActiveTag] = useState('all');
+  const scope = `explore:${queryParam}`;
+  const [searchQuery, setSearchQuery] = useDraft(scope, 'query', queryParam);
+  const [activeTag, setActiveTag] = useDraft(scope, 'tag', 'all');
   const [weatherCache] = useState({});
   const [hoveredCardId, setHoveredCardId] = useState(null);
   const [landmarkSlideIndex, setLandmarkSlideIndex] = useState(0);
@@ -132,13 +134,6 @@ const Explore = () => {
       setHotDestinations(destinations.map((loc) => normalizeExploreDestination(loc)));
     }).catch(() => {});
   }, []);
-
-  useEffect(() => {
-    if (queryParam) {
-      setSearchQuery(queryParam);
-      setActiveTag('all');
-    }
-  }, [queryParam]);
 
   useEffect(() => {
     if (!locationIdParam) return undefined;

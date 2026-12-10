@@ -4,6 +4,7 @@ import { ArrowRight, Loader2 } from 'lucide-react';
 import Layout from '../Components/Layout/Layout';
 import TripSetupForm from '../Components/Layout/TripSetupForm';
 import { useTrips } from '../context/TripContext';
+import { useClearDraft, useDraft } from '../hooks/useDraft';
 import { itineraryService } from '../services/itineraryService';
 import { locationService } from '../services/locationService';
 import { friendService } from '../services/friendService';
@@ -14,15 +15,21 @@ import './TripWorkspace.css';
 
 export default function TripPlanner() {
   const navigate = useNavigate();
-  const [params] = useSearchParams();
+  const [urlParams] = useSearchParams();
   const { addTrip } = useTrips();
-  const [info, setInfo] = useState({ name: '', destination: params.get('destination') || '', startDate: '', endDate: '', travelerCount: 1, transportMode: '', preferences: [], profileVisibility: 'private' });
+  const [lastSource, setLastSource] = useDraft('planner:manual', 'source', '');
+  const source = urlParams.toString() || lastSource;
+  const destination = new URLSearchParams(source).get('destination') || '';
+  const scope = `planner:manual:${source}`;
+  const clearDraft = useClearDraft(scope);
+  const [info, setInfo] = useDraft(scope, 'info', { name: '', destination, startDate: '', endDate: '', travelerCount: 1, transportMode: '', preferences: [], profileVisibility: 'private' });
   const [friends, setFriends] = useState([]);
-  const [selectedFriendIds, setSelectedFriendIds] = useState([]);
-  const [saving, setSaving] = useState(false);
+  const [selectedFriendIds, setSelectedFriendIds] = useDraft(scope, 'friendIds', []);
+  const [saving, setSaving] = useDraft(scope, 'saving', false);
   const [error, setError] = useState('');
 
   useEffect(() => { friendService.getFriends().then(setFriends).catch(() => {}); }, []);
+  useEffect(() => { if (urlParams.size) setLastSource(urlParams.toString()); }, [urlParams, setLastSource]);
 
   const startPlanning = async event => {
     event.preventDefault();
@@ -34,6 +41,8 @@ export default function TripPlanner() {
       await locationService.ensureDestination(payload.destination);
       const trip = await itineraryService.createManual(payload);
       addTrip(trip);
+      clearDraft();
+      setLastSource(current => current === source ? '' : current);
       navigate(`/trip/${trip.id}`);
     } catch (err) {
       setError(err.response?.data?.message || err.message || 'Chưa tạo được kế hoạch. Hãy thử lại.');

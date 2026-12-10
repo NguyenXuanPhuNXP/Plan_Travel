@@ -3,13 +3,16 @@ import { Ellipsis, Flag, ImagePlus, Pencil, ThumbsUp, Trash2 } from 'lucide-reac
 import { Link, useLocation } from 'react-router-dom';
 import { communityImageUrl, communityService } from '../services/communityService';
 import { prepareTripPhotos } from '../utils/tripPhotos';
+import { useClearDraft, useDraft } from '../hooks/useDraft';
 
 const date = value => new Date(value).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
 
-function CommentForm({ form, disabled, onSave, onCancel }) {
-  const [content, setContent] = useState(form?.initial?.content || '');
-  const [photos, setPhotos] = useState(form?.initial?.photos || []);
-  const [processing, setProcessing] = useState(false);
+function CommentForm({ postId, form, disabled, onSave, onCancel }) {
+  const scope = `community:comment:${postId}:${form ? `${form.type}:${form.id}` : 'new'}`;
+  const clearDraft = useClearDraft(scope);
+  const [content, setContent] = useDraft(scope, 'content', form?.initial?.content || '');
+  const [photos, setPhotos] = useDraft(scope, 'photos', form?.initial?.photos || []);
+  const [processing, setProcessing] = useDraft(scope, 'processing', false);
   const [error, setError] = useState('');
   const reporting = form?.type === 'report';
   const label = reporting ? 'Lý do báo cáo' : form?.type === 'reply' ? `Trả lời ${form.name}` : form?.type === 'edit' ? 'Sửa bình luận' : 'Nội dung bình luận';
@@ -38,8 +41,7 @@ function CommentForm({ form, disabled, onSave, onCancel }) {
     setError('');
     try {
       await onSave({ content, photos });
-      setContent('');
-      setPhotos([]);
+      clearDraft();
     } catch (err) { setError(err.response?.data?.message || 'Chưa gửi được. Hãy thử lại.'); }
   }}>
     <label className="community-comment-field"><span className={form ? undefined : 'community-sr-only'}>{label}</span>
@@ -57,7 +59,7 @@ function CommentForm({ form, disabled, onSave, onCancel }) {
       {!reporting && <label className="community-attach"><ImagePlus size={18} aria-hidden="true" /> Đính kèm ảnh
         <input className="community-sr-only" disabled={locked} type="file" multiple accept="image/jpeg,image/png,image/webp" onChange={addPhotos} />
       </label>}
-      {onCancel && <button type="button" className="community-text-button" disabled={disabled} onClick={onCancel}>Hủy</button>}
+      {onCancel && <button type="button" className="community-text-button" disabled={disabled} onClick={() => { clearDraft(); onCancel(); }}>Hủy</button>}
     </div>
   </form>;
 }
@@ -103,8 +105,8 @@ function Comment({ item, postOwner, viewer, busy, editor, onEdit, onReply, onDel
 
 export default function CommunityComments({ post, user, onUpdate }) {
   const location = useLocation();
-  const [active, setActive] = useState(null);
-  const [busy, setBusy] = useState(false);
+  const [active, setActive] = useDraft(`community:comments:${post.id}`, 'active', null);
+  const [busy, setBusy] = useDraft(`community:comments:${post.id}`, 'busy', false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const viewer = user ? String(user.id) : null;
@@ -144,7 +146,7 @@ export default function CommunityComments({ post, user, onUpdate }) {
   const renderComment = (item, rootId, children) => {
     const select = type => setActive({ type, id: item.id, name: item.author.name, initial: type === 'edit' ? item : null });
     const form = active?.id === item.id ? active : null;
-    const editor = form && { type: form.type, element: <CommentForm key={`${form.type}-${item.id}`} form={form} disabled={busy} onCancel={() => setActive(null)} onSave={input => run(async () => {
+    const editor = form && { type: form.type, element: <CommentForm key={`${form.type}-${item.id}`} postId={id} form={form} disabled={busy} onCancel={() => setActive(null)} onSave={input => run(async () => {
       if (form.type === 'report') {
         await communityService.reportComment(id, item.id, input.content);
         changeComment(rootId, item.id, current => ({ ...current, reported: true }));
@@ -176,7 +178,7 @@ export default function CommunityComments({ post, user, onUpdate }) {
 
   return <section className="community-comments" aria-labelledby="community-comments-heading">
     <h3 id="community-comments-heading" tabIndex={-1}>Bình luận ({post.commentCount})</h3>
-    {viewer ? <CommentForm disabled={busy} onSave={input => run(async () => {
+    {viewer ? <CommentForm postId={id} disabled={busy} onSave={input => run(async () => {
       const next = await communityService.comment(id, input);
       changeComments(current => [{ ...next.comment, replies: [] }, ...current], next.commentCount);
     }, true)} /> : <p><Link to="/login" state={{ from: location.pathname + location.search }}>Đăng nhập</Link> để tham gia bình luận.</p>}

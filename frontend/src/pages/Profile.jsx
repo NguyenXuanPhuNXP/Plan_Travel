@@ -1,4 +1,5 @@
 import React, { useRef, useState } from 'react';
+import { useClearDraft, useDraft } from '../hooks/useDraft';
 import Layout from '../Components/Layout/Layout';
 import { useAuth } from '../context/AuthContext';
 import { useNotifications } from '../context/NotificationContext';
@@ -23,9 +24,9 @@ const fallbackAvatar = event => {
 };
 
 function EditProfileDialog({ user, onClose, onSave }) {
-  const [draft, setDraft] = useState({ fullName: nameOf(user), email: user.email || '', phone: user.phone || '', avatarUrl: avatarOf(user) });
-  const [saving, setSaving] = useState(false);
-  const [reading, setReading] = useState(false);
+  const [draft, setDraft] = useDraft('profile', 'form', { fullName: nameOf(user), email: user.email || '', phone: user.phone || '', avatarUrl: avatarOf(user) });
+  const [saving, setSaving] = useDraft('profile', 'saving', false);
+  const [reading, setReading] = useDraft('profile', 'reading', false);
   const [error, setError] = useState('');
   const busy = saving || reading;
   const change = (key, value) => setDraft(current => ({ ...current, [key]: value }));
@@ -84,7 +85,8 @@ function EditProfileDialog({ user, onClose, onSave }) {
 const Profile = () => {
   const { user, updateProfile, logout } = useAuth();
   const { enabled, setEnabled, emailEnabled, setEmailEnabled } = useNotifications();
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useDraft('profile', 'editing', false);
+  const clearDraft = useClearDraft('profile');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [passwordForm, setPasswordForm] = useState(emptyPassword);
   const [isChangingPassword, setIsChangingPassword] = useState(false);
@@ -100,7 +102,7 @@ const Profile = () => {
   const showSuccess = () => { setShowToast(true); window.setTimeout(() => setShowToast(false), 3000); };
 
   const closeEditor = () => {
-    setEditing(false);
+    clearDraft();
     requestAnimationFrame(() => editButton.current?.focus());
   };
 
