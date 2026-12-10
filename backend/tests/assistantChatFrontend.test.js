@@ -6,19 +6,35 @@ const widgetPath = new URL('../../frontend/src/Components/Chat/ChatWidget.jsx', 
 
 test('assistant prompts are rendered only for an empty conversation', async () => {
   const source = await readFile(widgetPath, 'utf8');
+  const service = await readFile(new URL('../../frontend/src/services/assistantService.js', import.meta.url), 'utf8');
   assert.match(source, /assistantMessages\.length === 0 && <div className="assistant-prompts">/);
   assert.match(source, /role: 'user', text: value/);
   assert.match(source, /role: 'assistant', text: 'Đang tìm thông tin du lịch…', pending: true/);
+  assert.deepEqual([...service.matchAll(/'([^']+)'/g)].map(match => match[1]).filter(value => value.includes('Đà Lạt') || value.includes('Vũng Tàu')), [
+    'Ngày mai Đà Lạt có mưa không?',
+    'Ở Đà Lạt có chỗ nào đẹp để check-in?',
+    'Lên lịch đi Vũng Tàu một ngày cho một người.',
+    'Gợi ý vài quán ăn ở Đà Lạt.',
+    'Nếu trời mưa ở Đà Lạt thì nên đi đâu?'
+  ]);
 });
 
 test('assistant sends, replaces and scrolls the current response turn', async () => {
   const source = await readFile(widgetPath, 'utf8');
+  const service = await readFile(new URL('../../frontend/src/services/assistantService.js', import.meta.url), 'utf8');
   assert.match(source, /message\.id === assistantMessageId/);
   assert.match(source, /scrollIntoView\(\{ behavior: 'smooth', block: 'start' \}\)/);
   assert.match(source, /assistantInputRef\.current\?\.focus\(\)/);
   assert.match(source, /requestId/);
   assert.match(source, /retryAssistant/);
   assert.match(source, /Thử lại/);
+  assert.match(source, /createAssistantRequestId\(\)/);
+  assert.match(source, /requestIdOverride \|\| createAssistantRequestId\(\)/);
+  assert.match(source, /assistantScrollTargetRef\.current = assistantMessageId/);
+  assert.match(service, /export function createAssistantRequestId\(\)/);
+  assert.match(service, /crypto\?\.randomUUID/);
+  assert.match(service, /prompt label identifies a UI suggestion/);
+  assert.doesNotMatch(source, /assistant-turn-\$\{turnId\}/);
 });
 
 test('assistant dialog supports bounded pointer and keyboard resizing', async () => {
@@ -30,6 +46,25 @@ test('assistant dialog supports bounded pointer and keyboard resizing', async ()
   assert.match(source, /visualViewport\?\.addEventListener\('resize'/);
   assert.match(css, /cursor: nwse-resize/);
   assert.match(css, /overflow: auto/);
+});
+
+test('assistant close button explicitly closes the native dialog', async () => {
+  const source = await readFile(widgetPath, 'utf8');
+  const css = await readFile(new URL('../../frontend/src/Components/Chat/ChatWidget.css', import.meta.url), 'utf8');
+  assert.match(source, /const closeAssistant = \(\) => \{\s*assistantDialogRef\.current\?\.close\(\);/);
+  assert.match(source, /onClick=\{closeAssistant\} aria-label="Đóng trợ lý"/);
+  assert.match(css, /\.chat-assistant-dialog:not\(\[open\]\) \{ display: none; \}/);
+});
+
+test('assistant and friend chat can stay open independently and dock side by side', async () => {
+  const source = await readFile(widgetPath, 'utf8');
+  const css = await readFile(new URL('../../frontend/src/Components/Chat/ChatWidget.css', import.meta.url), 'utf8');
+  assert.match(source, /const \[assistantOpen, setAssistantOpen\] = useState\(false\)/);
+  assert.match(source, /onClose=\{\(\) => setAssistantOpen\(false\)\}/);
+  assert.match(source, /isOpen && \(assistantOpen \|\| assistantDialogRef\.current\?\.open\)/);
+  assert.match(source, /onClick=\{openAssistant\}/);
+  assert.match(css, /\.chat-assistant-dialog\.assistant-open-with-chat\s*\{\s*right: calc\(var\(--chat-panel-width\) \+ var\(--chat-gap\)\)/);
+  assert.match(css, /max-width: calc\(100vw - var\(--chat-panel-width\) - var\(--chat-gap\) - 24px\)/);
 });
 
 test('assistant planner form expands the dialog, keeps the compact layout scrollable, and restores size', async () => {
@@ -62,7 +97,23 @@ test('chat planner hands off once with an auto-run token and selected location I
   assert.match(source, /autoRunToken/);
   assert.match(source, /selectedIds\.join\(','\)/);
   assert.match(source, /navigate\(`\/planner\?/);
-  assert.match(wizard, /searchParams\.get\('autoRunToken'\)/);
+  assert.match(wizard, /(?:searchParams|urlParams)\.get\('autoRunToken'\)/);
   assert.match(wizard, /sessionStorage\.getItem\(storageKey\)/);
   assert.match(wizard, /handleNextToStep2\(selectedLocations\)/);
+});
+
+test('chat planner selects and hands off a pinned departure location', async () => {
+  const source = await readFile(widgetPath, 'utf8');
+  const picker = await readFile(new URL('../../frontend/src/Components/Layout/StartLocationPicker.jsx', import.meta.url), 'utf8');
+  assert.match(source, /import StartLocationPicker from '..\/Layout\/StartLocationPicker'/);
+  assert.match(source, /startLocation: defaults\.startLocation \|\| null/);
+  assert.match(source, /startLocation: null \}\)/);
+  assert.match(source, /startLat: String\(startLocation\.latitude\)/);
+  assert.match(source, /startLng: String\(startLocation\.longitude\)/);
+  assert.match(source, /<StartLocationPicker value={chatPlan\.startLocation}/);
+  assert.match(picker, /MapContainer/);
+  assert.match(picker, /Marker/);
+  assert.match(picker, /draggable/);
+  assert.match(picker, /Xác nhận vị trí/);
+  assert.match(picker, /Vị trí đã ghim|fallback/);
 });

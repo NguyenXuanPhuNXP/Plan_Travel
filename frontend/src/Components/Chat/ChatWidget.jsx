@@ -9,7 +9,8 @@ import { useDraft } from '../../hooks/useDraft';
 import { useNotifications } from '../../context/NotificationContext';
 import BrandMascot from '../Common/BrandMascot';
 import PlanDialog from '../Layout/PlanDialog';
-import { assistantService, ASSISTANT_PROMPTS } from '../../services/assistantService';
+import StartLocationPicker from '../Layout/StartLocationPicker';
+import { assistantService, ASSISTANT_PROMPTS, createAssistantRequestId } from '../../services/assistantService';
 import { itineraryService } from '../../services/itineraryService';
 import { locationService } from '../../services/locationService';
 import './ChatWidget.css';
@@ -30,6 +31,7 @@ const ChatWidget = () => {
   const { user, authSessionId } = useAuth();
   const { pushNotification } = useNotifications();
   const [isOpen, setIsOpen] = useState(false);
+  const [assistantOpen, setAssistantOpen] = useState(false);
   const [activeTab, setActiveTab] = useState('groups'); // 'groups' | 'friends'
   const [activeFriend, setActiveFriend] = useState(null); // The friend currently chatting with (1-1)
   const [activeTrip, setActiveTrip] = useState(null); // The trip group currently chatting with
@@ -57,7 +59,7 @@ const ChatWidget = () => {
   const messagesEndRef = useRef(null);
   const assistantInputRef = useRef(null);
   const assistantMessageRefs = useRef(new Map());
-  const assistantTurnIdRef = useRef(0);
+  const assistantScrollTargetRef = useRef(null);
   const assistantScrollRequestedRef = useRef(false);
   const assistantDialogRef = useRef(null);
   const assistantResizeRef = useRef(null);
@@ -437,8 +439,9 @@ const ChatWidget = () => {
     const value = question.trim();
     if (!value || assistantLoading) return;
     if (chatPlan && /^(từ|xuất phát|khởi hành)\b/i.test(value)) {
-      const userMessageId = `assistant-user-${++assistantTurnIdRef.current}`;
-      const replyId = `assistant-plan-note-${assistantTurnIdRef.current}`;
+      const requestId = createAssistantRequestId();
+      const userMessageId = `assistant-user-${requestId}`;
+      const replyId = `assistant-plan-note-${requestId}`;
       const departure = value.replace(/^(từ|xuất phát|khởi hành)\s*/i, '').trim();
       updateChatPlan({ departure });
       setAssistantQuestion('');
@@ -446,14 +449,14 @@ const ChatWidget = () => {
       requestAnimationFrame(() => assistantInputRef.current?.focus());
       return;
     }
-    const turnId = existingAssistantMessageId ? assistantTurnIdRef.current : ++assistantTurnIdRef.current;
-    const userMessageId = `assistant-user-${turnId}`;
-    const assistantMessageId = existingAssistantMessageId || `assistant-reply-${turnId}`;
-    const requestId = requestIdOverride || `assistant-turn-${turnId}`;
+    const requestId = requestIdOverride || createAssistantRequestId();
+    const userMessageId = `assistant-user-${requestId}`;
+    const assistantMessageId = existingAssistantMessageId || `assistant-reply-${requestId}`;
     const requestGeneration = assistantRequestGenerationRef.current;
     const requestSessionKey = assistantSessionRef.current;
     setAssistantQuestion('');
     assistantScrollRequestedRef.current = true;
+    assistantScrollTargetRef.current = assistantMessageId;
     setAssistantMessages(previous => existingAssistantMessageId
       ? previous.map(message => message.id === assistantMessageId ? { ...message, text: 'Đang tìm thông tin du lịch…', pending: true, error: false } : message)
       : [...previous, { id: userMessageId, role: 'user', text: value }, { id: assistantMessageId, role: 'assistant', text: 'Đang tìm thông tin du lịch…', pending: true, question: value, requestId }]);
@@ -495,7 +498,7 @@ const ChatWidget = () => {
 
   useEffect(() => {
     if (!assistantScrollRequestedRef.current) return;
-    const target = assistantMessageRefs.current.get(`assistant-reply-${assistantTurnIdRef.current}`);
+    const target = assistantMessageRefs.current.get(assistantScrollTargetRef.current);
     target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     assistantScrollRequestedRef.current = false;
   }, [assistantMessages]);
@@ -534,14 +537,14 @@ const ChatWidget = () => {
       });
     setChatPlan({
       destination,
-      departure: defaults.departure || '',
+      departure: defaults.departure || defaults.startLocation?.address || defaults.startLocation?.name || '',
       startDate: defaults.startDate || '',
       totalDays: Number(defaults.totalDays) || 1,
       travelerCount: Number(defaults.travelerCount) || 1,
       budget: defaults.budget == null ? '' : String(defaults.budget),
       places,
       destinations,
-      startLocation: null
+      startLocation: defaults.startLocation || null
     });
     setChatPlanStatus('');
   };
@@ -622,6 +625,16 @@ const ChatWidget = () => {
     setActiveTrip(null);
   };
 
+  const closeAssistant = () => {
+    assistantDialogRef.current?.close();
+    setAssistantOpen(false);
+  };
+
+  const openAssistant = () => {
+    assistantDialogRef.current?.show();
+    setAssistantOpen(true);
+  };
+
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (event) => {
@@ -655,17 +668,15 @@ const ChatWidget = () => {
   const addDayCount = Math.min(365, Math.max(1, Number(selectedAssistantTrip?.totalDays) || derivedTripDays));
 
   return (
-    <div className="chat-widget-container">
-      <dialog ref={assistantDialogRef} className={`chat-assistant-dialog${assistantExpanded ? ' is-expanded' : ''}${hasAssistantConversation ? ' has-conversation' : ''}${chatPlan ? ' has-plan-form' : ''}${assistantSize.height < 500 ? ' is-density-compact' : ''}`} aria-labelledby="assistant-dialog-title" style={{ width: `${assistantSize.width}px`, height: `${assistantSize.height}px` }}>
+    <div className={`chat-widget-container${isOpen && (assistantOpen || assistantDialogRef.current?.open) ? ' has-both-open' : ''}`}>
+      <dialog ref={assistantDialogRef} onClose={() => setAssistantOpen(false)} className={`chat-assistant-dialog${isOpen && (assistantOpen || assistantDialogRef.current?.open) ? ' assistant-open-with-chat' : ''}${assistantExpanded ? ' is-expanded' : ''}${hasAssistantConversation ? ' has-conversation' : ''}${chatPlan ? ' has-plan-form' : ''}${assistantSize.height < 500 ? ' is-density-compact' : ''}`} aria-labelledby="assistant-dialog-title" style={{ width: `${assistantSize.width}px`, height: `${assistantSize.height}px` }}>
         <div className="chat-assistant-header">
           <h2 id="assistant-dialog-title">Trợ lý PlanTravel</h2>
           <div className="chat-assistant-header-actions">
             <button type="button" onClick={() => setAssistantPreset(assistantExpanded ? 'compact' : 'expanded')} aria-label={assistantExpanded ? 'Thu gọn khung trợ lý' : 'Mở rộng khung trợ lý'}>
               {assistantExpanded ? <Minimize2 size={18} /> : <Maximize2 size={18} />}
             </button>
-            <form method="dialog">
-              <button type="submit" aria-label="Đóng trợ lý"><X size={20} /></button>
-            </form>
+            <button type="button" onClick={closeAssistant} aria-label="Đóng trợ lý"><X size={20} /></button>
           </div>
         </div>
         <div className="chat-assistant-body">
@@ -691,7 +702,10 @@ const ChatWidget = () => {
           {chatPlan && <form className="assistant-plan-form" onSubmit={submitChatPlan}>
             <div className="assistant-plan-form-heading"><strong>Lập kế hoạch trong chat</strong><button type="button" onClick={() => setChatPlan(null)} aria-label="Đóng lập kế hoạch"><X size={16} /></button></div>
             {chatPlan.destinations.length > 1 ? <label>Chọn điểm đến<select required value={chatPlan.destination} onChange={event => updateChatPlan({ destination: event.target.value })}>{chatPlan.destinations.map(destination => <option key={destination} value={destination}>{destination}</option>)}</select></label> : <label>Điểm đến<input required value={chatPlan.destination} onChange={event => updateChatPlan({ destination: event.target.value })} /></label>}
-            <label>Nơi xuất phát<input required value={chatPlan.departure} onChange={event => updateChatPlan({ departure: event.target.value })} placeholder="Thành phố hoặc ‘Vị trí hiện tại’" /></label>
+            <div className="assistant-plan-departure">
+              <label>Nơi xuất phát<input required value={chatPlan.departure} onChange={event => updateChatPlan({ departure: event.target.value, startLocation: null })} placeholder="Thành phố hoặc ‘Vị trí hiện tại’" /></label>
+              <StartLocationPicker value={chatPlan.startLocation} onConfirm={point => updateChatPlan({ departure: point.address || point.name || 'Vị trí đã ghim', startLocation: point })} />
+            </div>
             <div className="assistant-plan-form-row"><label>Ngày đi<input required type="date" value={chatPlan.startDate} onChange={event => updateChatPlan({ startDate: event.target.value })} /></label><label>Số ngày<input required type="number" min="1" max="30" value={chatPlan.totalDays} onChange={event => updateChatPlan({ totalDays: event.target.value })} /></label></div>
             <div className="assistant-plan-form-row"><label>Số người<input required type="number" min="1" max="100" value={chatPlan.travelerCount} onChange={event => updateChatPlan({ travelerCount: event.target.value })} /></label><label>Ngân sách dự kiến<input type="number" min="0" value={chatPlan.budget} onChange={event => updateChatPlan({ budget: event.target.value })} placeholder="VNĐ" /></label></div>
             {chatPlan.places.length > 0 && <p className="assistant-plan-selected">Đang giữ {chatPlan.places.length} điểm đã gợi ý: {chatPlan.places.map(place => place.name).join(', ')}</p>}
@@ -929,11 +943,12 @@ const ChatWidget = () => {
         )}
       </AnimatePresence>
 
-      {!isOpen && (
-        <>
-        <button type="button" className="chat-assistant-mascot" aria-label="Mở trợ lý PlanTravel" aria-haspopup="dialog" onClick={() => assistantDialogRef.current?.show()}>
+      {!assistantOpen && !assistantDialogRef.current?.open && (
+        <button type="button" className="chat-assistant-mascot" aria-label="Mở trợ lý PlanTravel" aria-haspopup="dialog" onClick={openAssistant}>
           <BrandMascot />
         </button>
+      )}
+      {!isOpen && (
         <button
           type="button"
           className="chat-widget-button"
@@ -947,7 +962,6 @@ const ChatWidget = () => {
             </div>
           )}
         </button>
-        </>
       )}
     </div>
   );
