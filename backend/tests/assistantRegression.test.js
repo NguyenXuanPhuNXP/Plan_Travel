@@ -67,6 +67,24 @@ test('date and hour extraction are deterministic for relative weather queries', 
   assert.equal(assistantInternals.extractDeparture('xuất phát từ Thành phố Hồ Chí Minh'), 'Thành phố Hồ Chí Minh');
 });
 
+test('location normalization ignores case, accents and repeated whitespace', () => {
+  assert.equal(assistantInternals.normalizeLocationText('  ĐÀ   LẠT  '), 'da lat');
+  assert.equal(assistantInternals.repairLocationDisplay('Ðà Lạt'), 'Đà Lạt');
+  assert.equal(assistantInternals.weatherLocationMatches('đà lạt', 'Đà Lạt'), true);
+  assert.equal(assistantInternals.weatherLocationMatches('đà lạt', 'Ðà Lạt'), true);
+  assert.equal(assistantInternals.weatherLocationMatches('  Đà   Lạt  ', 'ĐÀ LẠT'), true);
+  assert.equal(assistantInternals.weatherLocationMatches('Đà Lạt', 'Hội An'), false);
+});
+
+test('fallback place extraction keeps the location separate from place-question wording', () => {
+  assert.equal(assistantInternals.extractPlace('Ngày mai Đà Lạt có mưa không?'), 'đà lạt');
+  assert.equal(assistantInternals.extractPlace('Ở Đà Lạt có chỗ nào đẹp để check-in?'), 'đà lạt');
+  assert.equal(assistantInternals.extractPlace('Đà Lạt có chỗ nào chụp ảnh đẹp?'), 'đà lạt');
+  assert.equal(assistantInternals.extractPlace('Nếu trời mưa ở Đà Lạt thì nên đi đâu?'), 'đà lạt');
+  assert.equal(assistantInternals.extractDurationDays('Lên lịch đi Vũng Tàu một ngày cho một người.'), 1);
+  assert.equal(assistantInternals.extractPlace('Gợi ý vài quán ăn ở Đà Lạt.'), 'đà lạt');
+});
+
 test('assistant does not use the retired hard-coded Gemini model', () => {
   assert.notEqual(assistantInternals.geminiModel, 'gemini-2.0-flash');
   assert.match(assistantInternals.geminiModel, /^gemini-/);
@@ -111,9 +129,93 @@ test('place topic fields are validated and forwarded to the public lookup', asyn
     const result = await askAssistant({ ip: 'assistant-place-two-step-regression' }, 'Địa điểm check in ở Quận 1, TP.HCM', {}, 'turn-place-two-step');
     assert.equal(result.analysis.topic, 'place');
     assert.match(prompt, /hai bước logic/i);
-    assert.match(JSON.stringify(where), /Quận 1/);
+    assert.match(JSON.stringify(where), /quận 1/i);
     assert.match(JSON.stringify(where), /quán cà phê/);
   } finally { axios.post = originalPost; prisma.locations.findMany = originalFindMany; }
+});
+
+test('explicit place questions do not fall into weather when Gemini misclassifies the topic', async () => {
+  const originalPost = axios.post;
+  const originalGet = axios.get;
+  const originalFindMany = prisma.locations.findMany;
+  let weatherCalls = 0;
+  let lookup;
+  axios.post = async () => ({
+    status: 200,
+    data: { candidates: [{ content: { parts: [{ text: '{"intent":"weather","topic":"weather","fields":{"place":"đà lạt"}}' }] } }] }
+  });
+  axios.get = async () => { weatherCalls += 1; return { data: { city: 'Đà Lạt' } }; };
+  prisma.locations.findMany = async args => {
+    lookup = args.where;
+    return [{ id: 101n, name: 'Quán ăn công khai', city: 'Đà Lạt', category: 'ăn uống', address: 'Đà Lạt', rating: 4.3 }];
+  };
+  try {
+    const result = await askAssistant({ ip: 'assistant-topic-switch-regression' }, 'Gợi ý vài quán ăn ở Đà Lạt.', {}, 'turn-topic-switch');
+    assert.equal(weatherCalls, 0);
+    assert.match(JSON.stringify(lookup), /Đà Lạt|da lat/i);
+    assert.equal(result.weather, null);
+    assert.equal(result.places[0].name, 'Quán ăn công khai');
+    assert.doesNotMatch(result.answer, /API trả về/i);
+  } finally {
+    axios.post = originalPost;
+    axios.get = originalGet;
+    prisma.locations.findMany = originalFindMany;
+  }
+});
+
+test('check-in and rain-contingency questions share the public-place flow', async () => {
+  const originalKey = process.env.GEMINI_API_KEY;
+  const originalGoogleKey = process.env.GOOGLE_API_KEY;
+  const originalGet = axios.get;
+  const originalFindMany = prisma.locations.findMany;
+  let weatherCalls = 0;
+  delete process.env.GEMINI_API_KEY;
+  delete process.env.GOOGLE_API_KEY;
+  axios.get = async () => { weatherCalls += 1; return { data: {} }; };
+  prisma.locations.findMany = async ({ where }) => {
+    const serialized = JSON.stringify(where);
+    if (serialized.includes('museum') || serialized.includes('mall') || serialized.includes('indoor')) {
+      return [{ id: 202n, name: 'Bảo tàng công khai', address: 'Đà Lạt', rating: 4.4, category: 'museum' }];
+    }
+    return [{ id: 201n, name: 'Vườn hoa công khai', address: 'Đà Lạt', city: 'Đà Lạt', rating: 4.6, category: 'tourism' }];
+  };
+  try {
+    const req = { ip: 'assistant-place-flow-regression' };
+    const checkIn = await askAssistant(req, 'Ở Đà Lạt có chỗ nào đẹp để check-in?', {}, 'turn-check-in-flow');
+    const rain = await askAssistant(req, 'Nếu trời mưa ở Đà Lạt thì nên đi đâu?', {}, 'turn-rain-flow');
+    assert.equal(checkIn.analysis.topic, 'place');
+    assert.equal(checkIn.places[0].name, 'Vườn hoa công khai');
+    assert.equal(rain.analysis.topic, 'place');
+    assert.equal(rain.places[0].name, 'Bảo tàng công khai');
+    assert.equal(weatherCalls, 0);
+  } finally {
+    if (originalKey === undefined) delete process.env.GEMINI_API_KEY; else process.env.GEMINI_API_KEY = originalKey;
+    if (originalGoogleKey === undefined) delete process.env.GOOGLE_API_KEY; else process.env.GOOGLE_API_KEY = originalGoogleKey;
+    axios.get = originalGet;
+    prisma.locations.findMany = originalFindMany;
+  }
+});
+
+test('Vietnamese one-day plan extraction keeps Vũng Tàu, one day and one traveler', async () => {
+  const originalKey = process.env.GEMINI_API_KEY;
+  const originalGoogleKey = process.env.GOOGLE_API_KEY;
+  const originalFindMany = prisma.locations.findMany;
+  const originalPosts = prisma.trip_posts.findMany;
+  delete process.env.GEMINI_API_KEY;
+  delete process.env.GOOGLE_API_KEY;
+  prisma.locations.findMany = async () => [{ id: 203n, name: 'Bãi biển công khai', address: 'Vũng Tàu', city: 'Vũng Tàu', rating: 4.2, category: 'nature' }];
+  prisma.trip_posts.findMany = async () => [];
+  try {
+    const result = await askAssistant({ ip: 'assistant-vung-tau-plan-regression' }, 'Lên lịch đi Vũng Tàu một ngày cho một người.', {}, 'turn-vung-tau-plan');
+    assert.equal(result.planningDefaults.destination, 'vũng tàu');
+    assert.equal(result.planningDefaults.totalDays, 1);
+    assert.equal(result.planningDefaults.travelerCount, 1);
+  } finally {
+    if (originalKey === undefined) delete process.env.GEMINI_API_KEY; else process.env.GEMINI_API_KEY = originalKey;
+    if (originalGoogleKey === undefined) delete process.env.GOOGLE_API_KEY; else process.env.GOOGLE_API_KEY = originalGoogleKey;
+    prisma.locations.findMany = originalFindMany;
+    prisma.trip_posts.findMany = originalPosts;
+  }
 });
 
 test('unqualified district asks for its parent area before listing public places', async () => {
@@ -436,6 +538,25 @@ test('duplicate request IDs share one in-flight Gemini task', async () => {
     const [one, two] = await Promise.all([first, second]);
     assert.equal(calls, 1);
     assert.deepEqual(one, two);
+  } finally { axios.post = originalPost; axios.get = originalGet; }
+});
+
+test('different request IDs represent separate sends even when the question is identical', async () => {
+  const originalPost = axios.post;
+  const originalGet = axios.get;
+  let calls = 0;
+  axios.post = async () => {
+    calls += 1;
+    return { status: 200, data: { candidates: [{ content: { parts: [{ text: '{"intent":"weather","place":null,"date":null,"hour":null,"missing":[]}' }] } }] } };
+  };
+  axios.get = async (_url, config) => ({ data: { city: 'Ấp Ba', date: config.params.date, hour: 12, condition: 'trời quang' } });
+  try {
+    const req = { ip: 'assistant-distinct-send-regression' };
+    const one = await askAssistant(req, 'thời tiết ngày mai', { locationPermissionGranted: true, deviceLocation: { latitude: 10.8, longitude: 106.6 } }, 'turn-distinct-1');
+    const two = await askAssistant(req, 'thời tiết ngày mai', { locationPermissionGranted: true, deviceLocation: { latitude: 10.8, longitude: 106.6 } }, 'turn-distinct-2');
+    assert.equal(calls, 2);
+    assert.equal(one.requestId, 'turn-distinct-1');
+    assert.equal(two.requestId, 'turn-distinct-2');
   } finally { axios.post = originalPost; axios.get = originalGet; }
 });
 
