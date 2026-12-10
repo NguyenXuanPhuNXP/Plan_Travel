@@ -16,6 +16,8 @@ import businessRoutes from './routes/business.js';
 import businessAdminRoutes from './routes/businessAdmin.js';
 import executionRoutes from './routes/executions.js';
 import weatherRoutes from './routes/weather.js';
+import assistantRoutes from './routes/assistant.js';
+import { recomputeIfDue } from './services/rankService.js';
 import { executionService } from './services/executionService.js';
 import { errorHandler, notFoundHandler } from "./middleware/errorMiddleware.js";
 import { ensureAdminAccount } from "./services/authService.js";
@@ -52,6 +54,7 @@ app.use('/api/community', communityRoutes);
 app.use('/api/business', businessRoutes);
 app.use('/api/executions', executionRoutes);
 app.use('/api/weather', weatherRoutes);
+app.use('/api/assistant', assistantRoutes);
 app.get('/api/mobile/openapi.json', (_req, res) => res.sendFile(fileURLToPath(new URL('../docs/mobile-openapi.json', import.meta.url))));
 app.use(notFoundHandler);
 app.use(errorHandler);
@@ -70,7 +73,11 @@ const purgeLocations = () => executionService.purgeLocations().catch(error => co
 purgeLocations();
 const locationCleanup = setInterval(purgeLocations, 60000);
 locationCleanup.unref();
+const rankScheduler = setInterval(() => recomputeIfDue().catch(error => console.error('Không cập nhật Rank định kỳ:', error.code || error.message)), 6 * 60 * 60 * 1000);
+rankScheduler.unref();
+recomputeIfDue().catch(error => console.error('Không cập nhật Rank lần đầu:', error.code || error.message));
 server.on('close', () => clearInterval(locationCleanup));
+server.on('close', () => clearInterval(rankScheduler));
 
 server.on("error", (err) => {
     if (err.code === "EADDRINUSE") {

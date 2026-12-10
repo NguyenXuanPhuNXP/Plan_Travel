@@ -89,5 +89,8 @@ export const adminService = {
   deleteLocation: async (id) => {
     const response = await apiClient.delete(`/admin/locations/${id}`);
     return response.data;
-  }
+  },
+
+  getRankStatus: async () => (await apiClient.get('/admin/rank/status')).data,
+  recomputeRanks: async () => (await apiClient.post('/admin/rank/recompute')).data
 };

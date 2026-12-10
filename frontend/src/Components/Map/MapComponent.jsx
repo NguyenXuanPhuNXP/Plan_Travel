@@ -11,6 +11,7 @@ import {
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { itineraryDayStyle } from '../../utils/itineraryDayColors';
+import { ratingMarkerStyle } from '../../utils/ratingMarker';
 import PlaceSearch from './PlaceSearch';
 import NearbyPlaces from './NearbyPlaces';
 import './MapComponent.css';
@@ -65,7 +66,7 @@ function MapViewport({ coordinates, departureLocation, focusedLocation, destinat
   return null;
 }
 
-const MapComponent = ({ selectedLocations = [], startLocation = null, onLocationAdd, onLocationRemove, showRoute = true, focusedLocation, numberMarkers = false, searchContext = '' }) => {
+const MapComponent = ({ selectedLocations = [], comparisonLocations = [], suggestionLocations = [], startLocation = null, onLocationAdd, onLocationRemove, showRoute = true, focusedLocation, numberMarkers = false, searchContext = '', comparisonLabel = 'Kế hoạch hiện tại' }) => {
   const [weatherData, setWeatherData] = useState({});
   const [controlsElement, setControlsElement] = useState(null);
   const [destinationResult, setDestinationResult] = useState(null);
@@ -91,12 +92,19 @@ const MapComponent = ({ selectedLocations = [], startLocation = null, onLocation
       lat: Number(loc.lat ?? loc.latitude),
       lng: Number(loc.lng ?? loc.longitude)
     }));
+  const validComparisonLocations = (Array.isArray(comparisonLocations) ? comparisonLocations : [])
+    .map((loc, index) => loc && ({ ...loc, id: loc.tripLocId || loc.id || `comparison_${index}`, image: loc.image || loc.imageUrl, lat: Number(loc.lat ?? loc.latitude), lng: Number(loc.lng ?? loc.longitude) }))
+    .filter(loc => loc && Number.isFinite(loc.lat) && Number.isFinite(loc.lng));
+  const validSuggestionLocations = (Array.isArray(suggestionLocations) ? suggestionLocations : [])
+    .map(loc => loc && ({ ...loc, id: loc.id, image: loc.image || loc.imageUrl, lat: Number(loc.lat ?? loc.latitude), lng: Number(loc.lng ?? loc.longitude) }))
+    .filter(loc => loc && Number.isFinite(loc.lat) && Number.isFinite(loc.lng));
   const departureLocation = startLocation && Number.isFinite(Number(startLocation.latitude ?? startLocation.lat)) && Number.isFinite(Number(startLocation.longitude ?? startLocation.lng))
     ? { ...startLocation, lat: Number(startLocation.latitude ?? startLocation.lat), lng: Number(startLocation.longitude ?? startLocation.lng) }
     : null;
 
   const center = validLocations.length > 0
     ? [validLocations[0].lat, validLocations[0].lng]
+    : validComparisonLocations.length > 0 ? [validComparisonLocations[0].lat, validComparisonLocations[0].lng]
     : departureLocation ? [departureLocation.lat, departureLocation.lng] : [16.05, 108.2];
 
   const fetchWeatherForLocation = async (id, lat, lng) => {
@@ -114,6 +122,7 @@ const MapComponent = ({ selectedLocations = [], startLocation = null, onLocation
 
   // Depend on coordinate values, not a new array allocated on every render.
   const routeCoordinates = validLocations.map(loc => `${loc.lng},${loc.lat}`).join(';');
+  const viewportCoordinates = [...validLocations, ...validComparisonLocations].map(loc => `${loc.lng},${loc.lat}`).join(';');
 
   useEffect(() => {
     const controller = new AbortController();
@@ -137,7 +146,7 @@ const MapComponent = ({ selectedLocations = [], startLocation = null, onLocation
   const mapMessage = !geoapifyKey ? 'Chưa cấu hình khóa bản đồ Geoapify.' : mapError || (destinationResult?.query === searchContext && destinationResult.error) || (showRoute && routeGeometry.coordinates === routeCoordinates ? routeGeometry.error : '');
   const cameraKey = searchedLocation ? `search:${searchedLocation.latitude},${searchedLocation.longitude}` :
     focusedLocation?.hasRealCoords ? `focus:${focusedLocation.lat},${focusedLocation.lng}` : routeCoordinates || (destinationLocation ? `destination:${destinationLocation.lat},${destinationLocation.lng}` : '');
-  const viewportKey = (searchedLocation || destinationLocation || (!searchContext && routeCoordinates)) ? `${searchContext}|${cameraKey}` : '';
+  const viewportKey = (searchedLocation || destinationLocation || (!searchContext && viewportCoordinates)) ? `${searchContext}|${cameraKey}` : '';
 
   return (
     <div className="trip-map">
@@ -159,21 +168,39 @@ const MapComponent = ({ selectedLocations = [], startLocation = null, onLocation
         />
         
         <ZoomControl position="bottomright" />
-        <MapViewport coordinates={routeCoordinates} departureLocation={departureLocation} focusedLocation={focusedLocation} destinationLocation={destinationLocation} searchedLocation={searchedLocation} />
+        <MapViewport coordinates={viewportCoordinates} departureLocation={departureLocation} focusedLocation={focusedLocation} destinationLocation={destinationLocation} searchedLocation={searchedLocation} />
         {departureLocation && <Marker position={[departureLocation.lat, departureLocation.lng]}>
           <Popup><strong>Điểm khởi hành</strong><p>{departureLocation.address || departureLocation.name || `${departureLocation.lat}, ${departureLocation.lng}`}</p></Popup>
         </Marker>}
+        {validComparisonLocations.map((loc, idx) => (
+          <Marker
+            key={`comparison_${loc.id}_${idx}`}
+            position={[loc.lat, loc.lng]}
+            title={`${comparisonLabel}: ${loc.name || ''}`}
+            icon={L.divIcon({ className: 'trip-map-comparison-marker', html: `<span>${Number(loc.stopNumber) || idx + 1}</span>`, iconSize: [38, 38], iconAnchor: [19, 19] })}
+          >
+            <Popup><strong>{comparisonLabel}</strong><p>{Number(loc.day) > 0 ? `Ngày ${loc.day} · ` : ''}{loc.name || 'Điểm dừng'}</p></Popup>
+          </Marker>
+        ))}
         <NearbyPlaces selectedLocations={validLocations} onLocationAdd={onLocationAdd} controlsElement={controlsElement} viewportKey={viewportKey} />
         {searchedLocation && <Marker position={[searchedLocation.latitude, searchedLocation.longitude]}>
           <Popup><strong>{searchedLocation.name}</strong><p>{searchedLocation.address}</p>{typeof onLocationAdd === 'function' && <button type="button" className="btn btn-primary" onClick={() => { onLocationAdd(searchedLocation); setSearchResult(null); }}>Thêm vào lịch trình</button>}</Popup>
         </Marker>}
+        {validSuggestionLocations.map(loc => <Marker key={`suggestion_${loc.id}`} position={[loc.lat, loc.lng]} icon={L.divIcon({ className: 'trip-map-suggestion-marker', html: '<span>+</span>', iconSize: [30, 30], iconAnchor: [15, 15] })}>
+          <Popup><strong>{loc.name}</strong><p>{loc.address}</p><p>Đánh giá: {ratingMarkerStyle(loc.rating).label}</p>{typeof onLocationAdd === 'function' && <button type="button" className="btn btn-primary" onClick={() => onLocationAdd(loc)}>Thêm vào lịch trình</button>}</Popup>
+        </Marker>)}
 
         {validLocations.map((loc, idx) => (
           <Marker 
             key={`${loc.id || 'stop'}_${idx}`}
             position={[loc.lat, loc.lng]}
             title={`${Number(loc.day) > 0 ? `Ngày ${Number(loc.day)} · ` : ''}Điểm ${Number(loc.stopNumber) || idx + 1}: ${loc.name || ''}`}
-            {...(numberMarkers ? { icon: L.divIcon({ className: 'trip-map-number', html: `<span style="background:${itineraryDayStyle(loc.day)['--day-color']};border-radius:inherit;width:100%;height:100%;display:grid;place-items:center">${Number(loc.day) > 0 ? `${Number(loc.day)}·` : ''}${Number(loc.stopNumber) || idx + 1}</span>`, iconSize: [52, 32], iconAnchor: [26, 16] }) } : {})}
+            icon={L.divIcon({
+              className: numberMarkers ? 'trip-map-number' : 'trip-map-rating-marker',
+              html: `<span style="background:${ratingMarkerStyle(loc.rating).background};border-color:${numberMarkers ? itineraryDayStyle(loc.day)['--day-color'] : ratingMarkerStyle(loc.rating).border};border-radius:inherit;width:100%;height:100%;display:grid;place-items:center">${numberMarkers ? `${Number(loc.day) > 0 ? `${Number(loc.day)}·` : ''}${Number(loc.stopNumber) || idx + 1}` : '•'}</span>`,
+              iconSize: numberMarkers ? [52, 32] : [32, 32],
+              iconAnchor: numberMarkers ? [26, 16] : [16, 16]
+            })}
             eventHandlers={{
               click: () => fetchWeatherForLocation(loc.id, loc.lat, loc.lng)
             }}
@@ -183,6 +210,7 @@ const MapComponent = ({ selectedLocations = [], startLocation = null, onLocation
                 <img src={loc.image || DESTINATION_PLACEHOLDER} onError={handleImageError} alt={loc.name} style={{ width: '100%', height: '100px', objectFit: 'cover', borderRadius: '4px', marginBottom: '0.5rem' }} />
                 {Number(loc.day) > 0 && <p style={{ color: itineraryDayStyle(loc.day)['--day-color'], fontWeight: 700 }}>Ngày {Number(loc.day)} · Điểm {loc.stopNumber}</p>}
                 <h4 style={{ margin: '0 0 0.25rem 0' }}>{loc.name}</h4>
+                <p style={{ fontSize: '0.75rem', fontWeight: 700, color: ratingMarkerStyle(loc.rating).border, margin: '0 0 0.5rem' }}>Đánh giá: {ratingMarkerStyle(loc.rating).label}</p>
                 <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', margin: '0 0 0.5rem 0' }}>{loc.address}</p>
                 
                 {weatherData[loc.id] && (

@@ -6,6 +6,7 @@ import {
     isVietnamLocation
 } from "../services/locationMapper.js";
 import { generateLocationEmbedding, refreshSearchCache } from "../services/embeddingService.js";
+import { recordSignal, removeSignal } from '../services/rankService.js';
 
 const DEFAULT_CATEGORIES = [
     "tourism",
@@ -355,7 +356,25 @@ export async function getLocationById(req, res) {
         throw { status: 404, message: "Location not found" };
     }
 
+    recordSignal({ locationId: loc.id, signal: 'views', subjectKey: `${req.user?.id || req.ip || 'guest'}:${new Date().toISOString().slice(0, 10)}` }).catch(() => {});
+
     res.json(serializeLocation(loc));
+}
+
+export async function saveLocation(req, res) {
+    const locationId = String(req.params.id || '');
+    if (!/^\d+$/.test(locationId)) throw { status: 400, message: 'Mã địa điểm không hợp lệ.' };
+    const row = await prisma.locations.findUnique({ where: { id: BigInt(locationId) }, select: { id: true } });
+    if (!row) throw { status: 404, message: 'Không tìm thấy địa điểm.' };
+    await recordSignal({ locationId, signal: 'saves', subjectKey: String(req.user.id) });
+    res.status(201).json({ saved: true, locationId });
+}
+
+export async function unsaveLocation(req, res) {
+    const locationId = String(req.params.id || '');
+    if (!/^\d+$/.test(locationId)) throw { status: 400, message: 'Mã địa điểm không hợp lệ.' };
+    await removeSignal({ locationId, signal: 'saves', subjectKey: String(req.user.id) });
+    res.json({ saved: false, locationId });
 }
 
 async function upsertLocation(location) {

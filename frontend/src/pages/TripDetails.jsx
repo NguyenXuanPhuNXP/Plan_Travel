@@ -9,6 +9,7 @@ import PackingDraftPicker from '../Components/Layout/PackingDraftPicker';
 import TripStopFields from '../Components/Layout/TripStopFields';
 import { useTrips } from '../context/TripContext';
 import { itineraryService } from '../services/itineraryService';
+import { locationService } from '../services/locationService';
 import { useGeolocation } from '../hooks/useGeolocation';
 import { WeatherService } from '../services/WeatherService';
 import MapComponent from '../Components/Map/MapComponent';
@@ -81,6 +82,10 @@ const TripDetails = () => {
   const [focusedLocation, setFocusedLocation] = useState(null);
   const [editingStopKey, setEditingStopKey] = useState(null);
   const [addingDay, setAddingDay] = useState(null);
+  const [suggestionQuery, setSuggestionQuery] = useState('');
+  const [placeSuggestions, setPlaceSuggestions] = useState([]);
+  const [suggestionLoading, setSuggestionLoading] = useState(false);
+  const suggestionRequestRef = useRef(0);
 
   useEffect(() => {
     async function loadFreshTrip() {
@@ -233,6 +238,31 @@ const TripDetails = () => {
     ? groupedLocationsByDay
     : groupedLocationsByDay.filter(dg => dg.day === activeDayTab);
   const stopCount = groupedLocationsByDay.reduce((sum, group) => sum + group.items.length, 0);
+  const suggestionDay = activeDayTab === 'all' ? (expandedDay || 1) : activeDayTab;
+  const requestPlaceSuggestions = async event => {
+    event.preventDefault();
+    const requestId = ++suggestionRequestRef.current;
+    setPlaceSuggestions([]);
+    setToast('');
+    setSuggestionLoading(true);
+    try {
+      const currentGroup = groupedLocationsByDay.find(group => group.day === suggestionDay);
+      const previousGroup = groupedLocationsByDay.find(group => group.day === Number(suggestionDay) - 1);
+      const toItem = entry => ({ id: entry.loc.id, locationId: entry.rawItem?.locationId, latitude: entry.loc.lat, longitude: entry.loc.lng });
+      const result = await locationService.getManualPlaceSuggestions({
+        query: suggestionQuery,
+        destination: trip?.destination || '',
+        dayItems: currentGroup?.items.map(toItem) || [],
+        previousDayItems: previousGroup?.items.map(toItem) || [],
+        anchor: { latitude: trip?.startLocationLatitude, longitude: trip?.startLocationLongitude }
+      });
+      if (requestId === suggestionRequestRef.current) setPlaceSuggestions(result.suggestions || []);
+    } catch (error) {
+      if (requestId === suggestionRequestRef.current) setToast(error.response?.data?.message || 'Không thể lấy gợi ý địa điểm.');
+    } finally {
+      if (requestId === suggestionRequestRef.current) setSuggestionLoading(false);
+    }
+  };
   const editingStop = groupedLocationsByDay.flatMap(group => group.items.map(entry => ({ ...entry, day: group.day }))).find(entry => String(entry.rawItem?.id || entry.rawItem?.key) === editingStopKey);
   const openEditorSection = section => {
     setWorkspaceTab(section === 'members' || section === 'costs' ? 'budget' : 'overview');
@@ -677,7 +707,8 @@ const TripDetails = () => {
                   searchContext={liveDraft?.destination ?? trip.destination}
                   numberMarkers
                   showRoute={activeDayTab !== 'all'}
-                  onLocationAdd={canEditTrip ? location => editorRef.current?.addStop(location, activeDayTab === 'all' ? expandedDay || 1 : activeDayTab) : undefined}
+                  suggestionLocations={placeSuggestions}
+                  onLocationAdd={canEditTrip ? location => { editorRef.current?.addStop(location, activeDayTab === 'all' ? expandedDay || 1 : activeDayTab); setPlaceSuggestions(current => current.filter(item => String(item.id) !== String(location.id))); } : undefined}
                   onLocationRemove={canEditTrip ? key => editorRef.current?.removeStop(key) : undefined}
                 />
               </div>
@@ -711,7 +742,7 @@ const TripDetails = () => {
                         type="button"
                         className={`trip-details-day-tab ${activeDayTab === dg.day ? 'active' : ''}`}
                         aria-pressed={activeDayTab === dg.day}
-                        onClick={() => { setSelectedDayTab(dg.day); setExpandedDay(dg.day); setFocusedLocation(null); }}
+                        onClick={() => { suggestionRequestRef.current += 1; setPlaceSuggestions([]); setSelectedDayTab(dg.day); setExpandedDay(dg.day); setFocusedLocation(null); }}
                       >
                         Ngày {dg.day} ({dg.items.length})
                       </button>
@@ -721,6 +752,21 @@ const TripDetails = () => {
               </div>
 
               <div className="trip-details-timeline">
+                {canEditTrip && (
+                  <div className="trip-place-suggestion-box">
+                    <div className="trip-place-suggestion-heading"><div><strong>Thêm địa điểm bằng mô tả</strong><p>Nhập nhu cầu tự nhiên, ví dụ “quán cà phê yên tĩnh gần biển”.</p></div><span>Ngày {suggestionDay}</span></div>
+                    <form onSubmit={requestPlaceSuggestions} className="plan-edit-search">
+                      <label className="sr-only" htmlFor="trip-place-suggestion-query">Mô tả địa điểm muốn đến</label>
+                      <input id="trip-place-suggestion-query" value={suggestionQuery} onChange={event => setSuggestionQuery(event.target.value)} placeholder="Mô tả địa điểm muốn đến…" aria-describedby="trip-place-suggestion-help" />
+                      <button type="submit" className="btn btn-outline" disabled={suggestionLoading || !suggestionQuery.trim()}>{suggestionLoading ? <><Loader2 size={16} className="animate-spin" /> Đang tìm</> : <><Search size={16} /> Tìm gợi ý</>}</button>
+                    </form>
+                    <p id="trip-place-suggestion-help" className="trip-place-suggestion-help">Kết quả chỉ được thêm vào ngày đang chỉnh khi bạn bấm “Thêm”.</p>
+                    {placeSuggestions.length > 0 && <div className="plan-edit-results">
+                      {placeSuggestions.map(place => <div className="plan-edit-result" key={place.id}><div><strong>{place.name}</strong><small>{place.address || place.city || 'Địa điểm trong khu vực'} {Number.isFinite(place.distanceKm) ? `· ${place.distanceKm.toFixed(1)} km` : ''}</small></div><button type="button" className="btn btn-primary" onClick={() => { editorRef.current?.addStop(place, suggestionDay); setPlaceSuggestions(current => current.filter(item => String(item.id) !== String(place.id))); }}><Plus size={14} /> Thêm</button></div>)}
+                    </div>}
+                    {!suggestionLoading && suggestionQuery.trim() && placeSuggestions.length === 0 && <p className="trip-workspace-empty">Không có địa điểm phù hợp.</p>}
+                  </div>
+                )}
                 <div className="trip-details-timeline-line" />
                 {visibleDayGroups.map((dayGroup) => (
                   <div key={`day_${dayGroup.day}`} className="trip-details-day-group" style={itineraryDayStyle(dayGroup.day)}>
