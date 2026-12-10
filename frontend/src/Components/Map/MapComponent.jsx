@@ -66,7 +66,7 @@ function MapViewport({ coordinates, departureLocation, focusedLocation, destinat
   return null;
 }
 
-const MapComponent = ({ selectedLocations = [], comparisonLocations = [], suggestionLocations = [], startLocation = null, onLocationAdd, onLocationRemove, showRoute = true, focusedLocation, numberMarkers = false, searchContext = '', comparisonLabel = 'Kế hoạch hiện tại' }) => {
+const MapComponent = ({ selectedLocations = [], comparisonLocations = [], suggestionLocations = [], startLocation = null, onLocationAdd, onLocationRemove, addedLocationIds = [], existingLocationIds = [], showRoute = true, focusedLocation, numberMarkers = false, searchContext = '', comparisonLabel = 'Kế hoạch hiện tại' }) => {
   const [weatherData, setWeatherData] = useState({});
   const [controlsElement, setControlsElement] = useState(null);
   const [destinationResult, setDestinationResult] = useState(null);
@@ -98,6 +98,15 @@ const MapComponent = ({ selectedLocations = [], comparisonLocations = [], sugges
   const validSuggestionLocations = (Array.isArray(suggestionLocations) ? suggestionLocations : [])
     .map(loc => loc && ({ ...loc, id: loc.id, image: loc.image || loc.imageUrl, lat: Number(loc.lat ?? loc.latitude), lng: Number(loc.lng ?? loc.longitude) }))
     .filter(loc => loc && Number.isFinite(loc.lat) && Number.isFinite(loc.lng));
+  const addedIds = new Set((Array.isArray(addedLocationIds) ? addedLocationIds : []).map(id => String(id)));
+  const existingIds = new Set((Array.isArray(existingLocationIds) ? existingLocationIds : []).map(id => String(id)));
+  const renderAddAction = loc => {
+    if (typeof onLocationAdd !== 'function' || loc?.id == null) return null;
+    const id = String(loc.id);
+    const alreadyExists = existingIds.has(id);
+    const alreadyAdded = addedIds.has(id);
+    return <button type="button" className="btn btn-primary map-popup-add-button" disabled={alreadyExists || alreadyAdded} onClick={event => { event.stopPropagation(); if (!alreadyExists && !alreadyAdded) onLocationAdd(loc); }}>{alreadyExists ? 'Đã có trong kế hoạch' : alreadyAdded ? 'Đã thêm' : 'Thêm vào kế hoạch'}</button>;
+  };
   const departureLocation = startLocation && Number.isFinite(Number(startLocation.latitude ?? startLocation.lat)) && Number.isFinite(Number(startLocation.longitude ?? startLocation.lng))
     ? { ...startLocation, lat: Number(startLocation.latitude ?? startLocation.lat), lng: Number(startLocation.longitude ?? startLocation.lng) }
     : null;
@@ -184,10 +193,10 @@ const MapComponent = ({ selectedLocations = [], comparisonLocations = [], sugges
         ))}
         <NearbyPlaces selectedLocations={validLocations} onLocationAdd={onLocationAdd} controlsElement={controlsElement} viewportKey={viewportKey} />
         {searchedLocation && <Marker position={[searchedLocation.latitude, searchedLocation.longitude]}>
-          <Popup><strong>{searchedLocation.name}</strong><p>{searchedLocation.address}</p>{typeof onLocationAdd === 'function' && <button type="button" className="btn btn-primary" onClick={() => { onLocationAdd(searchedLocation); setSearchResult(null); }}>Thêm vào lịch trình</button>}</Popup>
+          <Popup closeOnClick={false}><strong>{searchedLocation.name}</strong><p>{searchedLocation.address}</p>{renderAddAction(searchedLocation)}</Popup>
         </Marker>}
         {validSuggestionLocations.map(loc => <Marker key={`suggestion_${loc.id}`} position={[loc.lat, loc.lng]} icon={L.divIcon({ className: 'trip-map-suggestion-marker', html: '<span>+</span>', iconSize: [30, 30], iconAnchor: [15, 15] })}>
-          <Popup><strong>{loc.name}</strong><p>{loc.address}</p><p>Đánh giá: {ratingMarkerStyle(loc.rating).label}</p>{typeof onLocationAdd === 'function' && <button type="button" className="btn btn-primary" onClick={() => onLocationAdd(loc)}>Thêm vào lịch trình</button>}</Popup>
+          <Popup closeOnClick={false}><strong>{loc.name}</strong><p>{loc.address}</p><p>Đánh giá: {ratingMarkerStyle(loc.rating).label}</p>{renderAddAction(loc)}</Popup>
         </Marker>)}
 
         {validLocations.map((loc, idx) => (
@@ -202,16 +211,18 @@ const MapComponent = ({ selectedLocations = [], comparisonLocations = [], sugges
               iconAnchor: numberMarkers ? [26, 16] : [16, 16]
             })}
             eventHandlers={{
+              mouseover: event => event.target.openPopup(),
               click: () => fetchWeatherForLocation(loc.id, loc.lat, loc.lng)
             }}
           >
-            <Popup>
+            <Popup closeOnClick={false}>
               <div style={{ padding: '0.5rem' }}>
                 <img src={loc.image || DESTINATION_PLACEHOLDER} onError={handleImageError} alt={loc.name} style={{ width: '100%', height: '100px', objectFit: 'cover', borderRadius: '4px', marginBottom: '0.5rem' }} />
                 {Number(loc.day) > 0 && <p style={{ color: itineraryDayStyle(loc.day)['--day-color'], fontWeight: 700 }}>Ngày {Number(loc.day)} · Điểm {loc.stopNumber}</p>}
                 <h4 style={{ margin: '0 0 0.25rem 0' }}>{loc.name}</h4>
                 <p style={{ fontSize: '0.75rem', fontWeight: 700, color: ratingMarkerStyle(loc.rating).border, margin: '0 0 0.5rem' }}>Đánh giá: {ratingMarkerStyle(loc.rating).label}</p>
                 <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', margin: '0 0 0.5rem 0' }}>{loc.address}</p>
+                {renderAddAction(loc)}
                 
                 {weatherData[loc.id] && (
                   <div style={{ 

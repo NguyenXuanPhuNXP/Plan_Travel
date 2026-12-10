@@ -73,6 +73,10 @@
 .revision-place-popover-content strong { font-size: .9rem; color: var(--forest); overflow-wrap: anywhere; }
 .revision-place-popover-content span { color: var(--text-muted); overflow-wrap: anywhere; }
 .revision-place-popover-content p { margin: .2rem 0 0; color: var(--text-main); overflow-wrap: anywhere; }
+.revision-added-list { display: grid; gap: .45rem; margin: .75rem 0 1rem; padding: .75rem; border: 1px solid var(--border-color); border-radius: var(--radius-sm); background: var(--bg-card); }
+.revision-added-row { display: flex; align-items: center; justify-content: space-between; gap: .5rem; color: var(--text-main); font-size: .82rem; }
+.revision-added-row span { min-width: 0; overflow-wrap: anywhere; }
+.revision-added-row button { flex: 0 0 auto; padding: .25rem .55rem; color: var(--accent-danger); border: 1px solid var(--accent-danger); border-radius: var(--radius-full); background: transparent; cursor: pointer; font-size: .75rem; }
 .planner-revision-map-column { display: flex; min-width: 0; min-height: 430px; flex-direction: column; padding: .75rem; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); }
 .planner-revision-map-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: .75rem; padding: .25rem .25rem .55rem; }
 .planner-revision-map-heading h3 { margin: 0; color: var(--forest); font-size: 1rem; }
