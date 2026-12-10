@@ -117,3 +117,21 @@ test('chat planner selects and hands off a pinned departure location', async () 
   assert.match(picker, /Xác nhận vị trí/);
   assert.match(picker, /Vị trí đã ghim|fallback/);
 });
+
+test('planner revision can add public map locations and separates preview from apply', async () => {
+  const wizard = await readFile(new URL('../../frontend/src/pages/PlannerWizard.jsx', import.meta.url), 'utf8');
+  const map = await readFile(new URL('../../frontend/src/Components/Map/MapComponent.jsx', import.meta.url), 'utf8');
+  const revision = await readFile(new URL('../../backend/src/services/planRevisionService.js', import.meta.url), 'utf8');
+  assert.match(wizard, /revisionAddedLocations/);
+  assert.match(wizard, /addedLocationIds: revisionAddedLocations\.map/);
+  assert.match(wizard, /onLocationAdd={addRevisionLocation}/);
+  assert.match(wizard, /Tạo kế hoạch mới/);
+  assert.match(wizard, /Áp dụng kế hoạch mới/);
+  assert.match(wizard, /setRevisionPreview\(null\)/);
+  assert.match(map, /renderAddAction/);
+  assert.match(map, /Đã thêm/);
+  assert.match(map, /Thêm vào kế hoạch/);
+  assert.match(map, /closeOnClick={false}/);
+  assert.match(revision, /addedLocationIds/);
+  assert.match(revision, /prisma\.locations\.findMany/);
+});

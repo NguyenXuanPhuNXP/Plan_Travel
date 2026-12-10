@@ -141,6 +141,7 @@ const PlannerWizard = () => {
   const [revisionDay, setRevisionDay] = useState('all');
   const [revisionActiveKey, setRevisionActiveKey] = useState(null);
   const [revisionFocusedLocation, setRevisionFocusedLocation] = useState(null);
+  const [revisionAddedLocations, setRevisionAddedLocations] = useState([]);
   const revisionCloseRef = useRef(null);
   const autoRunStartedRef = useRef(null);
 
@@ -281,7 +282,9 @@ const PlannerWizard = () => {
   const previewRevisionMapLocations = revisionMapEntries(revisionPreview?.newPlan || currentPlan);
   const displayedRevisionLocations = revisionDay === 'all' ? previewRevisionMapLocations : previewRevisionMapLocations.filter(location => Number(location.day) === Number(revisionDay));
   const displayedCurrentRevisionLocations = revisionDay === 'all' ? currentRevisionMapLocations : currentRevisionMapLocations.filter(location => Number(location.day) === Number(revisionDay));
-  const revisionLocationsWithCoordinates = displayedRevisionLocations.filter(hasCoordinates);
+  const revisionAddedMapLocations = revisionAddedLocations.map((location, index) => revisionMapLocation({ ...location, location }, 1, displayedRevisionLocations.length + index + 1));
+  const displayedRevisionLocationsWithAdded = [...displayedRevisionLocations, ...(!revisionPreview && (revisionDay === 'all' || Number(revisionDay) === 1) ? revisionAddedMapLocations : [])];
+  const revisionLocationsWithCoordinates = displayedRevisionLocationsWithAdded.filter(hasCoordinates);
   const revisionCurrentWithCoordinates = displayedCurrentRevisionLocations.filter(hasCoordinates);
   const revisionActiveEntry = revisionEntries.find(entry => entry.uiKey === revisionActiveKey);
   const focusRevisionEntry = entry => {
@@ -297,7 +300,19 @@ const PlannerWizard = () => {
     setRevisionDay('all');
     setRevisionActiveKey(null);
     setRevisionFocusedLocation(null);
+    setRevisionAddedLocations([]);
     setShowRevision(true);
+  };
+  const revisionExistingIds = new Set(revisionEntries.map(entry => String(entry.item?.locationId || entry.item?.location?.id || '')).filter(Boolean));
+  const addRevisionLocation = location => {
+    const id = location?.id == null ? '' : String(location.id);
+    if (!id || revisionExistingIds.has(id) || revisionAddedLocations.some(item => String(item.id) === id)) return;
+    setRevisionAddedLocations(previous => [...previous, location]);
+    setRevisionPreview(null);
+  };
+  const removeRevisionLocation = locationId => {
+    setRevisionAddedLocations(previous => previous.filter(item => String(item.id) !== String(locationId)));
+    setRevisionPreview(null);
   };
   const requestRevision = async () => {
     if (revisionLoading || !currentPlan) return;
@@ -313,7 +328,7 @@ const PlannerWizard = () => {
         plan: currentPlan, region: tripInfo.destination, description: revisionDescription,
         states: statesForBackend, expectedUpdatedAt: currentPlan.revision?.expectedUpdatedAt || null,
         travelerCount: Number(tripInfo.travelerCount) || 1, departureTime: tripInfo.departureTime,
-        startLocation: tripInfo.startLocation, maxStopsPerDay: tripInfo.maxStopsPerDay === 'auto' ? 8 : Number(tripInfo.maxStopsPerDay),
+        startLocation: tripInfo.startLocation, addedLocationIds: revisionAddedLocations.map(location => String(location.id)), maxStopsPerDay: tripInfo.maxStopsPerDay === 'auto' ? 8 : Number(tripInfo.maxStopsPerDay),
         transportMode: tripInfo.transportMode, budget: getEffectiveBudget()
       });
       setRevisionPreview(result);
@@ -673,24 +688,25 @@ const PlannerWizard = () => {
                                   <div className="revision-place-popover-content"><strong>{entry.name}</strong>{details.address && <span>{details.address}</span>}{details.category && <span>Loại: {details.category}</span>}{details.rating != null && <span>Đánh giá: {details.rating}{details.reviewCount != null ? ` · ${details.reviewCount} lượt đánh giá` : ''}</span>}{suggestedDuration && <span>Thời lượng gợi ý: {suggestedDuration}</span>}{details.description && <p>{details.description}</p>}</div>
                                 </div>}
                               </div>
-                              <div className="revision-stop-actions" role="group" aria-label={`Tùy chọn cho ${entry.name}`}>{[['keep', 'Giữ'], ['drop', 'Bỏ'], ['similar', 'Tương tự'], ['normal', 'Bình thường']].map(([value, label]) => <button type="button" key={value} className={revisionStates[entry.uiKey] === value ? 'active' : ''} aria-pressed={revisionStates[entry.uiKey] === value} onClick={() => setRevisionStates(previous => ({ ...previous, [entry.uiKey]: value }))}>{label}</button>)}</div>
+                              <div className="revision-stop-actions" role="group" aria-label={`Tùy chọn cho ${entry.name}`}>{[['keep', 'Giữ'], ['drop', 'Bỏ'], ['similar', 'Tương tự'], ['normal', 'Bình thường']].map(([value, label]) => <button type="button" key={value} className={revisionStates[entry.uiKey] === value ? 'active' : ''} aria-pressed={revisionStates[entry.uiKey] === value} onClick={() => { setRevisionStates(previous => ({ ...previous, [entry.uiKey]: value })); setRevisionPreview(null); }}>{label}</button>)}</div>
                             </div>;
                           }) : <p className="planner-revision-empty">Kế hoạch hiện tại chưa có điểm dừng để điều chỉnh.</p>}</div>
                           <label className="wizard-label" htmlFor="revision-description"><span>Mô tả nhu cầu mới</span><small>Tùy chọn</small></label>
-                          <textarea id="revision-description" className="wizard-input" rows={4} value={revisionDescription} onChange={event => setRevisionDescription(event.target.value)} placeholder="Ví dụ: bỏ bảo tàng, ưu tiên quán ăn địa phương…" />
+                          <textarea id="revision-description" className="wizard-input" rows={4} value={revisionDescription} onChange={event => { setRevisionDescription(event.target.value); setRevisionPreview(null); }} placeholder="Ví dụ: bỏ bảo tàng, ưu tiên quán ăn địa phương…" />
+                          {revisionAddedLocations.length > 0 && <div className="revision-added-list" aria-label="Địa điểm thêm từ bản đồ"><strong>Địa điểm thêm từ bản đồ</strong>{revisionAddedLocations.map(location => <div className="revision-added-row" key={location.id}><span>{location.name}</span><button type="button" onClick={() => removeRevisionLocation(location.id)}>Bỏ</button></div>)}</div>}
                           {revisionPreview && <div className="revision-preview-summary" aria-live="polite" aria-label="So sánh bản xem trước"><strong>Thay đổi dự kiến</strong><div className="revision-preview-counts"><span className="is-kept">Giữ <b>{revisionPreview.diff.kept.length}</b></span><span className="is-added">Thêm <b>{revisionPreview.diff.added.length}</b></span><span className="is-removed">Bỏ <b>{revisionPreview.diff.removed.length}</b></span></div>{revisionPreview.newPlan.warnings?.length > 0 && <p role="alert">Có {revisionPreview.newPlan.warnings.length} cảnh báo cần điều chỉnh.</p>}</div>}
                         </div>
                         <section className="planner-revision-map-column" aria-labelledby="planner-revision-map-title">
                           <div className="planner-revision-map-heading"><div><span className="planner-section-kicker">Đối chiếu vị trí</span><h3 id="planner-revision-map-title">Bản đồ hành trình</h3></div><span>{revisionDay === 'all' ? 'Toàn chuyến' : `Ngày ${revisionDay}`}</span></div>
                           <div className="planner-revision-map-legend"><span><i className="legend-dot legend-dot-preview" />Bản xem trước</span>{revisionPreview && <span><i className="legend-dot legend-dot-current" />Hiện tại</span>}</div>
                           <div className="planner-revision-map-canvas">
-                            {revisionLocationsWithCoordinates.length > 0 || revisionCurrentWithCoordinates.length > 0 ? <MapComponent selectedLocations={revisionLocationsWithCoordinates} comparisonLocations={revisionPreview ? revisionCurrentWithCoordinates : []} comparisonLabel="Kế hoạch hiện tại" startLocation={null} showRoute={revisionLocationsWithCoordinates.length > 1} numberMarkers searchContext={tripInfo.destination} focusedLocation={revisionFocusedLocation} /> : <div className="planner-revision-map-empty" role="status"><MapPin size={22} /><strong>Chưa có vị trí để hiển thị</strong><p>Điểm dừng thiếu tọa độ vẫn được giữ trong danh sách. Khi có vị trí hợp lệ, chúng sẽ xuất hiện trên bản đồ.</p></div>}
+                            {revisionLocationsWithCoordinates.length > 0 || revisionCurrentWithCoordinates.length > 0 ? <MapComponent selectedLocations={revisionLocationsWithCoordinates} comparisonLocations={revisionPreview ? revisionCurrentWithCoordinates : []} comparisonLabel="Kế hoạch hiện tại" startLocation={null} onLocationAdd={addRevisionLocation} addedLocationIds={revisionAddedLocations.map(location => location.id)} existingLocationIds={[...revisionExistingIds]} showRoute={revisionLocationsWithCoordinates.length > 1} numberMarkers searchContext={tripInfo.destination} focusedLocation={revisionFocusedLocation} /> : <div className="planner-revision-map-empty" role="status"><MapPin size={22} /><strong>Chưa có vị trí để hiển thị</strong><p>Điểm dừng thiếu tọa độ vẫn được giữ trong danh sách. Khi có vị trí hợp lệ, chúng sẽ xuất hiện trên bản đồ.</p></div>}
                           </div>
                           {revisionActiveEntry && !hasCoordinates(revisionMapLocation(revisionActiveEntry.item, revisionActiveEntry.day, 1)) && <p className="planner-revision-map-note">“{revisionActiveEntry.name}” chưa có tọa độ nên không được vẽ ghim.</p>}
                         </section>
                       </div>
                     </div>
-                    <div className="trip-details-modal-footer"><button type="button" onClick={() => setShowRevision(false)} className="btn btn-outline">Hủy</button>{revisionPreview ? <><button type="button" onClick={applyRevision} className="btn btn-primary">Áp dụng kế hoạch mới</button><button type="button" onClick={requestRevision} className="btn btn-outline" disabled={revisionLoading}>Xác nhận lựa chọn</button></> : <button type="button" onClick={requestRevision} className="btn btn-primary" disabled={revisionLoading}>{revisionLoading ? 'Đang tạo bản xem trước…' : 'Tạo bản xem trước'}</button>}</div>
+                    <div className="trip-details-modal-footer"><button type="button" onClick={() => setShowRevision(false)} className="btn btn-outline">Hủy</button>{revisionPreview ? <><button type="button" onClick={applyRevision} className="btn btn-primary">Áp dụng kế hoạch mới</button><button type="button" onClick={requestRevision} className="btn btn-outline" disabled={revisionLoading}>{revisionLoading ? 'Đang tạo…' : 'Tạo kế hoạch mới'}</button></> : <button type="button" onClick={requestRevision} className="btn btn-primary" disabled={revisionLoading}>{revisionLoading ? 'Đang tạo…' : 'Tạo kế hoạch mới'}</button>}</div>
                   </motion.div>
                 </div>}
                 {showEditTripInfo && (

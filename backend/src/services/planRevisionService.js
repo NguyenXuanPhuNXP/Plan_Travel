@@ -79,6 +79,12 @@ export async function createRevisionDraft({ body, userId }) {
         kept.push({ ...item, _state: state, _key: key });
     }
     const region = String(body.region || '').trim();
+    const addedLocationIds = [...new Set((Array.isArray(body.addedLocationIds) ? body.addedLocationIds : [])
+        .map(value => String(value).trim()).filter(value => /^\d+$/.test(value)))];
+    const addedRows = addedLocationIds.length ? await prisma.locations.findMany({
+        where: { id: { in: addedLocationIds.map(value => BigInt(value)) }, OR: [{ country: 'Vietnam' }, { country: null }] },
+        select: { id: true, name: true, address: true, category: true, subcategory: true, tags: true, latitude: true, longitude: true, rating: true, estimated_cost: true, suggested_duration: true, image_url: true }
+    }) : [];
     const pattern = `%${region}%`;
     const candidates = region ? await prisma.$queryRaw`
         SELECT id, name, address, category, subcategory, tags, latitude, longitude, rating, estimated_cost, suggested_duration, image_url
@@ -88,7 +94,9 @@ export async function createRevisionDraft({ body, userId }) {
     ` : [];
     const existingIds = new Set(kept.map(item => String(item.locationId || item.location?.id || '')));
     const blockedGroups = new Set(instructions.blockedGroups);
-    const additions = candidates.map(serializeLocation)
+    const requestedAdditions = addedRows.map(serializeLocation);
+    const additions = [...requestedAdditions, ...candidates.map(serializeLocation)]
+        .filter((location, index, list) => list.findIndex(candidate => String(candidate.id) === String(location.id)) === index)
         .filter(location => !existingIds.has(String(location.id)) && ![...blockedGroups].some(group => groupMatches(location, group)))
         .sort((a, b) => scoreCandidate(b, preferredCategories, description) - scoreCandidate(a, preferredCategories, description) || String(a.id).localeCompare(String(b.id)))
         .slice(0, Math.max(0, Math.min(6, Number(plan.days.length) * 2 - kept.length)));
