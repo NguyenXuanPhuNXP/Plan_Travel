@@ -173,8 +173,8 @@ Sau đó khởi động lại bằng `npm run backend:dev` và `npm run dev`. V�
 
 1. Chọn **Lập kế hoạch thủ công** trong sidebar, hoặc mở `/planner/map`.
 2. Ở **Địa điểm muốn đi**, chọn một trong sáu gợi ý hiện sẵn hoặc gõ để lọc. Có thể gõ không dấu, ví dụ `phu quoc`, rồi chọn **Phú Quốc**; vẫn có thể tự nhập một điểm đến khác tại Việt Nam.
-3. Chọn ngày xuất phát và ngày kết thúc. Chọn bạn đồng hành nếu đã kết bạn. Mở **Tên chuyến đi, phương tiện & sở thích** khi cần thêm thông tin.
-4. Bấm **Bắt đầu lập lịch trình**. Đây là bản nháp: chọn điểm đến hoặc tạo tên kế hoạch chưa tự sinh các điểm dừng.
+3. Chọn ngày xuất phát, ngày kết thúc và bạn đồng hành nếu có.
+4. Bấm **Bắt đầu lập lịch trình** để tạo bản nháp chưa có điểm dừng. Trong trang chi tiết, mở **Quản lý chuyến đi** rồi chọn **Chỉnh sửa kế hoạch** để sửa tên chuyến đi, số người, phương tiện và sở thích.
 5. Trong chi tiết kế hoạch, chọn ngày, tìm địa điểm trên bản đồ rồi bấm **Thêm vào lịch trình**, hoặc dùng nút thêm điểm đến trong ngày để nhập thủ công. Chỉ tìm kiếm hay bấm ghim chưa thêm địa điểm vào kế hoạch.
 6. Sửa giờ, thời lượng, ghi chú; kéo để sắp xếp điểm dừng. Lưu thay đổi bằng nút lưu trong trình chỉnh sửa và kiểm tra lại sau khi tải lại trang.
 
@@ -202,7 +202,7 @@ Sau đó khởi động lại bằng `npm run backend:dev` và `npm run dev`. V�
 3. Sau chuyến đi, vào **Quản lý chuyến đi → Chia sẻ kế hoạch lên bản tin**, hoặc mở `/community` và bấm **Chia sẻ kế hoạch**.
 4. Chọn kế hoạch của chính mình, điền ngày đã trải nghiệm, xem toàn bộ bản kế hoạch sẽ công khai. Cảm nhận là tùy chọn.
 5. Chọn ảnh từ máy, xem trước và bỏ ảnh không muốn đăng. Bấm **Chia sẻ kế hoạch** để đăng.
-6. Người khác xem lịch trình ngay trong bài đăng; mở **Xem kế hoạch & ảnh** để xem ảnh, bình luận và đánh giá. Khách chưa đăng nhập vẫn đọc được; bình luận và chấm sao cần tài khoản.
+6. Mở **Xem chi tiết** để đọc đầy đủ lịch trình, ảnh, đánh giá và bình luận. Bản tin hiển thị tóm tắt và số người đã sao chép kế hoạch. Khách vẫn đọc được. Đăng nhập để tương tác.
 
 Nếu bài chỉ có tên hoặc các ngày trống, kiểm tra kế hoạch gốc đã có điểm dừng **được lưu** chưa. Bài chia sẻ là bản chụp tại lúc đăng: thêm điểm dừng vào bản riêng sau đó không tự cập nhật bài cũ. Muốn công khai lịch trình mới, đăng lại từ kế hoạch đã lưu; không tự lấy thêm dữ liệu riêng vào bài cũ.
 
@@ -212,7 +212,8 @@ Nếu bài chỉ có tên hoặc các ngày trống, kiểm tra kế hoạch g�
 - Bài viết công khai bản chụp kế hoạch: tên, điểm đến, ngày đi, số người, phương tiện, ngân sách dự kiến và các điểm dừng theo ngày với giờ bắt đầu/kết thúc, địa chỉ và liên kết bản đồ. Không công khai ghi chú riêng, chi tiêu thực tế, thành viên hay trò chuyện; chuyến đi gốc vẫn giữ quyền riêng tư hiện tại. Các chỉnh sửa riêng sau khi đăng không tự thay đổi bản đã chia sẻ.
 - Có thể chọn tối đa 8 ảnh JPG/PNG/WebP từ máy, xem trước và bỏ ảnh trước khi lưu; ảnh đầu tiên là ảnh bìa. Trình duyệt tối ưu ảnh về JPEG tối đa 2000px. API kiểm tra nội dung JPEG/PNG, tối đa 2 MB/ảnh, 8 MB ảnh mới cho mỗi lần lưu. Ảnh bị bỏ và ảnh thuộc bài bị xóa được dọn khỏi máy chủ.
 - Ảnh được lưu trong `backend/uploads/community/` và phục vụ qua `/uploads/community/`. Khi triển khai cần ổ đĩa lưu trữ bền vững và sao lưu thư mục `backend/uploads` cùng database; thư mục này không được đưa vào Git.
-- Người đọc đăng nhập có thể bình luận và chấm 1–5 sao, thay đổi hoặc gỡ đánh giá của mình. Mỗi tài khoản có một đánh giá cho mỗi bài và không tự đánh giá bài của mình. Người viết bình luận và chủ bài viết có quyền xóa bình luận.
+- Người đọc đăng nhập có thể chấm 1–5 sao mà không cần bình luận, rồi thay đổi hoặc gỡ đánh giá của mình. Mỗi tài khoản có một đánh giá cho mỗi bài và không tự đánh giá bài của mình.
+- Bình luận hỗ trợ ảnh, thích và phản hồi. Mở nút **…** để báo cáo bình luận của người khác, sửa bình luận của mình hoặc xóa nếu bạn là người viết hoặc chủ bài đăng. Các phản hồi được giữ lại khi bình luận gốc bị xóa.
 - Trong chi tiết điểm đến ở `/explore`, mục “Những nơi không nên bỏ lỡ” có các địa danh nổi bật và liên kết xem bản đồ. Danh sách 44 địa danh của 11 điểm đến cùng nguồn tham khảo nằm trong `frontend/src/utils/destinationHighlights.js`; đây là gợi ý khám phá, không tự thêm vào lịch trình.
 
 ## Bản đồ Geoapify

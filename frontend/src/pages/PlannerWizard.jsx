@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Layout from '../Components/Layout/Layout';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -10,6 +10,7 @@ import { locationService } from '../services/locationService';
 import { itineraryService } from '../services/itineraryService';
 import { friendService } from '../services/friendService';
 import { useTrips } from '../context/TripContext';
+import { useClearDraft, useDraft } from '../hooks/useDraft';
 import DestinationPicker from './DestinationPicker';
 import TripSetupForm from '../Components/Layout/TripSetupForm';
 import PlannerIntro from '../Components/Layout/PlannerIntro';
@@ -25,6 +26,12 @@ const isAccommodationStop = item => /khách sạn|khach san|hotel|hostel|resort|
 const stopName = item => item?.locationName || item?.location?.name || item?.customName || 'Điểm dừng';
 const localTodayIso = () => { const now = new Date(); return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`; };
 const warningKey = warning => `${warning.day || 'all'}-${warning.locationId || warning.location || warning.reason}`;
+const emptyList = [];
+const emptyAcknowledgements = new Set();
+const daysBetween = (startDate, endDate) => {
+  if (!startDate || !endDate) return 0;
+  return Math.max(0, Math.ceil((new Date(endDate) - new Date(startDate)) / (1000 * 60 * 60 * 24)) + 1);
+};
 const revisionNormalize = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 const revisionVisitKey = (item, dayNumber) => {
   const locationId = item?.locationId || item?.location?.id;
@@ -54,69 +61,78 @@ const revisionMapLocation = (item, day, stopNumber) => {
 
 const PlannerWizard = () => {
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
+  const [urlParams] = useSearchParams();
   const { addTrip, fetchTrips } = useTrips();
-  const [step, setStep] = useState(1);
-  const [loading, setLoading] = useState(false);
-  const [saving, setSaving] = useState(false);
+  const [lastSource, setLastSource] = useDraft('planner:ai', 'source', '');
+  const source = urlParams.toString() || lastSource;
+  const scope = `planner:ai:${source}`;
+  useEffect(() => { if (urlParams.size) setLastSource(urlParams.toString()); }, [urlParams, setLastSource]);
+  const clearDraft = useClearDraft(scope);
+  const [step, setStep] = useDraft(scope, 'step', 1);
+  const [loading, setLoading] = useDraft(scope, 'loading', false);
+  const [saving, setSaving] = useDraft(scope, 'saving', false);
   const [toast, setToast] = useState('');
 
   // Step 1: Trip info - pre-fill destination from URL if available
-  const initialDestination = searchParams.get('destination') || '';
-  const initialBudget = searchParams.get('budget') || '';
-  const initialStartDate = searchParams.get('startDate') || '';
-  const initialEndDate = searchParams.get('endDate') || '';
-  const initialTravelerCount = Number(searchParams.get('travelerCount') || 1);
-  const initialTotalDays = Number(searchParams.get('totalDays') || 3);
-  const initialPrefs = (searchParams.get('preferences') || '')
-    .split(',')
-    .map((p) => p.trim())
-    .filter(Boolean);
-  const initialRegion = searchParams.get('region') || '';
-  const initialLocationId = searchParams.get('locationId') || '';
-  const initialSelectedLocationIds = [...new Set((searchParams.get('selectedLocationIds') || '').split(',').map(value => value.trim()).filter(value => /^\d+$/.test(value)))];
-  const initialSelectedLocationIdsKey = initialSelectedLocationIds.join(',');
-  const initialStartLatitude = searchParams.get('startLat');
-  const initialStartLongitude = searchParams.get('startLng');
-  const initialStartLocation = Number.isFinite(Number(initialStartLatitude)) && Number.isFinite(Number(initialStartLongitude))
-    ? { latitude: Number(initialStartLatitude), longitude: Number(initialStartLongitude), name: searchParams.get('startName') || searchParams.get('departure') || 'Nơi xuất phát', address: searchParams.get('departure') || searchParams.get('startName') || 'Nơi xuất phát' }
-    : null;
+  const sourceParams = useMemo(() => new URLSearchParams(source), [source]);
+  const initialLocationId = sourceParams.get('locationId') || '';
+  const initialSelectedLocationIds = useMemo(() => [...new Set((sourceParams.get('selectedLocationIds') || '').split(',').map(value => value.trim()).filter(value => /^\d+$/.test(value)))], [sourceParams]);
+  const initialInfo = useMemo(() => {
+    const params = sourceParams;
+    const initialDestination = params.get('destination') || '';
+    const initialBudget = params.get('budget') || '';
+    const initialStartDate = params.get('startDate') || '';
+    const initialEndDate = params.get('endDate') || '';
+    const initialTravelerCount = Number(params.get('travelerCount') || 1);
+    const initialTotalDays = Number(params.get('totalDays') || 3);
+    const initialPrefs = (params.get('preferences') || '')
+      .split(',')
+      .map((p) => p.trim())
+      .filter(Boolean);
+    const initialRegion = params.get('region') || '';
+    const initialStartLatitude = params.get('startLat');
+    const initialStartLongitude = params.get('startLng');
+    const initialStartLocation = initialStartLatitude?.trim() && initialStartLongitude?.trim() && Number.isFinite(Number(initialStartLatitude)) && Number.isFinite(Number(initialStartLongitude))
+      ? { latitude: Number(initialStartLatitude), longitude: Number(initialStartLongitude), name: params.get('startName') || params.get('departure') || 'Nơi xuất phát', address: params.get('departure') || params.get('startName') || 'Nơi xuất phát' }
+      : null;
 
-  const [tripInfo, setTripInfo] = useState({
-    destination: initialRegion || initialDestination,
-    name: (initialRegion || initialDestination) ? `Du lịch ${initialRegion || initialDestination}` : '',
-    startDate: initialStartDate,
-    endDate: initialEndDate,
-    totalDays: Number.isFinite(initialTotalDays) && initialTotalDays > 0 ? initialTotalDays : 3,
-    budget: initialBudget,
-    preferences: initialPrefs,
-    travelerCount: Number.isInteger(initialTravelerCount) && initialTravelerCount > 0 ? initialTravelerCount : 1,
-    departureTime: '08:00',
-    maxStopsPerDay: 'auto',
-    startLocation: initialStartLocation,
-    transportMode: 'auto'
-  });
+    return {
+      destination: initialRegion || initialDestination,
+      name: (initialRegion || initialDestination) ? `Du lịch ${initialRegion || initialDestination}` : '',
+      startDate: initialStartDate,
+      endDate: initialEndDate,
+      totalDays: Number.isFinite(initialTotalDays) && initialTotalDays > 0 ? initialTotalDays : 3,
+      budget: initialBudget,
+      preferences: initialPrefs,
+      travelerCount: Number.isInteger(initialTravelerCount) && initialTravelerCount > 0 ? initialTravelerCount : 1,
+      departureTime: '08:00',
+      maxStopsPerDay: 'auto',
+      startLocation: initialStartLocation,
+      transportMode: 'auto'
+    };
+  }, [sourceParams]);
+  const [tripInfo, setTripInfo] = useDraft(scope, 'tripInfo', initialInfo);
 
   const [friendsList, setFriendsList] = useState([]);
-  const [selectedFriendIds, setSelectedFriendIds] = useState([]);
+  const [selectedFriendIds, setSelectedFriendIds] = useDraft(scope, 'friendIds', emptyList);
 
   useEffect(() => {
     friendService.getFriends().then(f => setFriendsList(f || [])).catch(() => { });
   }, []);
 
   // Step 2: Suggestions + selection
-  const [suggestions, setSuggestions] = useState([]);
-  const [selectedLocations, setSelectedLocations] = useState([]);
+  const [suggestions, setSuggestions] = useDraft(scope, 'suggestions', emptyList);
+  const [selectedLocations, setSelectedLocations] = useDraft(scope, 'selectedLocations', emptyList);
   const [preselectedLocationsLoading, setPreselectedLocationsLoading] = useState(initialSelectedLocationIds.length > 0 || Boolean(initialLocationId));
 
   // Step 3: Timeline plan
   const [_autoPlan, setAutoPlan] = useState(null);
-  const [currentPlan, setCurrentPlan] = useState(null);
-  const [planNotice, setPlanNotice] = useState('');
+  const [currentPlan, setCurrentPlan] = useDraft(scope, 'plan', null);
+  const [planNotice, setPlanNotice] = useDraft(scope, 'planNotice', '');
   const [showEditTripInfo, setShowEditTripInfo] = useState(false);
-  const [pendingAdjustment, setPendingAdjustment] = useState(null);
-  const [adjustmentLoading, setAdjustmentLoading] = useState(false);
-  const [acknowledgedLongTravel, setAcknowledgedLongTravel] = useState(new Set());
+  const [pendingAdjustment, setPendingAdjustment] = useDraft(scope, 'pendingAdjustment', null);
+  const [adjustmentLoading, setAdjustmentLoading] = useDraft(scope, 'adjustmentLoading', false);
+  const [acknowledgedLongTravel, setAcknowledgedLongTravel] = useDraft(scope, 'acknowledgedLongTravel', emptyAcknowledgements);
   const [showRevision, setShowRevision] = useState(false);
   const [revisionDescription, setRevisionDescription] = useState('');
   const [revisionStates, setRevisionStates] = useState({});
@@ -144,45 +160,38 @@ const PlannerWizard = () => {
   }, [showRevision]);
 
   // Computed days from dates
-  const computeDays = () => {
-    if (tripInfo.startDate && tripInfo.endDate) {
-      const diff = Math.ceil(
-        (new Date(tripInfo.endDate) - new Date(tripInfo.startDate)) / (1000 * 60 * 60 * 24)
-      ) + 1;
-      return diff > 0 ? diff : tripInfo.totalDays;
-    }
-    return tripInfo.totalDays;
-  };
+  const { startDate, endDate } = tripInfo;
+  const computeDays = () => daysBetween(startDate, endDate) || tripInfo.totalDays;
 
   useEffect(() => {
-    if (tripInfo.startDate && tripInfo.endDate) {
-      const nextDays = computeDays();
-      if (nextDays !== tripInfo.totalDays) {
-        setTripInfo((prev) => ({ ...prev, totalDays: nextDays }));
-      }
-    }
-  }, [tripInfo.startDate, tripInfo.endDate]);
+    const nextDays = daysBetween(startDate, endDate);
+    if (nextDays) setTripInfo(prev => nextDays === prev.totalDays ? prev : { ...prev, totalDays: nextDays });
+  }, [startDate, endDate, setTripInfo]);
 
   // Handle pre-selected location from Explore page
   useEffect(() => {
+    let active = true;
     const fetchPreselectedLocation = async () => {
       const ids = [...new Set([...(initialLocationId ? [initialLocationId] : []), ...initialSelectedLocationIds])];
       if (!ids.length) { setPreselectedLocationsLoading(false); return; }
+      setPreselectedLocationsLoading(true);
       try {
         const locations = (await Promise.all(ids.map(id => locationService.getLocationById(id).catch(() => null)))).filter(Boolean);
-        setSelectedLocations(locations);
-        setSuggestions(locations);
-        if (!tripInfo.destination && locations[0]) {
-          setTripInfo(prev => ({ ...prev, destination: locations[0].region || locations[0].city || locations[0].name, name: `Chuyến đi ${locations[0].name}` }));
+        if (!active) return;
+        setSelectedLocations(previous => previous.length ? previous : locations);
+        setSuggestions(previous => previous.length ? previous : locations);
+        if (locations[0]) {
+          setTripInfo(prev => prev.destination ? prev : ({ ...prev, destination: locations[0].region || locations[0].city || locations[0].name, name: prev.name || `Chuyến đi ${locations[0].name}` }));
         }
       } catch (err) {
         console.error("Failed to fetch preselected locations:", err);
       } finally {
-        setPreselectedLocationsLoading(false);
+        if (active) setPreselectedLocationsLoading(false);
       }
     };
     fetchPreselectedLocation();
-  }, [initialLocationId, initialSelectedLocationIdsKey]);
+    return () => { active = false; };
+  }, [initialLocationId, initialSelectedLocationIds, setSelectedLocations, setSuggestions, setTripInfo]);
 
   // Step 1: AI generates an initial editable plan
   const handleNextToStep2 = async (locationsOverride = null) => {
@@ -249,14 +258,14 @@ const PlannerWizard = () => {
   const handleNextToStep3 = () => generatePlan(selectedLocations);
 
   useEffect(() => {
-    const token = searchParams.get('autoRunToken');
-    if (searchParams.get('autoRun') !== '1' || !token || autoRunStartedRef.current === token || preselectedLocationsLoading) return;
+    const token = urlParams.get('autoRunToken');
+    if (urlParams.get('autoRun') !== '1' || !token || autoRunStartedRef.current === token || preselectedLocationsLoading) return;
     const storageKey = `plantravel:auto-run:${token}`;
     if (sessionStorage.getItem(storageKey)) return;
     sessionStorage.setItem(storageKey, 'started');
     autoRunStartedRef.current = token;
     handleNextToStep2(selectedLocations);
-  }, [preselectedLocationsLoading, selectedLocations, searchParams]);
+  }, [preselectedLocationsLoading, selectedLocations, urlParams]);
 
   const revisionEntries = currentPlan?.days?.flatMap(day => (day.items || []).map((item, index) => ({
     key: revisionVisitKey(item, day.dayNumber),
@@ -448,6 +457,8 @@ const PlannerWizard = () => {
         addTrip(itinerary);
       }
       await fetchTrips();
+      clearDraft();
+      setLastSource(current => current === source ? '' : current);
       navigate(`/trip/${itinerary.id}`);
     } catch (error) {
       console.error('Save error:', error);
@@ -590,12 +601,13 @@ const PlannerWizard = () => {
               </section>}
               <details className="wizard-trip-advice"><summary>Gợi ý di chuyển, lưu trú & chuẩn bị</summary><AiPlanOverview plan={currentPlan} budget={getEffectiveBudget()} showCosts={false} /></details>
               <TimelineEditor
+                key={scope}
                 plan={currentPlan}
                 selectedLocations={selectedLocations}
                 totalDays={computeDays()}
                 maxStopsPerDay={tripInfo.maxStopsPerDay === 'auto' ? 8 : Number(tripInfo.maxStopsPerDay)}
                 destination={tripInfo.destination}
-                onPlanChange={(updatedPlan) => setCurrentPlan(updatedPlan)}
+                onPlanChange={setCurrentPlan}
                 acknowledgedLongTravel={acknowledgedLongTravel}
                 onLongTravelAction={handleLongTravelAction}
                 onAddCustomLocation={(loc) => {

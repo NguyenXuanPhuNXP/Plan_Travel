@@ -17,6 +17,7 @@ test('Community filters apply before pagination and copying creates an independe
   try {
     for (let index = 0; index < 2; index++) users.push(await prisma.users.create({ data: { email: `filters-${Date.now()}-${index}@example.test`, full_name: 'Filter test', is_active: true } }));
     const [owner, reader] = users;
+    await prisma.users.updateMany({ where: { id: { in: users.map(user => user.id) } }, data: { notify_by_email: false } });
     const source = await createItinerary(owner.id, {
       name: 'Shared route', destination, totalDays: 3, travelerCount: 2, transportMode: 'car', preferences: ['food', 'relax'],
       budget: 2000000, startDate: '2026-01-01T01:00:00Z', endDate: '2026-01-03T12:00:00Z',
@@ -65,6 +66,13 @@ test('Community filters apply before pagination and copying creates an independe
     assert.equal(copied.items[1].location.address, 'Snapshot address');
     assert.deepEqual(copied.packingItems, []); assert.deepEqual(copied.collaborators, []);
     assert.ok(!JSON.stringify(copied).includes('PRIVATE'));
+    const secondCopy = await community.copyPostPlan(post.id, reader.id);
+    trips.push([secondCopy.id, reader.id]);
+    assert.notEqual(secondCopy.id, copied.id);
+    assert.equal((await community.getPost(post.id)).copyCount, 1);
+    const ownerCopy = await community.copyPostPlan(post.id, owner.id);
+    trips.push([ownerCopy.id, owner.id]);
+    assert.equal((await community.listPosts(null, undefined, { destination })).posts[0].copyCount, 2);
     await prisma.itinerary_items.update({ where: { id: BigInt(copied.items[0].id) }, data: { custom_name: 'Edited copy' } });
     assert.equal((await community.getPost(post.id)).plan.items[0].name, 'Day one');
     const legacy = await prisma.trip_posts.create({ data: { user_id: owner.id, title: 'Legacy', destination, content: '', traveled_on: new Date('2026-01-01'), itinerary_snapshot: [] } });

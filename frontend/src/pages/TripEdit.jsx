@@ -1,4 +1,5 @@
-import { useEffect, useState, useRef, useImperativeHandle } from 'react';
+import { useEffect, useState, useRef, useImperativeHandle, useMemo } from 'react';
+import { useClearDraft, useDraft } from '../hooks/useDraft';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, ArrowDown, ArrowUp, Check, Loader2, Plus, Save, Search, Trash2 } from 'lucide-react';
 import Layout from '../Components/Layout/Layout';
@@ -33,27 +34,31 @@ export default function TripEdit({ embedded = false, onSaved, onCancel, onDraftC
   const { user } = useAuth();
   const { addTrip } = useTrips();
   const navigate = useNavigate();
+  const scope = `trip:edit:${id}`;
+  const clearDraft = useClearDraft(scope);
   const [trip, setTrip] = useState(null);
-  const [draft, setDraft] = useState(null);
-  const [tab, setTab] = useState('general');
+  const [pending, setPending] = useDraft(scope, 'pending', null);
+  const savedDraft = useMemo(() => trip && createPlanDraft(trip), [trip]);
+  const draft = pending?.data ?? savedDraft;
+  const dirty = Boolean(pending);
+  const [tab, setTab] = useDraft(scope, 'tab', 'general');
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [dirty, setDirty] = useState(false);
+  const [saving, setSaving] = useDraft(scope, 'saving', false);
   const [error, setError] = useState('');
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useDraft(scope, 'query', '');
   const [results, setResults] = useState([]);
   const [searching, setSearching] = useState(false);
   const [catalog, setCatalog] = useState([]);
   const [friends, setFriends] = useState([]);
-  const [memberEmail, setMemberEmail] = useState('');
-  const [friendId, setFriendId] = useState('');
+  const [memberEmail, setMemberEmail] = useDraft(scope, 'memberEmail', '');
+  const [friendId, setFriendId] = useDraft(scope, 'friendId', '');
   const isOwner = String(trip?.userId) === String(user?.id);
   const canEdit = isOwner || trip?.collaborators?.some(member => String(member.userId) === String(user?.id) && member.permission === 'edit');
 
   useEffect(() => {
     let active = true;
     itineraryService.getById(id).then(data => {
-      if (active) { setTrip(data); setDraft(createPlanDraft(data)); }
+      if (active) setTrip(data);
     }).catch(err => { if (active) setError(err.response?.data?.message || 'Không thể tải kế hoạch.'); })
       .finally(() => { if (active) setLoading(false); });
     itineraryService.getPackingCatalog().then(data => { if (active) setCatalog(data); }).catch(() => { });
@@ -66,8 +71,11 @@ export default function TripEdit({ embedded = false, onSaved, onCancel, onDraftC
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty]);
-  const change = (key, value) => { setDirty(true); setDraft(previous => ({ ...previous, [key]: value, ...(key === 'expenses' ? { ...expenseTotals(value), costScope: 'GROUP' } : {}) })); };
-  useEffect(() => { if (draft) onDraftChange?.(draft); }, [draft, onDraftChange]);
+  const change = (key, value) => setPending(previous => ({
+    updatedAt: previous ? previous.updatedAt : trip.updatedAt,
+    data: { ...(previous?.data ?? savedDraft), [key]: value, ...(key === 'expenses' ? { ...expenseTotals(value), costScope: 'GROUP' } : {}) }
+  }));
+  useEffect(() => { if (canEdit && draft) onDraftChange?.(draft); }, [canEdit, draft, onDraftChange]);
   useImperativeHandle(editorRef, () => ({
     saveStatus: async status => {
       if (saving) return null;
@@ -155,7 +163,8 @@ export default function TripEdit({ embedded = false, onSaved, onCancel, onDraftC
   };
   const cancel = () => {
     if (saving || (dirty && !window.confirm('Bỏ các thay đổi chưa lưu?'))) return;
-    if (embedded) { setDraft(createPlanDraft(trip)); setDirty(false); setError(''); onCancel?.(); }
+    clearDraft();
+    if (embedded) { setError(''); onCancel?.(); }
     else navigate(`/trip/${id}`);
   };
   const save = async (nextDraft = draft) => {
@@ -164,8 +173,9 @@ export default function TripEdit({ embedded = false, onSaved, onCancel, onDraftC
     if (draft.startDate && draft.endDate && new Date(draft.endDate) < new Date(draft.startDate)) { setError('Ngày kết thúc phải sau ngày bắt đầu.'); setTab('general'); return; }
     setSaving(true);
     try {
-      const updated = await itineraryService.savePlan(id, planPayload(nextDraft, trip, isOwner));
-      addTrip(updated); setTrip(updated); setDraft(createPlanDraft(updated)); setDirty(false); if (embedded) onSaved?.(updated); else navigate(`/trip/${id}`, { replace: true });
+      const baseTrip = pending ? { ...trip, updatedAt: pending.updatedAt } : trip;
+      const updated = await itineraryService.savePlan(id, planPayload(nextDraft, baseTrip, isOwner));
+      addTrip(updated); setTrip(updated); setPending(null); if (embedded) onSaved?.(updated); else navigate(`/trip/${id}`, { replace: true });
       return updated;
     } catch (err) {
       if (err.response?.status === 409) {

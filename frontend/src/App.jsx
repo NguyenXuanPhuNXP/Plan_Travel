@@ -1,6 +1,7 @@
-import React, { Suspense, lazy } from 'react';
+import React, { Suspense, lazy, useState } from 'react';
 import { Routes, Route, Navigate, useLocation, useParams } from 'react-router-dom';
 import { useAuth } from './context/AuthContext';
+import { createDraftStore, DraftContext } from './hooks/useDraft';
 import ErrorBoundary from './Components/Common/ErrorBoundary';
 import PageLoader from './Components/Common/PageLoader';
 
@@ -13,11 +14,16 @@ const TripPlanner = lazy(() => import('./pages/TripPlanner'));
 const PlannerWizard = lazy(() => import('./pages/PlannerWizard'));
 const TripHistory = lazy(() => import('./pages/TripHistory'));
 const TripDetails = lazy(() => import('./pages/TripDetails'));
+const TripDetailsRoute = () => {
+  const { id } = useParams();
+  return <TripDetails key={id} />;
+};
 const TripEditRedirect = () => {
   const { id } = useParams();
   return <Navigate to={`/trip/${id}?edit=1`} replace />;
 };
 const Profile = lazy(() => import('./pages/Profile'));
+const PublicProfile = lazy(() => import('./pages/PublicProfile'));
 const SharedTripView = lazy(() => import('./pages/SharedTripView'));
 const GroupInvite = lazy(() => import('./pages/GroupInvite'));
 const Notifications = lazy(() => import('./pages/Notifications'));
@@ -64,7 +70,7 @@ const ProtectedRoute = ({ children, adminOnly = false, roles }) => {
   return children;
 };
 
-function App() {
+function AppRoutes() {
   return (
     <ErrorBoundary>
       <Suspense fallback={<PageLoader />}>
@@ -120,7 +126,7 @@ function App() {
 
           <Route path="/trip/:id" element={
             <ProtectedRoute roles={['user']}>
-              <TripDetails />
+              <TripDetailsRoute />
             </ProtectedRoute>
           } />
           <Route path="/trip/:id/edit" element={<ProtectedRoute roles={['user']}><TripEditRedirect /></ProtectedRoute>} />
@@ -130,6 +136,7 @@ function App() {
               <Profile />
             </ProtectedRoute>
           } />
+          <Route path="/profile/:userId" element={<PublicProfile />} />
           <Route path="/business" element={<ProtectedRoute><BusinessOverview /></ProtectedRoute>} />
           <Route path="/business/registration" element={<ProtectedRoute><BusinessRegistration /></ProtectedRoute>} />
           <Route path="/business/:id/edit" element={<ProtectedRoute roles={['business']}><BusinessEdit /></ProtectedRoute>} />
@@ -229,4 +236,13 @@ function App() {
   );
 }
 
-export default App;
+function DraftSession() {
+  // A page reload or a change of account starts a fresh in-memory store.
+  const [store] = useState(createDraftStore);
+  return <DraftContext.Provider value={store}><AppRoutes /></DraftContext.Provider>;
+}
+
+export default function App() {
+  const { user } = useAuth();
+  return <DraftSession key={user?.id ?? 'guest'} />;
+}

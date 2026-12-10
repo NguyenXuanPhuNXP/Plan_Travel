@@ -1,57 +1,128 @@
 import React, { useRef, useState } from 'react';
+import { useClearDraft, useDraft } from '../hooks/useDraft';
 import Layout from '../Components/Layout/Layout';
 import { useAuth } from '../context/AuthContext';
 import { useNotifications } from '../context/NotificationContext';
 import { motion, AnimatePresence } from 'framer-motion';
-import { User, Mail, Camera, Bell, LogOut, CheckCircle, Loader2, LockKeyhole, X, Eye, EyeOff, Globe2, AtSign, Upload } from 'lucide-react';
+import { Bell, LogOut, CheckCircle, LockKeyhole, Eye, EyeOff, Globe2, AtSign, Pencil, Settings } from 'lucide-react';
 import { authService } from '../services/authService';
+import ProfileItineraries from '../Components/ProfileItineraries';
+import PlanDialog from '../Components/Layout/PlanDialog';
 import './Profile.css';
 
-const AVATAR_OPTIONS = ['/avatars/traveler.svg', '/avatars/coast.svg', '/avatars/mountain.svg'];
+const AVATAR_OPTIONS = [
+  ['/avatars/traveler.svg', 'Khách du lịch'],
+  ['/avatars/coast.svg', 'Biển'],
+  ['/avatars/mountain.svg', 'Núi'],
+];
+const defaultAvatar = AVATAR_OPTIONS[0][0];
+const emptyPassword = { currentPassword: '', newPassword: '', confirmPassword: '' };
+const avatarOf = user => user?.avatarUrl || user?.avatar || defaultAvatar;
+const nameOf = user => user?.fullName || user?.name || '';
+const fallbackAvatar = event => {
+  if (!event.currentTarget.src.endsWith(defaultAvatar)) event.currentTarget.src = defaultAvatar;
+};
+
+function EditProfileDialog({ user, onClose, onSave }) {
+  const [draft, setDraft] = useDraft('profile', 'form', { fullName: nameOf(user), email: user.email || '', phone: user.phone || '', avatarUrl: avatarOf(user) });
+  const [saving, setSaving] = useDraft('profile', 'saving', false);
+  const [reading, setReading] = useDraft('profile', 'reading', false);
+  const [error, setError] = useState('');
+  const busy = saving || reading;
+  const change = (key, value) => setDraft(current => ({ ...current, [key]: value }));
+
+  function loadAvatar(event) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setError('Hãy chọn một tệp hình ảnh.');
+      return;
+    }
+    setReading(true);
+    setError('');
+    const reader = new FileReader();
+    reader.onload = () => change('avatarUrl', String(reader.result));
+    reader.onerror = () => setError('Không thể đọc ảnh. Hãy chọn lại tệp.');
+    reader.onloadend = () => setReading(false);
+    reader.readAsDataURL(file);
+  }
+
+  async function save(event) {
+    event.preventDefault();
+    if (busy) return;
+    setSaving(true);
+    setError('');
+    try { await onSave(draft); }
+    catch (err) { setError(err.response?.data?.message || 'Không thể lưu hồ sơ. Vui lòng thử lại.'); }
+    finally { setSaving(false); }
+  }
+
+  return <PlanDialog title="Chỉnh sửa thông tin cá nhân" onClose={onClose} busy={busy}>
+    <form className="profile-edit-form" onSubmit={save}>
+      {error && <p role="alert" className="profile-error">{error}</p>}
+      <fieldset disabled={busy}>
+        <label>Tên hiển thị<input autoFocus name="name" autoComplete="name" required value={draft.fullName} onChange={event => change('fullName', event.target.value)} /></label>
+        <label>Email liên hệ<input type="email" name="email" autoComplete="email" required value={draft.email} onChange={event => change('email', event.target.value)} /></label>
+        <label>Số điện thoại<input type="tel" name="tel" autoComplete="tel" maxLength={20} value={draft.phone} onChange={event => change('phone', event.target.value)} /></label>
+        <div className="profile-edit-avatar">
+          <img src={draft.avatarUrl} alt="Xem trước ảnh đại diện" onError={fallbackAvatar} />
+          <label>Ảnh đại diện<input type="file" accept="image/*" onChange={loadAvatar} /></label>
+        </div>
+        <div className="profile-avatar-options" role="group" aria-label="Ảnh đại diện có sẵn">
+          {AVATAR_OPTIONS.map(([avatar, label]) => <button type="button" key={avatar} className="profile-avatar-option" aria-label={label} aria-pressed={draft.avatarUrl === avatar} onClick={() => change('avatarUrl', avatar)}><img src={avatar} alt="" /></button>)}
+        </div>
+      </fieldset>
+      {reading && <p role="status">Đang đọc ảnh…</p>}
+      <footer>
+        <button type="button" className="btn btn-outline" disabled={busy} onClick={onClose}>Hủy</button>
+        <button type="submit" className="btn btn-primary" disabled={busy}>{saving ? 'Đang lưu…' : 'Lưu thay đổi'}</button>
+      </footer>
+    </form>
+  </PlanDialog>;
+}
 
 const Profile = () => {
   const { user, updateProfile, logout } = useAuth();
   const { enabled, setEnabled, emailEnabled, setEmailEnabled } = useNotifications();
-  const [formData, setFormData] = useState({ name: user?.fullName || user?.name || '', email: user?.email || '', phone: user?.phone || '', avatarUrl: user?.avatarUrl || user?.avatar || '/avatars/traveler.svg' });
-  const [passwordForm, setPasswordForm] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' });
-  const [isSaving, setIsSaving] = useState(false);
+  const [editing, setEditing] = useDraft('profile', 'editing', false);
+  const clearDraft = useClearDraft('profile');
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [passwordForm, setPasswordForm] = useState(emptyPassword);
   const [isChangingPassword, setIsChangingPassword] = useState(false);
+  const [isSavingPreference, setIsSavingPreference] = useState(false);
   const [showPasswordModal, setShowPasswordModal] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showToast, setShowToast] = useState(false);
-  const [error, setError] = useState('');
+  const [preferenceError, setPreferenceError] = useState('');
   const [passwordError, setPasswordError] = useState('');
-  const avatarInput = useRef(null);
+  const editButton = useRef(null);
+  const settingsButton = useRef(null);
 
   const showSuccess = () => { setShowToast(true); window.setTimeout(() => setShowToast(false), 3000); };
 
-  const handleSave = async (event) => {
-    event.preventDefault(); setIsSaving(true); setError('');
-    try { await updateProfile({ fullName: formData.name, email: formData.email, phone: formData.phone, avatarUrl: formData.avatarUrl }); showSuccess(); }
-    catch (err) { setError(err.response?.data?.message || err.message || 'Không thể lưu hồ sơ. Vui lòng thử lại.'); }
-    finally { setIsSaving(false); }
+  const closeEditor = () => {
+    clearDraft();
+    requestAnimationFrame(() => editButton.current?.focus());
+  };
+
+  const returnToSettings = () => {
+    setShowPasswordModal(false);
+    setShowPassword(false);
+    setPasswordForm(emptyPassword);
+    setPasswordError('');
   };
 
   const handlePasswordChange = async (event) => {
     event.preventDefault(); setIsChangingPassword(true); setPasswordError('');
-    try { await authService.changePassword(passwordForm); setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' }); setShowPasswordModal(false); showSuccess(); }
+    try { await authService.changePassword(passwordForm); returnToSettings(); showSuccess(); }
     catch (err) { setPasswordError(err.response?.data?.message || err.message || 'Không thể đổi mật khẩu.'); }
     finally { setIsChangingPassword(false); }
   };
 
-  const handleAvatarFile = (event) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      setError('Vui lòng chọn một tệp hình ảnh.');
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => setFormData((current) => ({ ...current, avatarUrl: String(reader.result) }));
-    reader.readAsDataURL(file);
-  };
-
   const handlePreferenceChange = async (preference, value) => {
+    setIsSavingPreference(true);
+    setPreferenceError('');
     const nextInApp = preference === 'inApp' ? value : enabled;
     const nextByEmail = preference === 'byEmail' ? value : emailEnabled;
     if (preference === 'inApp') setEnabled(value);
@@ -61,35 +132,74 @@ const Profile = () => {
     } catch (err) {
       if (preference === 'inApp') setEnabled(!value);
       else setEmailEnabled(!value);
-      setError(err.response?.data?.message || 'Không thể lưu tùy chọn thông báo.');
-    }
+      setPreferenceError(err.response?.data?.message || 'Không thể lưu tùy chọn thông báo.');
+    } finally { setIsSavingPreference(false); }
   };
 
   return (
     <Layout>
       <div className="profile-container">
-        <div className="profile-heading"><div><p className="profile-eyebrow">Không gian cá nhân</p><h1 className="profile-title">Hồ sơ & cài đặt</h1><p className="profile-subtitle">Quản lý thông tin, bảo mật và cách bạn nhận cập nhật chuyến đi.</p></div><div className="profile-status"><span /> Tài khoản đang hoạt động</div></div>
+        <header className="profile-header">
+          <h1 className="profile-title">Hồ sơ cá nhân</h1>
+          <button ref={settingsButton} className="btn btn-outline profile-settings-button" type="button" onClick={() => setSettingsOpen(true)}>
+            <Settings size={17} aria-hidden="true" /> Cài đặt tài khoản
+          </button>
+        </header>
         <div className="profile-grid">
           <aside className="profile-sidebar">
-            <div className="card profile-card-center"><div className="profile-avatar-container"><img src={formData.avatarUrl || '/avatars/traveler.svg'} alt="Ảnh đại diện" className="profile-avatar-img" onError={(event) => { event.currentTarget.src = '/avatars/traveler.svg'; }} /><button type="button" className="profile-avatar-btn" aria-label="Chọn ảnh đại diện" onClick={() => avatarInput.current?.click()}><Camera size={16} /></button></div><h2 className="profile-name">{formData.name || 'Người dùng PlanTravel'}</h2><p className="profile-member-since">Sẵn sàng cho hành trình tiếp theo</p><button onClick={logout} className="btn btn-outline profile-logout-btn"><LogOut size={16} /> Đăng xuất</button></div>
+            <section className="card profile-identity" aria-labelledby="profile-identity-heading">
+              <h2 id="profile-identity-heading">Thông tin cá nhân</h2>
+              <div className="profile-identity-name"><img src={avatarOf(user)} alt="" onError={fallbackAvatar} /><strong>{nameOf(user) || 'Người dùng PlanTravel'}</strong></div>
+              <dl>
+                <div><dt>Email liên hệ</dt><dd>{user?.email || 'Chưa cập nhật'}</dd></div>
+                <div><dt>Số điện thoại</dt><dd>{user?.phone || 'Chưa cập nhật'}</dd></div>
+              </dl>
+              <button ref={editButton} type="button" className="btn btn-outline" onClick={() => setEditing(true)}><Pencil size={16} aria-hidden="true" /> Chỉnh sửa</button>
+            </section>
           </aside>
-          <main className="profile-main">
-            <section className="card profile-settings-shell">
-            <section className="profile-edit-section"><div className="profile-section-heading"><div><p className="profile-card-kicker">Thông tin cơ bản</p><h2>Thông tin cá nhân</h2></div><User size={22} /></div>
-              <form onSubmit={handleSave} className="profile-form">{error && <p role="alert" className="profile-error">{error}</p>}<div className="profile-form-grid">
-                <label className="profile-label">Tên hiển thị<div className="profile-input-group"><User size={18} className="profile-icon" /><input type="text" className="btn-outline profile-input" value={formData.name} onChange={(event) => setFormData({ ...formData, name: event.target.value })} required /></div></label>
-                <label className="profile-label">Email liên hệ<div className="profile-input-group"><Mail size={18} className="profile-icon" /><input type="email" className="btn-outline profile-input" value={formData.email} onChange={(event) => setFormData({ ...formData, email: event.target.value })} required /></div></label>
-                <label className="profile-label">Số điện thoại<input type="tel" maxLength={20} className="btn-outline profile-input" value={formData.phone} onChange={(event) => setFormData({ ...formData, phone: event.target.value })} /></label>
-                <div className="profile-label">Ảnh đại diện<input ref={avatarInput} type="file" accept="image/*" className="profile-file-input" onChange={handleAvatarFile} /><button type="button" className="btn btn-outline profile-upload-btn" onClick={() => avatarInput.current?.click()}><Upload size={16} /> Chọn ảnh từ máy</button><small className="profile-help-text">PNG, JPG hoặc WEBP</small></div>
-              </div><div className="profile-avatar-options" aria-label="Ảnh đại diện có sẵn">{AVATAR_OPTIONS.map((avatar) => <button type="button" key={avatar} className={`profile-avatar-option ${formData.avatarUrl === avatar ? 'active' : ''}`} onClick={() => setFormData({ ...formData, avatarUrl: avatar })}><img src={avatar} alt="" /></button>)}</div><div className="profile-form-footer"><button type="submit" className="btn btn-primary profile-submit-btn" disabled={isSaving}>{isSaving ? <Loader2 size={18} className="animate-spin" /> : 'Lưu thay đổi'}</button></div></form>
-            </section>
-            {user?.hasPassword !== false && <section className="profile-security-section"><div className="profile-section-heading"><div><p className="profile-card-kicker">Bảo mật</p><h2>Giữ tài khoản an toàn</h2></div><LockKeyhole size={22} /></div><div className="profile-security-row"><div><strong>Mật khẩu</strong><p>Đổi mật khẩu và xác thực bằng mật khẩu hiện tại.</p></div><button type="button" className="btn btn-outline" onClick={() => { setPasswordError(''); setShowPasswordModal(true); }}>Đổi mật khẩu</button></div></section>}
-            <section id="profile-notifications" className="profile-notifications-section"><div className="profile-section-heading"><div><p className="profile-card-kicker">Thông báo</p><h2>Chọn cách nhận cập nhật</h2></div><Bell size={22} /></div><div className="notification-setting-row"><div className="notification-setting-icon web"><Globe2 size={18} /></div><div className="notification-setting-copy"><strong>Thông báo trong web</strong><p>Hiển thị nhắc nhở chuyến đi và hoạt động mới ngay trong PlanTravel.</p></div><label className="switch"><input type="checkbox" checked={enabled} onChange={(event) => handlePreferenceChange('inApp', event.target.checked)} /><span /></label></div><div className="notification-setting-row"><div className="notification-setting-icon mail"><AtSign size={18} /></div><div className="notification-setting-copy"><strong>Thông báo qua email</strong><p>Nhận các cập nhật quan trọng về lời mời và lịch trình qua email.</p></div><label className="switch"><input type="checkbox" checked={emailEnabled} onChange={(event) => handlePreferenceChange('byEmail', event.target.checked)} /><span /></label></div></section>
-            </section>
-          </main>
+          <div className="profile-main">
+            <ProfileItineraries key={user.id} profileId={user.id} manage canUsePlanner={user.role === 'user'} />
+          </div>
         </div>
+        {editing && <EditProfileDialog key={user.id} user={user} onClose={closeEditor} onSave={async draft => {
+          await updateProfile(draft);
+          closeEditor();
+          showSuccess();
+        }} />}
         <AnimatePresence>{showToast && <motion.div initial={{ opacity: 0, y: 40 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 40 }} className="profile-toast"><CheckCircle size={20} /> Đã lưu thay đổi thành công.</motion.div>}</AnimatePresence>
-        {showPasswordModal && <div className="profile-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowPasswordModal(false); }}><div className="profile-modal" role="dialog" aria-modal="true" aria-labelledby="password-modal-title"><button type="button" className="profile-modal-close" onClick={() => setShowPasswordModal(false)} aria-label="Đóng"><X size={18} /></button><p className="profile-card-kicker">Xác thực tài khoản</p><h2 id="password-modal-title">Đổi mật khẩu</h2><p className="profile-modal-copy">Nhập mật khẩu hiện tại để xác nhận thay đổi bảo mật.</p><form onSubmit={handlePasswordChange} className="password-form">{passwordError && <p role="alert" className="profile-error">{passwordError}</p>}<label className="profile-label">Mật khẩu hiện tại<div className="password-input"><input type="password" value={passwordForm.currentPassword} onChange={(event) => setPasswordForm({ ...passwordForm, currentPassword: event.target.value })} required /><LockKeyhole size={16} /></div></label><label className="profile-label">Mật khẩu mới<div className="password-input"><input type={showPassword ? 'text' : 'password'} minLength={6} value={passwordForm.newPassword} onChange={(event) => setPasswordForm({ ...passwordForm, newPassword: event.target.value })} required /><button type="button" onClick={() => setShowPassword(!showPassword)} aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}>{showPassword ? <EyeOff size={16} /> : <Eye size={16} />}</button></div></label><label className="profile-label">Nhập lại mật khẩu mới<div className="password-input"><input type="password" value={passwordForm.confirmPassword} onChange={(event) => setPasswordForm({ ...passwordForm, confirmPassword: event.target.value })} required /><LockKeyhole size={16} /></div></label><button type="submit" className="btn btn-primary profile-submit-btn" disabled={isChangingPassword}>{isChangingPassword ? <Loader2 size={18} className="animate-spin" /> : 'Xác nhận đổi mật khẩu'}</button></form></div></div>}
+        {settingsOpen && <PlanDialog title={showPasswordModal ? 'Đổi mật khẩu' : 'Cài đặt tài khoản'}
+          busy={isChangingPassword || isSavingPreference}
+          onBack={showPasswordModal && !isChangingPassword ? returnToSettings : undefined}
+          onClose={() => {
+            returnToSettings();
+            setSettingsOpen(false);
+            requestAnimationFrame(() => settingsButton.current?.focus());
+          }}>
+          {showPasswordModal ? <form onSubmit={handlePasswordChange} className="profile-edit-form">
+            {passwordError && <p role="alert" className="profile-error">{passwordError}</p>}
+            <fieldset disabled={isChangingPassword}>
+              <label>Mật khẩu hiện tại<input type="password" autoComplete="current-password" required value={passwordForm.currentPassword} onChange={event => setPasswordForm({ ...passwordForm, currentPassword: event.target.value })} /></label>
+              <div className="profile-password-field">
+                <label>Mật khẩu mới<input type={showPassword ? 'text' : 'password'} autoComplete="new-password" minLength={6} required value={passwordForm.newPassword} onChange={event => setPasswordForm({ ...passwordForm, newPassword: event.target.value })} /></label>
+                <button type="button" onClick={() => setShowPassword(!showPassword)} aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}>{showPassword ? <EyeOff size={18} /> : <Eye size={18} />}</button>
+              </div>
+              <label>Nhập lại mật khẩu mới<input type="password" autoComplete="new-password" required value={passwordForm.confirmPassword} onChange={event => setPasswordForm({ ...passwordForm, confirmPassword: event.target.value })} /></label>
+            </fieldset>
+            <footer><button type="submit" className="btn btn-primary" disabled={isChangingPassword}>{isChangingPassword ? 'Đang lưu…' : 'Xác nhận đổi mật khẩu'}</button></footer>
+          </form> : <div className="profile-settings-shell">
+            {user?.hasPassword !== false && <section>
+              <h3 className="profile-settings-heading"><LockKeyhole size={18} aria-hidden="true" /> Bảo mật</h3>
+              <div className="profile-security-row"><span>Mật khẩu</span><button type="button" className="btn btn-outline" disabled={isSavingPreference} onClick={() => setShowPasswordModal(true)}>Đổi mật khẩu</button></div>
+            </section>}
+            <section id="profile-notifications">
+              <h3 className="profile-settings-heading"><Bell size={18} aria-hidden="true" /> Thông báo</h3>
+              {preferenceError && <p role="alert" className="profile-error">{preferenceError}</p>}
+              <div className="notification-setting-row"><Globe2 size={18} aria-hidden="true" /><span>Thông báo trong web</span><label className="switch"><input type="checkbox" aria-label="Thông báo trong web" checked={enabled} disabled={isSavingPreference} onChange={event => handlePreferenceChange('inApp', event.target.checked)} /><span /></label></div>
+              <div className="notification-setting-row"><AtSign size={18} aria-hidden="true" /><span>Thông báo qua email</span><label className="switch"><input type="checkbox" aria-label="Thông báo qua email" checked={emailEnabled} disabled={isSavingPreference} onChange={event => handlePreferenceChange('byEmail', event.target.checked)} /><span /></label></div>
+            </section>
+            <button type="button" onClick={logout} className="btn btn-outline profile-logout-btn"><LogOut size={16} /> Đăng xuất</button>
+          </div>}
+        </PlanDialog>}
       </div>
     </Layout>
   );

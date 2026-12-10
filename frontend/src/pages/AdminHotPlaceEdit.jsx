@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useClearDraft, useDraft } from '../hooks/useDraft';
 import { useNavigate, useParams } from 'react-router-dom';
 import AdminLayout from '../Components/AdminLayout/AdminLayout';
 import { adminService } from '../services/adminService';
@@ -28,9 +29,12 @@ const AdminHotPlaceEdit = () => {
   const navigate = useNavigate();
   const { id } = useParams();
 
-  const [loc, setLoc] = useState(null);
-  const [saving, setSaving] = useState(false);
-  const [uploading, setUploading] = useState(false);
+  const scope = `admin:place:hot:${id}`;
+  const clearDraft = useClearDraft(scope);
+  const [savedLocation, setSavedLocation] = useState(null);
+  const [loc, setLoc] = useDraft(scope, 'location', savedLocation);
+  const [saving, setSaving] = useDraft(scope, 'saving', false);
+  const [uploading, setUploading] = useDraft(scope, 'uploading', false);
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
 
@@ -43,7 +47,7 @@ const AdminHotPlaceEdit = () => {
       if (!found) {
         setErrorMessage('Không tìm thấy địa điểm hot.');
       } else {
-        setLoc(found);
+        setSavedLocation(found);
       }
     } catch (error) {
       setErrorMessage(error.response?.data?.message || 'Không thể tải dữ liệu địa điểm hot.');
@@ -156,6 +160,7 @@ const AdminHotPlaceEdit = () => {
         galleryImages: normalizeGallerySlides(loc).map((slide) => slide.image),
         gallerySlides: normalizeGallerySlides(loc)
       });
+      clearDraft();
       navigate('/admin/places');
     } catch (error) {
       setErrorMessage(error.response?.data?.message || 'Không thể lưu thay đổi.');
@@ -237,7 +242,7 @@ const AdminHotPlaceEdit = () => {
               ))}
             </div>
             <div className="admin-actions" style={{ justifyContent: 'flex-end', marginTop: '0.5rem' }}>
-              <button className="btn btn-outline" onClick={() => navigate('/admin/places')}>Hủy</button>
+              <button className="btn btn-outline" onClick={() => { clearDraft(); navigate('/admin/places'); }}>Hủy</button>
               <button className="btn btn-primary" onClick={handleSave} disabled={saving || uploading}>
                 <Save size={16} /> {saving ? 'Đang lưu' : 'Lưu'}
               </button>

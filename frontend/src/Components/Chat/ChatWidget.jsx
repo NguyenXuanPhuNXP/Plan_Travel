@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { chatService } from '../../services/chatService';
 import { friendService } from '../../services/friendService';
 import { useAuth } from '../../context/AuthContext';
+import { useDraft } from '../../hooks/useDraft';
 import { useNotifications } from '../../context/NotificationContext';
 import BrandMascot from '../Common/BrandMascot';
 import PlanDialog from '../Layout/PlanDialog';
@@ -36,7 +37,8 @@ const ChatWidget = () => {
   const [friends, setFriends] = useState([]);
   const [tripGroups, setTripGroups] = useState([]);
   const [messages, setMessages] = useState([]);
-  const [newMessage, setNewMessage] = useState('');
+  const conversation = activeTrip ? `trip:${activeTrip.tripId || activeTrip.id}` : `friend:${activeFriend?.id ?? ''}`;
+  const [newMessage, setNewMessage] = useDraft(`chat:${conversation}`, 'message', '');
   const [totalUnread, setTotalUnread] = useState(0);
   const [assistantQuestion, setAssistantQuestion] = useState('');
   const [assistantMessages, setAssistantMessages] = useState([]);
@@ -426,6 +428,7 @@ const ChatWidget = () => {
           .catch(console.error);
       }
     } catch (error) {
+      setNewMessage(current => current || newMessage);
       console.error("Failed to send message:", error);
     }
   };

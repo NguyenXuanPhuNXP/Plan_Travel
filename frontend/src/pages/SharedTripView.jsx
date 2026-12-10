@@ -8,23 +8,28 @@ import {
 } from 'lucide-react';
 import { sharingService } from '../services/sharingService';
 import { useAuth } from '../context/AuthContext';
+import { useClearDraft, useDraft } from '../hooks/useDraft';
 import './SharedTripView.css';
 
-const SharedTripView = () => {
-  const { token } = useParams();
+const SharedTripView = ({ token }) => {
   const { user } = useAuth();
+  const scope = `trip:shared:${token}`;
+  const clearDraft = useClearDraft(scope);
   const [trip, setTrip] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [copied, setCopied] = useState(false);
-  const [isEditing, setIsEditing] = useState(false);
-  const [editForm, setEditForm] = useState({ name: '', description: '', budget: '' });
+  const [editing, setIsEditing] = useDraft(scope, 'editing', false);
+  const [editForm, setEditForm] = useDraft(scope, 'form', {
+    name: trip?.name || '', description: trip?.description || '', budget: trip?.budget ?? ''
+  });
   const [_editingNote, _setEditingNote] = useState(null);
   const [_noteValue, _setNoteValue] = useState('');
-  const [saving, setSaving] = useState(false);
+  const [saving, setSaving] = useDraft(scope, 'saving', false);
   const [toast, setToast] = useState('');
 
   const canEdit = trip?.sharePermission === 'edit' && !!user;
+  const isEditing = canEdit && editing;
 
   useEffect(() => {
     loadSharedTrip();
@@ -34,11 +39,6 @@ const SharedTripView = () => {
     try {
       const data = await sharingService.getShared(token);
       setTrip(data);
-      setEditForm({
-        name: data.name || '',
-        description: data.description || '',
-        budget: data.budget || ''
-      });
     } catch (_err) {
       setError('Lịch trình không tồn tại hoặc đã hết hạn chia sẻ.');
     } finally {
@@ -66,7 +66,7 @@ const SharedTripView = () => {
         budget: editForm.budget ? Number(editForm.budget) : null
       });
       setTrip(prev => ({ ...prev, ...updated }));
-      setIsEditing(false);
+      clearDraft();
       showToast('Đã cập nhật thông tin kế hoạch.');
     } catch (err) {
       showToast(err.response?.data?.message || 'Không thể cập nhật. Vui lòng thử lại.');
@@ -190,7 +190,7 @@ const SharedTripView = () => {
                   {saving ? <Loader2 className="animate-spin" size={16} /> : <Save size={16} />}
                   Lưu thay đổi
                 </button>
-                <button onClick={() => setIsEditing(false)} className="btn btn-outline">
+                <button onClick={clearDraft} className="btn btn-outline">
                   <X size={16} /> Hủy
                 </button>
               </div>
@@ -342,4 +342,7 @@ const SharedTripView = () => {
   );
 };
 
-export default SharedTripView;
+export default function SharedTripRoute() {
+  const { token } = useParams();
+  return <SharedTripView key={token} token={token} />;
+}

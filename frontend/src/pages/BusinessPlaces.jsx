@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useDraft } from '../hooks/useDraft';
 import { Link, useParams } from 'react-router-dom';
 import Layout from '../Components/Layout/Layout';
 import api from '../services/apiClient';
@@ -8,11 +9,12 @@ import { typeLabels } from './businessShared';
 const errorText = e => e.response?.data?.message || e.message || 'Không thể tải dữ liệu.';
 export default function BusinessPlaces() {
   const { id } = useParams();
+  const scope = `business:review:${id}`;
   const [places, setPlaces] = useState([]);
   const [place, setPlace] = useState(null);
-  const [visitId, setVisitId] = useState('');
-  const [rating, setRating] = useState(5);
-  const [content, setContent] = useState('');
+  const [visitId, setVisitId] = useDraft(scope, 'visitId', '');
+  const [rating, setRating] = useDraft(scope, 'rating', 5);
+  const [content, setContent] = useDraft(scope, 'content', '');
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);

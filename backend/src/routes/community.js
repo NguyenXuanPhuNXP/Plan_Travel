@@ -12,7 +12,11 @@ router.post('/:id/copy', asyncHandler(async (req, res) => res.status(201).json(a
 router.put('/:id', asyncHandler(async (req, res) => res.json(await community.updatePost(req.params.id, req.user.id, req.body))));
 router.delete('/:id', asyncHandler(async (req, res) => { await community.deletePost(req.params.id, req.user.id); res.sendStatus(204); }));
 router.post('/:id/comments', asyncHandler(async (req, res) => res.status(201).json(await community.addComment(req.params.id, req.user.id, req.body))));
-router.delete('/:id/comments/:commentId', asyncHandler(async (req, res) => { await community.deleteComment(req.params.id, req.params.commentId, req.user.id); res.sendStatus(204); }));
+router.put('/:id/comments/:commentId', asyncHandler(async (req, res) => res.json(await community.editComment(req.params.id, req.params.commentId, req.user.id, req.body))));
+router.delete('/:id/comments/:commentId', asyncHandler(async (req, res) => res.json(await community.deleteComment(req.params.id, req.params.commentId, req.user.id))));
+router.put('/:id/comments/:commentId/like', asyncHandler(async (req, res) => res.json(await community.setCommentLike(req.params.id, req.params.commentId, req.user.id, true))));
+router.delete('/:id/comments/:commentId/like', asyncHandler(async (req, res) => res.json(await community.setCommentLike(req.params.id, req.params.commentId, req.user.id, false))));
+router.post('/:id/comments/:commentId/report', asyncHandler(async (req, res) => { await community.reportComment(req.params.id, req.params.commentId, req.user.id, req.body); res.sendStatus(204); }));
 router.put('/:id/rating', asyncHandler(async (req, res) => res.json(await community.ratePost(req.params.id, req.user.id, req.body?.rating))));
 router.delete('/:id/rating', asyncHandler(async (req, res) => res.json(await community.removeRating(req.params.id, req.user.id))));
 export default router;

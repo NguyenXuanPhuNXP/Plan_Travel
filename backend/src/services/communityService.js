@@ -3,11 +3,25 @@ import { Prisma } from '@prisma/client';
 import { saveCommunityPhotos, removeCommunityPhotos } from './communityPhotos.js';
 import { createNotification } from './notificationService.js';
 import { createItinerary } from './itineraryService.js';
+import { publicPlan, dayOfPlan } from './itineraryPreview.js';
 
 const authorSelect = { id: true, full_name: true, avatar_url: true };
-const postInclude = { author: { select: authorSelect }, _count: { select: { comments: true, ratings: true } } };
+const postInclude = { author: { select: authorSelect }, _count: { select: { comments: { where: { deleted_at: null } }, ratings: true, copies: true } } };
 const authorDTO = author => ({ id: String(author.id), name: author.full_name, avatarUrl: author.avatar_url });
-const commentDTO = comment => ({ id: String(comment.id), content: comment.content, createdAt: comment.created_at, author: authorDTO(comment.author) });
+const commentInclude = viewerId => ({
+  author: { select: authorSelect },
+  _count: { select: { likes: true } },
+  ...(viewerId ? {
+    likes: { where: { user_id: idValue(viewerId) }, select: { user_id: true } },
+    reports: { where: { user_id: idValue(viewerId) }, select: { user_id: true } },
+  } : {}),
+});
+const deletedCommentDTO = id => ({ id: String(id), deleted: true, content: '', author: { id: null, name: 'Bình luận đã bị xóa', avatarUrl: null } });
+const commentDTO = comment => comment.deleted_at ? deletedCommentDTO(comment.id) : ({
+  id: String(comment.id), content: comment.content, photos: comment.photos || [],
+  createdAt: comment.created_at, editedAt: comment.edited_at, author: authorDTO(comment.author),
+  likeCount: comment._count.likes, liked: Boolean(comment.likes?.length), reported: Boolean(comment.reports?.length),
+});
 const fail = (status, message) => { throw { status, message }; };
 const idValue = value => {
   if (!/^[1-9]\d{0,18}$/.test(String(value)) || BigInt(value) > 9223372036854775807n) fail(400, 'Mã không hợp lệ.');
@@ -43,6 +57,20 @@ async function requirePost(id) {
   return post;
 }
 
+async function lockPost(db, postId) {
+  const [post] = await db.$queryRaw`SELECT id, user_id, title FROM trip_posts WHERE id = ${idValue(postId)} FOR UPDATE`;
+  if (!post) fail(404, 'Bài viết không còn tồn tại.');
+  return post;
+}
+
+async function requireComment(db, postId, commentId) {
+  const comment = await db.trip_post_comments.findFirst({ where: { id: idValue(commentId), post_id: postId, deleted_at: null } });
+  if (!comment) fail(404, 'Không tìm thấy bình luận.');
+  return comment;
+}
+
+const countComments = (db, postId) => db.trip_post_comments.count({ where: { post_id: postId, deleted_at: null } });
+
 async function serializePosts(posts, viewerId) {
   const ids = posts.map(post => post.id);
   const [averages, mine] = await Promise.all([
@@ -59,7 +87,7 @@ async function serializePosts(posts, viewerId) {
     itinerary: Array.isArray(post.itinerary_snapshot) ? post.itinerary_snapshot : post.itinerary_snapshot?.items || [],
     author: authorDTO(post.author),
     createdAt: post.created_at, updatedAt: post.updated_at,
-    commentCount: post._count.comments, ratingCount: post._count.ratings,
+    commentCount: post._count.comments, ratingCount: post._count.ratings, copyCount: post._count.copies,
     averageRating: averageById.get(String(post.id)) || null, myRating: mineById.get(String(post.id)) || null,
   }));
 }
@@ -108,9 +136,10 @@ export async function listPosts(viewerId, before, filters = {}) {
 export async function getPost(id, viewerId, beforeComment) {
   const post = await prisma.trip_posts.findUnique({ where: { id: idValue(id) }, include: { ...postInclude, ratings: { include: { author: { select: authorSelect } }, orderBy: { id: 'desc' } } } });
   if (!post) fail(404, 'Bài viết không còn tồn tại.');
+  const include = commentInclude(viewerId);
   const comments = await prisma.trip_post_comments.findMany({
-    where: { post_id: post.id, parent_id: null, ...(beforeComment ? { id: { lt: idValue(beforeComment) } } : {}) },
-    include: { author: { select: authorSelect }, replies: { include: { author: { select: authorSelect } }, orderBy: { id: 'asc' } } }, orderBy: { id: 'desc' }, take: 31,
+    where: { post_id: post.id, parent_id: null, OR: [{ deleted_at: null }, { replies: { some: {} } }], ...(beforeComment ? { id: { lt: idValue(beforeComment) } } : {}) },
+    include: { ...include, replies: { include, orderBy: { id: 'asc' } } }, orderBy: { id: 'desc' }, take: 31,
   });
   return { ...(await serializePosts([post], viewerId))[0],
     ratings: post.ratings.map(item => ({ author: authorDTO(item.author), rating: item.rating })),
@@ -137,22 +166,6 @@ async function ownTrip(id, userId) {
   return trip;
 }
 
-function publicPlan(trip) {
-  return { name: trip.name, destination: trip.destination, startDate: (trip.start_time || trip.trip_date)?.toISOString() || null, endDate: trip.end_time?.toISOString() || null,
-    totalDays: trip.total_days || (trip.end_time && (trip.start_time || trip.trip_date) ? Math.max(1, Math.round((Date.parse(calendarDate(trip.end_time)) - Date.parse(calendarDate(trip.start_time || trip.trip_date))) / 86400000) + 1) : 1),
-    travelerCount: trip.traveler_count, transportMode: trip.transport_mode, preferences: trip.preferences || [], budget: trip.budget == null ? null : Number(trip.budget),
-    items: trip.itinerary_items.map(item => {
-      const place = item.locations || item.businesses;
-      return { name: item.custom_name || place?.name || 'Điểm dừng', day: Number(String(item.note || '').match(/\[DAY:(\d+)\]/i)?.[1]) || dayOfPlan(item.planned_start_time, trip.start_time || trip.trip_date), startTime: item.planned_start_time?.toISOString() || null, endTime: item.planned_end_time?.toISOString() || null,
-        durationMinutes: item.duration_minutes, travelMinutes: item.travel_minutes, address: place?.address || null,
-        latitude: place ? Number(place.latitude) : null, longitude: place ? Number(place.longitude) : null };
-    }),
-  };
-}
-
-const calendarDate = value => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date(value));
-const dayOfPlan = (time, start) => time && start ? Math.max(1, Math.round((Date.parse(calendarDate(time)) - Date.parse(calendarDate(start))) / 86400000) + 1) : 1;
-
 export async function copyPostPlan(postId, userId) {
   const post = await requirePost(postId);
   const plan = post.itinerary_snapshot;
@@ -168,7 +181,10 @@ export async function copyPostPlan(postId, userId) {
     totalDays: Math.max(plan.totalDays || 1, ...items.map(item => item.day)),
     travelerCount: plan.travelerCount || 1, transportMode: plan.transportMode, budget: plan.budget,
     preferences: plan.preferences || [], status: 'draft', visibility: 'private', items,
-  });
+  }, { afterCreate: async tx => {
+    await lockPost(tx, post.id);
+    await tx.trip_post_copies.createMany({ data: [{ post_id: post.id, user_id: idValue(userId) }], skipDuplicates: true });
+  } });
 }
 
 export async function updatePost(id, userId, input) {
@@ -189,40 +205,125 @@ export async function updatePost(id, userId, input) {
 }
 
 export async function deletePost(id, userId) {
-  const post = await requirePost(id);
-  if (post.user_id !== idValue(userId)) fail(403, 'Chỉ tác giả được xóa bài viết.');
-  const deleted = await prisma.trip_posts.deleteMany({ where: { id: post.id, photos: { equals: post.photos ?? Prisma.DbNull } } });
-  if (!deleted.count) fail(409, 'Bài viết vừa thay đổi ở phiên khác. Hãy tải lại trước khi xóa.');
-  await removeCommunityPhotos(post.photos || []);
+  const photos = await prisma.$transaction(async tx => {
+    const post = await lockPost(tx, id);
+    if (post.user_id !== idValue(userId)) fail(403, 'Chỉ tác giả được xóa bài viết.');
+    const comments = await tx.trip_post_comments.findMany({ where: { post_id: post.id }, select: { photos: true } });
+    const deleted = await tx.trip_posts.delete({ where: { id: post.id } });
+    return [...(deleted.photos || []), ...comments.flatMap(comment => comment.photos || [])];
+  });
+  await removeCommunityPhotos(photos);
+}
+
+function commentContent(input, photos) {
+  if (input?.content != null && typeof input.content !== 'string') fail(400, 'Nội dung bình luận phải là văn bản.');
+  const content = input?.content?.trim() || '';
+  if (content.length > 2000 || (!content && !photos?.length)) fail(400, 'Hãy nhập bình luận tối đa 2000 ký tự hoặc đính kèm ảnh.');
+  return content;
 }
 
 export async function addComment(id, userId, input) {
-  const content = text(input?.content, 'Bình luận', 2000);
-  const post = await requirePost(id);
-  let parent = null;
-  if (input?.parentId != null) {
-    if (post.user_id !== idValue(userId)) fail(403, 'Chỉ tác giả bài viết được phản hồi bình luận.');
-    parent = await prisma.trip_post_comments.findUnique({ where: { id: idValue(input.parentId) } });
-    if (!parent || parent.post_id !== post.id || parent.parent_id !== null) fail(404, 'Không tìm thấy bình luận gốc trong bài viết này.');
-  }
-  const comment = await prisma.trip_post_comments.create({ data: { post_id: post.id, user_id: idValue(userId), content, parent_id: parent?.id ?? null }, include: { author: { select: authorSelect } } });
-  if (parent && parent.user_id !== comment.user_id) await createNotification({
+  const content = commentContent(input, input?.photos);
+  const { photos, created } = await saveCommunityPhotos(input?.photos ?? []);
+  let saved;
+  try {
+    saved = await prisma.$transaction(async tx => {
+      const post = await lockPost(tx, id);
+      const parent = input?.parentId == null ? null : await requireComment(tx, post.id, input.parentId);
+      const comment = await tx.trip_post_comments.create({
+        data: { post_id: post.id, user_id: idValue(userId), content, photos, parent_id: parent?.parent_id ?? parent?.id ?? null },
+        include: commentInclude(userId),
+      });
+      return { post, parent, comment };
+    });
+  } catch (error) { await removeCommunityPhotos(created); throw error; }
+  const { post, parent, comment } = saved;
+  const preview = content || 'Đã đính kèm ảnh.';
+  const notifications = [];
+  if (parent && parent.user_id !== comment.user_id) notifications.push(createNotification({
     userId: parent.user_id, type: 'community_reply', title: 'Phản hồi mới cho bình luận của bạn',
-    message: `${comment.author.full_name} đã trả lời bình luận của bạn trong bài viết "${post.title}": ${content}`,
-  });
-  if (post.user_id !== comment.user_id) await createNotification({
+    message: `${comment.author.full_name} đã trả lời bình luận của bạn trong bài viết "${post.title}": ${preview}`,
+  }));
+  if (post.user_id !== comment.user_id && post.user_id !== parent?.user_id) notifications.push(createNotification({
     userId: post.user_id, type: 'community_comment', title: 'Bình luận mới trên bài viết của bạn',
-    message: `${comment.author.full_name} đã bình luận bài viết "${post.title}": ${content}`,
-  });
+    message: `${comment.author.full_name} đã bình luận bài viết "${post.title}": ${preview}`,
+  }));
+  for (const notification of await Promise.allSettled(notifications)) {
+    if (notification.status === 'rejected') console.warn('Chưa gửi được thông báo bình luận:', notification.reason?.message);
+  }
   const result = await getPost(post.id, userId);
-  return parent ? { ...result, reply: commentDTO(comment) } : result;
+  return { ...result, comment: commentDTO(comment), ...(parent ? { reply: commentDTO(comment) } : {}) };
 }
 
 export async function deleteComment(postId, commentId, userId) {
-  const comment = await prisma.trip_post_comments.findUnique({ where: { id: idValue(commentId) }, include: { post: true } });
-  if (!comment || comment.post_id !== idValue(postId)) fail(404, 'Không tìm thấy bình luận.');
-  if (comment.user_id !== idValue(userId) && comment.post.user_id !== idValue(userId)) fail(403, 'Bạn không có quyền xóa bình luận này.');
-  await prisma.trip_post_comments.delete({ where: { id: comment.id } });
+  const { photos, result } = await prisma.$transaction(async tx => {
+    const post = await lockPost(tx, postId);
+    const comment = await requireComment(tx, post.id, commentId);
+    const viewer = idValue(userId);
+    if (comment.user_id !== viewer && post.user_id !== viewer) fail(403, 'Bạn không có quyền xóa bình luận này.');
+    const hasReplies = !comment.parent_id && await tx.trip_post_comments.count({ where: { parent_id: comment.id } });
+    const where = { id: comment.id };
+    if (hasReplies) {
+      await tx.trip_post_comments.update({ where, data: { deleted_at: new Date(), content: '', photos: Prisma.DbNull } });
+      await tx.trip_comment_likes.deleteMany({ where: { comment_id: comment.id } });
+    } else {
+      await tx.trip_post_comments.delete({ where });
+    }
+    return { photos: comment.photos || [], result: {
+      commentCount: await countComments(tx, post.id),
+      comment: hasReplies ? deletedCommentDTO(comment.id) : null,
+    } };
+  });
+  await removeCommunityPhotos(photos);
+  return result;
+}
+
+export async function editComment(postId, commentId, userId, input) {
+  let created = [];
+  let oldPhotos;
+  let saved;
+  try {
+    saved = await prisma.$transaction(async tx => {
+      const post = await lockPost(tx, postId);
+      const comment = await requireComment(tx, post.id, commentId);
+      if (comment.user_id !== idValue(userId)) fail(403, 'Chỉ người viết được sửa bình luận này.');
+      oldPhotos = comment.photos || [];
+      const content = commentContent(input, input?.photos ?? oldPhotos);
+      const photos = await saveCommunityPhotos(input?.photos ?? oldPhotos, oldPhotos);
+      created = photos.created;
+      return tx.trip_post_comments.update({ where: { id: comment.id }, data: { content, photos: photos.photos, edited_at: new Date() }, include: commentInclude(userId) });
+    });
+  } catch (error) { await removeCommunityPhotos(created); throw error; }
+  await removeCommunityPhotos(oldPhotos.filter(photo => !saved.photos.includes(photo)));
+  return commentDTO(saved);
+}
+
+export async function setCommentLike(postId, commentId, userId, liked) {
+  return prisma.$transaction(async tx => {
+    const post = await lockPost(tx, postId);
+    const comment = await requireComment(tx, post.id, commentId);
+    const data = { comment_id: comment.id, user_id: idValue(userId) };
+    if (liked) await tx.trip_comment_likes.createMany({ data: [data], skipDuplicates: true });
+    else await tx.trip_comment_likes.deleteMany({ where: data });
+    return { liked, likeCount: await tx.trip_comment_likes.count({ where: { comment_id: comment.id } }) };
+  });
+}
+
+export async function reportComment(postId, commentId, userId, input) {
+  const reason = text(input?.reason, 'Lý do báo cáo', 500);
+  await prisma.$transaction(async tx => {
+    const post = await lockPost(tx, postId);
+    const comment = await requireComment(tx, post.id, commentId);
+    const viewer = idValue(userId);
+    if (comment.user_id === viewer) fail(403, 'Bạn không thể báo cáo bình luận của mình.');
+    const report = await tx.trip_comment_reports.createMany({ data: [{ comment_id: comment.id, user_id: viewer, reason }], skipDuplicates: true });
+    if (!report.count) return;
+    const admins = await tx.users.findMany({ where: { role: 'admin', is_active: true }, select: { id: true } });
+    if (admins.length) await tx.user_notifications.createMany({ data: admins.map(admin => ({
+      user_id: admin.id, type: 'community_comment_report', title: 'Báo cáo bình luận cộng đồng',
+      message: `Bài viết #${post.id} "${post.title}", bình luận #${comment.id}. Lý do: ${reason}\nNội dung: ${comment.content || '(ảnh đính kèm)'}`,
+    })) });
+  });
 }
 
 export async function ratePost(id, userId, value) {

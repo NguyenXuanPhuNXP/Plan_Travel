@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useDraft } from '../hooks/useDraft';
 import Layout from '../Components/Layout/Layout';
 import { useTrips } from '../context/TripContext';
 import { useAuth } from '../context/AuthContext';
@@ -29,8 +30,8 @@ const TripHistory = () => {
   };
   const { trips, deleteTrip, fetchTrips, loading, error } = useTrips();
   const { user } = useAuth();
-  const [activeTab, setActiveTab] = useState('all');
-  const [searchQuery, setSearchQuery] = useState('');
+  const [activeTab, setActiveTab] = useDraft('trip:history', 'tab', 'all');
+  const [searchQuery, setSearchQuery] = useDraft('trip:history', 'search', '');
   const [actionError, setActionError] = useState('');
   const handleDelete = async id => {
     if (!window.confirm('Xóa kế hoạch này?')) return;

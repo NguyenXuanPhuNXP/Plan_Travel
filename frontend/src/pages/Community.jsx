@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useClearDraft, useDraft } from '../hooks/useDraft';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowUpRight, Copy, MapPin, MessageCircle, PenLine, Star, Trash2, Pencil, Loader2, Search } from 'lucide-react';
 import Layout from '../Components/Layout/Layout';
@@ -8,6 +9,7 @@ import { useTrips } from '../context/TripContext';
 import { communityService, communityImageUrl } from '../services/communityService';
 import { itineraryService } from '../services/itineraryService';
 import CommunityPlan from '../Components/CommunityPlan';
+import CommunityComments from '../Components/CommunityComments';
 import { prepareTripPhotos } from '../utils/tripPhotos';
 import { destinationImage, handleImageError } from '../utils/destinationImages';
 import './Community.css';
@@ -49,12 +51,15 @@ const tripFields = trip => {
 };
 
 function PostComposer({ user, post, initialTripId = '', onClose, onSaved }) {
-  const [form, setForm] = useState({ title: post?.title || '', destination: post?.destination || '', content: post?.content || '', traveledOn: post?.traveledOn || '', coverImage: post?.coverImage?.startsWith('http') ? post.coverImage : '', itineraryId: initialTripId, photos: post?.photos || [] });
+  const scope = `community:post:${post?.id ?? `new:${initialTripId}`}`;
+  const clearDraft = useClearDraft(scope);
   const [trips, setTrips] = useState([]);
+  const initialTrip = trips.find(trip => String(trip.id) === initialTripId);
+  const [form, setForm] = useDraft(scope, 'form', { title: post?.title || '', destination: post?.destination || '', content: post?.content || '', traveledOn: post?.traveledOn || '', coverImage: post?.coverImage?.startsWith('http') ? post.coverImage : '', itineraryId: initialTrip ? initialTripId : '', photos: post?.photos || [], ...(initialTrip ? tripFields(initialTrip) : {}) });
   const [tripError, setTripError] = useState('');
   const [error, setError] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [processing, setProcessing] = useState(false);
+  const [saving, setSaving] = useDraft(scope, 'saving', false);
+  const [processing, setProcessing] = useDraft(scope, 'processing', false);
   const [loadingTrips, setLoadingTrips] = useState(!post?.plan);
   const [tripReload, setTripReload] = useState(0);
   useEffect(() => {
@@ -65,11 +70,7 @@ function PostComposer({ user, post, initialTripId = '', onClose, onSaved }) {
       if (!active) return;
       const own = rows.filter(trip => String(trip.userId) === String(user.id));
       setTrips(own);
-      if (initialTripId) {
-        const selected = own.find(trip => String(trip.id) === initialTripId);
-        if (selected) setForm(current => ({ ...current, ...tripFields(selected), itineraryId: initialTripId }));
-        else { setForm(current => ({ ...current, itineraryId: '' })); setTripError('Không tìm thấy kế hoạch này trong các chuyến đi của bạn.'); }
-      }
+      if (initialTripId && !own.some(trip => String(trip.id) === initialTripId)) setTripError('Không tìm thấy kế hoạch này trong các chuyến đi của bạn.');
     }).catch(() => { if (active) setTripError('Chưa tải được kế hoạch đã lưu. Hãy thử tải lại.'); }).finally(() => { if (active) setLoadingTrips(false); });
     return () => { active = false; };
   }, [user.id, post, initialTripId, tripReload]);
@@ -78,7 +79,7 @@ function PostComposer({ user, post, initialTripId = '', onClose, onSaved }) {
     setForm(current => ({ ...current, itineraryId: id, ...(trip ? tripFields(trip) : { destination: '' }) }));
   };
   const selectedTrip = trips.find(trip => String(trip.id) === form.itineraryId);
-  const previewPlan = selectedTrip ? { ...selectedTrip, budget: selectedTrip.budget > 0 ? selectedTrip.budget : null, items: (selectedTrip.items || []).map(stop => ({ name: stop.customName || stop.name || stop.location?.name || 'Điểm dừng', startTime: stop.startTime, endTime: stop.endTime, durationMinutes: stop.durationMinutes, travelMinutes: stop.travelMinutes, address: stop.location?.address, latitude: stop.location?.latitude, longitude: stop.location?.longitude })) } : post?.plan;
+  const previewPlan = selectedTrip ? { ...selectedTrip, budget: selectedTrip.budget > 0 ? selectedTrip.budget : null, items: (selectedTrip.items || []).map(stop => ({ name: stop.customName || stop.name || stop.location?.name || 'Điểm dừng', day: stop.day, startTime: stop.startTime, endTime: stop.endTime, durationMinutes: stop.durationMinutes, travelMinutes: stop.travelMinutes, address: stop.location?.address, latitude: stop.location?.latitude, longitude: stop.location?.longitude })) } : post?.plan;
   const change = event => setForm(current => ({ ...current, [event.target.name]: event.target.value }));
   const addPhotos = async event => {
     const files = [...event.target.files]; event.target.value = '';
@@ -95,11 +96,11 @@ function PostComposer({ user, post, initialTripId = '', onClose, onSaved }) {
     event.preventDefault();
     if (saving || processing || !previewPlan) return;
     setSaving(true); setError('');
-    try { onSaved(post ? await communityService.update(post.id, form) : await communityService.create(form)); }
+    try { const saved = post ? await communityService.update(post.id, form) : await communityService.create(form); clearDraft(); onSaved(saved); }
     catch (error) { setError(errorText(error)); }
     finally { setSaving(false); }
   };
-  return <PlanDialog title={post ? 'Sửa kế hoạch chia sẻ' : 'Chia sẻ kế hoạch đã trải nghiệm'} onClose={onClose} busy={saving || processing} className="community-share-dialog">
+  return <PlanDialog title={post ? 'Sửa kế hoạch chia sẻ' : 'Chia sẻ kế hoạch đã trải nghiệm'} onClose={() => { clearDraft(); onClose(); }} busy={saving || processing} className="community-share-dialog">
     <form className="community-form" onSubmit={save}>
       <fieldset disabled={saving || processing} className="community-form-fields">
       <p>Chọn kế hoạch bạn đã tạo để mọi người xem lịch trình từng ngày, ngân sách dự kiến và ảnh chụp từ chuyến đi. Ghi chú riêng, chi tiêu thực tế, thành viên và trò chuyện không được đính kèm.</p>
@@ -125,70 +126,52 @@ function PostDetail({ id, user, onClose, onChange }) {
   const location = useLocation();
   const [post, setPost] = useState(null);
   const [error, setError] = useState('');
-  const [comment, setComment] = useState('');
-  const [replyTo, setReplyTo] = useState(null);
-  const [reply, setReply] = useState('');
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     let active = true;
     communityService.get(id).then(data => { if (active) setPost(data); }).catch(error => { if (active) setError(errorText(error)); });
     return () => { active = false; };
   }, [id]);
-  const update = next => { setPost(next); onChange(next); };
-  const action = async run => {
+  const rate = async rating => {
     if (busy) return;
-    setBusy(true); setError('');
-    try { await run(); } catch (error) { setError(errorText(error)); } finally { setBusy(false); }
+    setBusy(true);
+    setError('');
+    try {
+      const next = await (rating ? communityService.rate(id, rating) : communityService.removeRating(id));
+      const { averageRating, ratingCount, myRating, ratings } = next;
+      setPost(current => ({ ...current, averageRating, ratingCount, myRating, ratings }));
+      onChange({ id, averageRating, ratingCount, myRating });
+    } catch (error) { setError(errorText(error)); }
+    finally { setBusy(false); }
   };
-  const sendComment = event => { event.preventDefault(); action(async () => { update(await communityService.comment(id, comment)); setComment(''); }); };
-  const sendReply = (event, parentId) => { event.preventDefault(); action(async () => {
-    const next = await communityService.comment(id, reply, parentId);
-    update({ ...post, commentCount: next.commentCount, comments: post.comments.map(item => item.id === parentId ? { ...item, replies: [...(item.replies || []), next.reply] } : item) });
-    setReply(''); setReplyTo(null);
-  }); };
   return <PlanDialog title={post?.title || 'Kế hoạch được chia sẻ'} onClose={onClose} className="community-post-dialog">
     <div className="community-detail">
-      {error && <p role="alert" className="community-error">{error}</p>}
+      {!post && error && <p role="alert" className="community-error">{error}</p>}
       {!post && !error && <p role="status">Đang tải câu chuyện…</p>}
       {post && <>
-        <p className="community-byline">{post.author.name} · {displayDate(post.traveledOn)} · {post.destination}</p>
+        <p className="community-byline"><Link to={`/profile/${post.author.id}`}>{post.author.name}</Link> · {displayDate(post.traveledOn)} · {post.destination}</p>
+        <nav className="community-detail-nav" aria-label="Nội dung bài viết">
+          <button type="button" className="community-text-button" onClick={() => document.getElementById('community-ratings-heading')?.focus()}>Đánh giá</button>
+          <button type="button" className="community-text-button" onClick={() => document.getElementById('community-comments-heading')?.focus()}>Bình luận</button>
+        </nav>
         {post.content && <p className="community-story-text">{post.content}</p>}
         {post.plan ? <CommunityPlan plan={post.plan} /> : !!post.itinerary.length && <section className="community-attached"><h3>Những điểm đã ghé</h3><ol>{post.itinerary.map((stop, index) => <li key={index}>{stop.name}{stop.startTime && <time> · {new Date(stop.startTime).toLocaleString('vi-VN')}</time>}</li>)}</ol></section>}
-        {post.plan && <div className="community-copy-detail"><CopyPlanButton post={post} user={user} /><p>Tạo bản nháp riêng với ngày và điểm dừng của lịch gốc. Bạn có thể đổi ngày và chỉnh sửa sau khi sao chép.</p></div>}
+        {post.plan && <div className="community-copy-detail"><CopyPlanButton post={post} user={user} /><p>{post.copyCount ?? 0} người đã sao chép</p></div>}
         {post.photos?.length ? <section className="community-trip-photos"><h3>Ảnh từ chuyến đi ({post.photos.length})</h3><div className="community-photo-gallery">{post.photos.map((photo, index) => <a key={photo} href={communityImageUrl(photo)} target="_blank" rel="noreferrer" aria-label={`Mở ảnh chuyến đi ${index + 1}`}><img src={communityImageUrl(photo)} alt={`Ảnh ${index + 1} trong chuyến đi ${post.destination} của ${post.author.name}`} loading="lazy" onError={handleImageError} /></a>)}</div><p>Mở ảnh để xem kích thước lớn.</p></section> : <><img className="community-detail-cover" src={communityImageUrl(post.coverImage) || destinationImage(post.destination)} alt={post.coverImage ? `Ảnh chuyến đi ${post.destination}` : `Ảnh minh họa ${post.destination}`} onError={handleImageError} referrerPolicy="no-referrer" />{!post.coverImage && <p className="community-photo-note">Ảnh minh họa điểm đến</p>}</>}
-        <section className="community-ratings"><h3>Đánh giá chuyến đi</h3><p>{ratingText(post)}</p>
-          {user && String(user.id) !== post.author.id && <><div className="community-stars" role="group" aria-label="Chấm điểm chuyến đi">{[1, 2, 3, 4, 5].map(value => <button key={value} type="button" disabled={busy} aria-label={`${value} sao`} aria-pressed={post.myRating === value} onClick={() => action(async () => update(await communityService.rate(id, value)))}><Star size={28} fill={value <= (post.myRating || 0) ? 'currentColor' : 'none'} /></button>)}</div>{post.myRating && <button className="community-text-button" disabled={busy} onClick={() => action(async () => update(await communityService.removeRating(id)))}>Gỡ đánh giá của tôi</button>}</>}
-          {user && String(user.id) === post.author.id && <p>Đánh giá từ những người đọc trải nghiệm của bạn.</p>}
+        <section className="community-ratings" aria-labelledby="community-ratings-heading">
+          <h3 id="community-ratings-heading" tabIndex={-1}>Đánh giá chuyến đi</h3><p>{ratingText(post)}</p>
+          {error && <p role="alert" className="community-error">{error}</p>}
+          {user && String(user.id) !== post.author.id && <>
+            <div className="community-stars" role="group" aria-label="Chấm điểm chuyến đi">{[1, 2, 3, 4, 5].map(value => <button key={value} type="button" disabled={busy} aria-label={`${value} sao`} aria-pressed={post.myRating === value} onClick={() => rate(value)}><Star size={28} fill={value <= (post.myRating || 0) ? 'currentColor' : 'none'} /></button>)}</div>
+            {post.myRating && <button className="community-text-button" disabled={busy} onClick={() => rate(null)}>Gỡ đánh giá của tôi</button>}
+          </>}
+          {!user && <p><Link to="/login" state={{ from: location.pathname + location.search }}>Đăng nhập</Link> để đánh giá chuyến đi.</p>}
+          {post.ratings?.length > 0 && <ul className="community-rating-list">{post.ratings.map(entry => <li key={entry.author.id}><strong>{entry.author.name}</strong><span><Star size={15} aria-hidden="true" /> {entry.rating}/5 sao</span></li>)}</ul>}
         </section>
-        <section className="community-comments"><h3>Bình luận ({post.commentCount})</h3>
-          {user ? <form onSubmit={sendComment}><label className="community-sr-only" htmlFor="trip-comment">Nội dung bình luận</label><textarea id="trip-comment" disabled={busy} required maxLength={2000} rows={3} placeholder="Chia sẻ cảm nhận hoặc hỏi thêm về chuyến đi…" value={comment} onChange={event => setComment(event.target.value)} /><button className="btn btn-forest" disabled={busy || !comment.trim()}>{busy ? 'Đang xử lý…' : 'Gửi bình luận'}</button></form> : <p><Link to="/login" state={{ from: location.pathname + location.search }}>Đăng nhập</Link> để bình luận và đánh giá chuyến đi.</p>}
-          {!post.comments.length && <p>Chưa có bình luận. Hãy bắt đầu cuộc trò chuyện.</p>}
-          {post.comments.map(item => {
-            const rating = post.ratings?.find(entry => entry.author.id === item.author.id)?.rating;
-            return <article className="community-comment" key={item.id}>
-              <div><strong>{item.author.name}</strong>{rating && <span className="community-reviewer-rating" aria-label={`${rating} trên 5 sao`}>{[1, 2, 3, 4, 5].map(value => <Star key={value} size={16} aria-hidden="true" fill={value <= rating ? 'currentColor' : 'none'} />)}</span>}<time>{displayDate(item.createdAt)}</time></div>
-              <p>{item.content}</p>
-              <div className="community-comment-actions">
-                {user && String(user.id) === post.author.id && <button type="button" className="community-text-button" disabled={busy} aria-expanded={replyTo === item.id} aria-controls={`reply-form-${item.id}`} onClick={() => { setReplyTo(item.id); setReply(''); }}>Trả lời</button>}
-                {user && (String(user.id) === item.author.id || String(user.id) === post.author.id) && <button type="button" className="community-text-button" disabled={busy} onClick={() => action(async () => { await communityService.deleteComment(id, item.id); update(await communityService.get(id)); })}>Xóa bình luận</button>}
-              </div>
-              {(item.replies || []).map(response => <article className="community-comment community-reply" key={response.id}>
-                <div><strong>{response.author.name}</strong><span className="community-author-label">Tác giả</span><time>{displayDate(response.createdAt)}</time></div>
-                <p>{response.content}</p>
-                {user && String(user.id) === post.author.id && <button type="button" className="community-text-button" disabled={busy} onClick={() => action(async () => {
-                  await communityService.deleteComment(id, response.id);
-                  update({ ...post, commentCount: post.commentCount - 1, comments: post.comments.map(current => current.id === item.id ? { ...current, replies: current.replies.filter(entry => entry.id !== response.id) } : current) });
-                })}>Xóa phản hồi</button>}
-              </article>)}
-              {user && String(user.id) === post.author.id && replyTo === item.id && <form id={`reply-form-${item.id}`} className="community-reply-form" onSubmit={event => sendReply(event, item.id)}>
-                <label htmlFor={`reply-${item.id}`}>Trả lời {item.author.name}</label>
-                <textarea id={`reply-${item.id}`} autoFocus required maxLength={2000} rows={2} disabled={busy} value={reply} onChange={event => setReply(event.target.value)} />
-                <div className="community-comment-actions"><button className="btn btn-forest" disabled={busy || !reply.trim()}>Gửi phản hồi</button><button type="button" className="community-text-button" disabled={busy} onClick={() => { setReplyTo(null); setReply(''); }}>Hủy</button></div>
-              </form>}
-            </article>;
-          })}
-          {post.nextCommentCursor && <button className="btn btn-outline" disabled={busy} onClick={() => action(async () => { const next = await communityService.get(id, post.nextCommentCursor); setPost(current => ({ ...current, comments: [...current.comments, ...next.comments], nextCommentCursor: next.nextCommentCursor })); })}>Xem bình luận trước</button>}
-        </section>
+        <CommunityComments post={post} user={user} onUpdate={(update, count) => {
+          setPost(update);
+          if (count != null) onChange({ id, commentCount: count });
+        }} />
       </>}
     </div>
   </PlanDialog>;
@@ -201,11 +184,11 @@ function CommunityFeed({ user }) {
   const [cursor, setCursor] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [composer, setComposer] = useState(() => user && params.get('share') ? {} : null);
+  const [composer, setComposer] = useDraft(`community:composer:${params.get('share') || ''}`, 'open', user && params.get('share') ? {} : null);
   const [busy, setBusy] = useState(false);
   const [reload, setReload] = useState(0);
-  const [filterDraft, setFilterDraft] = useState(emptyFilters);
-  const [filters, setFilters] = useState(emptyFilters);
+  const [filterDraft, setFilterDraft] = useDraft('community:filters', 'draft', emptyFilters);
+  const [filters, setFilters] = useDraft('community:filters', 'applied', emptyFilters);
   const listVersion = useRef(0);
   const filtering = Object.values(filters).some(Boolean);
   useEffect(() => {
@@ -216,8 +199,8 @@ function CommunityFeed({ user }) {
     return () => { active = false; };
   }, [reload, filters]);
   const changed = post => {
-    if (filtering) setReload(value => value + 1);
-    else setPosts(current => current.map(item => item.id === post.id ? post : item));
+    if (filters.minRating && 'averageRating' in post) setReload(value => value + 1);
+    else setPosts(current => current.map(item => item.id === post.id ? { ...item, ...post } : item));
   };
   const remove = async post => {
     if (busy || !window.confirm('Xóa bài viết và các bình luận, đánh giá của bài viết này?')) return;
@@ -250,11 +233,9 @@ function CommunityFeed({ user }) {
     {!loading && !error && posts.length > 0 && <p role="status" className="community-result-count">Đã tìm thấy {posts.length}{cursor ? '+' : ''} chuyến đi{filtering ? ' phù hợp' : ''}.</p>}
     <div className="community-feed">{posts.map(post => <article className="community-post" key={post.id}>
       <div className="community-post-cover"><img src={communityImageUrl(post.photos?.[0] || post.coverImage) || destinationImage(post.destination)} alt={post.coverImage || post.photos?.length ? post.title : `Ảnh minh họa ${post.destination}`} loading="lazy" width="960" height="640" onError={handleImageError} referrerPolicy="no-referrer" />{!post.coverImage && !post.photos?.length && <span>Ảnh minh họa điểm đến</span>}</div>
-      <div className="community-post-body"><p className="community-byline">{post.author.name} · {displayDate(post.traveledOn)}</p><h3>{post.title}</h3><p className="community-post-destination"><MapPin size={15} />{post.destination}</p>{post.content && <p className="community-post-excerpt">{post.content}</p>}<div className="community-post-stats"><span><Star size={16} />{ratingText(post)}</span><span><MessageCircle size={16} />{post.commentCount} bình luận</span></div>
-        {post.plan && <p className="community-plan-summary">{post.plan.totalDays > 0 ? `${post.plan.totalDays} ngày · ` : ''}{post.plan.items.length} điểm dừng{post.photos?.length ? ` · ${post.photos.length} ảnh` : ''}</p>}
-        {post.plan && <CommunityPlan plan={post.plan} />}
-        <CopyPlanButton post={post} user={user} />
-        <div className="community-post-actions"><button className="community-read" onClick={() => setParams({ post: post.id })}>{post.plan ? 'Xem kế hoạch & ảnh' : 'Đọc hành trình'} <ArrowUpRight size={18} /></button>{user && String(user.id) === post.author.id && <div><button aria-label={`Sửa bài ${post.title}`} onClick={() => setComposer(post)}><Pencil size={18} /></button><button disabled={busy} aria-label={`Xóa bài ${post.title}`} onClick={() => remove(post)}><Trash2 size={18} /></button></div>}</div>
+      <div className="community-post-body"><p className="community-byline"><Link to={`/profile/${post.author.id}`}>{post.author.name}</Link> · {displayDate(post.traveledOn)}</p><h3>{post.title}</h3><p className="community-post-destination"><MapPin size={15} />{post.destination}{post.plan?.totalDays > 0 && ` · ${post.plan.totalDays} ngày`}</p>
+        <div className="community-post-stats"><span><Star size={16} />{ratingText(post)}</span><span><MessageCircle size={16} />{post.commentCount} bình luận</span>{post.plan && <span><Copy size={16} />{post.copyCount ?? 0} người đã sao chép</span>}</div>
+        <div className="community-post-actions"><button className="community-read" onClick={() => setParams({ post: post.id })}>Xem chi tiết <ArrowUpRight size={18} /></button>{user && String(user.id) === post.author.id && <div><button aria-label={`Sửa bài ${post.title}`} onClick={() => setComposer(post)}><Pencil size={18} /></button><button disabled={busy} aria-label={`Xóa bài ${post.title}`} onClick={() => remove(post)}><Trash2 size={18} /></button></div>}</div>
       </div>
     </article>)}</div>
     {cursor && <button className="btn btn-outline community-load-more" disabled={busy} onClick={loadMore}>{busy ? 'Đang tải…' : 'Xem thêm chuyến đi'}</button>}

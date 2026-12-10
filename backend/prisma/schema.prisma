@@ -102,6 +102,7 @@ model itineraries {
   preferences        Json?
   description        String?                   @db.Text
   visibility         String                    @default("private") @db.VarChar(20)
+  profile_visibility itinerary_profile_visibility?
   share_token        String?                   @unique(map: "uq_itineraries_share_token") @db.VarChar(100)
   created_at         DateTime                  @default(now()) @db.Timestamp(0)
   updated_at         DateTime                  @default(now()) @db.Timestamp(0)
@@ -309,6 +310,9 @@ model users {
   trip_posts          trip_posts[]
   trip_post_comments  trip_post_comments[]
   trip_post_ratings   trip_post_ratings[]
+  community_copies    trip_post_copies[]
+  community_likes     trip_comment_likes[]
+  community_reports   trip_comment_reports[]
   business_managers   business_managers[]
   business_applications business_applications[]
   business_reviews_reported business_review_reports[]
@@ -334,6 +338,7 @@ model trip_posts {
   itinerary          itineraries?         @relation(fields: [itinerary_id], references: [id], onDelete: SetNull)
   comments           trip_post_comments[]
   ratings            trip_post_ratings[]
+  copies             trip_post_copies[]
 
   @@index([user_id])
   @@index([itinerary_id])
@@ -346,15 +351,52 @@ model trip_post_comments {
   user_id    BigInt     @db.UnsignedBigInt
   parent_id  BigInt?    @db.UnsignedBigInt
   content    String     @db.Text
+  photos     Json?
   created_at DateTime   @default(now()) @db.Timestamp(0)
+  edited_at  DateTime?  @db.Timestamp(0)
+  deleted_at DateTime?  @db.Timestamp(0)
   post       trip_posts @relation(fields: [post_id], references: [id], onDelete: Cascade)
   author     users      @relation(fields: [user_id], references: [id], onDelete: Cascade)
   parent     trip_post_comments? @relation("CommentReplies", fields: [parent_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
   replies    trip_post_comments[] @relation("CommentReplies")
+  likes      trip_comment_likes[]
+  reports    trip_comment_reports[]
 
   @@index([post_id, id])
   @@index([user_id])
   @@index([parent_id, id])
+}
+
+model trip_post_copies {
+  post_id BigInt @db.UnsignedBigInt
+  user_id BigInt @db.UnsignedBigInt
+  post    trip_posts @relation(fields: [post_id], references: [id], onDelete: Cascade)
+  user    users @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@id([post_id, user_id])
+  @@index([user_id])
+}
+
+model trip_comment_likes {
+  comment_id BigInt @db.UnsignedBigInt
+  user_id    BigInt @db.UnsignedBigInt
+  comment    trip_post_comments @relation(fields: [comment_id], references: [id], onDelete: Cascade)
+  user       users @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@id([comment_id, user_id])
+  @@index([user_id])
+}
+
+model trip_comment_reports {
+  comment_id BigInt @db.UnsignedBigInt
+  user_id    BigInt @db.UnsignedBigInt
+  reason     String @db.VarChar(500)
+  created_at DateTime @default(now()) @db.Timestamp(0)
+  comment    trip_post_comments @relation(fields: [comment_id], references: [id], onDelete: Cascade)
+  user       users @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@id([comment_id, user_id])
+  @@index([user_id])
 }
 
 model trip_post_ratings {
@@ -595,6 +637,12 @@ enum users_role {
   user
   business
   admin
+}
+
+enum itinerary_profile_visibility {
+  public
+  private
+  friend
 }
 
 enum itineraries_status {
