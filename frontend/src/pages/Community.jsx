@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useClearDraft, useDraft } from '../hooks/useDraft';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowUpRight, Copy, MapPin, MessageCircle, PenLine, Star, Trash2, Pencil, Loader2, Search } from 'lucide-react';
 import Layout from '../Components/Layout/Layout';
@@ -50,12 +51,15 @@ const tripFields = trip => {
 };
 
 function PostComposer({ user, post, initialTripId = '', onClose, onSaved }) {
-  const [form, setForm] = useState({ title: post?.title || '', destination: post?.destination || '', content: post?.content || '', traveledOn: post?.traveledOn || '', coverImage: post?.coverImage?.startsWith('http') ? post.coverImage : '', itineraryId: initialTripId, photos: post?.photos || [] });
+  const scope = `community:post:${post?.id ?? `new:${initialTripId}`}`;
+  const clearDraft = useClearDraft(scope);
   const [trips, setTrips] = useState([]);
+  const initialTrip = trips.find(trip => String(trip.id) === initialTripId);
+  const [form, setForm] = useDraft(scope, 'form', { title: post?.title || '', destination: post?.destination || '', content: post?.content || '', traveledOn: post?.traveledOn || '', coverImage: post?.coverImage?.startsWith('http') ? post.coverImage : '', itineraryId: initialTrip ? initialTripId : '', photos: post?.photos || [], ...(initialTrip ? tripFields(initialTrip) : {}) });
   const [tripError, setTripError] = useState('');
   const [error, setError] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [processing, setProcessing] = useState(false);
+  const [saving, setSaving] = useDraft(scope, 'saving', false);
+  const [processing, setProcessing] = useDraft(scope, 'processing', false);
   const [loadingTrips, setLoadingTrips] = useState(!post?.plan);
   const [tripReload, setTripReload] = useState(0);
   useEffect(() => {
@@ -66,11 +70,7 @@ function PostComposer({ user, post, initialTripId = '', onClose, onSaved }) {
       if (!active) return;
       const own = rows.filter(trip => String(trip.userId) === String(user.id));
       setTrips(own);
-      if (initialTripId) {
-        const selected = own.find(trip => String(trip.id) === initialTripId);
-        if (selected) setForm(current => ({ ...current, ...tripFields(selected), itineraryId: initialTripId }));
-        else { setForm(current => ({ ...current, itineraryId: '' })); setTripError('Không tìm thấy kế hoạch này trong các chuyến đi của bạn.'); }
-      }
+      if (initialTripId && !own.some(trip => String(trip.id) === initialTripId)) setTripError('Không tìm thấy kế hoạch này trong các chuyến đi của bạn.');
     }).catch(() => { if (active) setTripError('Chưa tải được kế hoạch đã lưu. Hãy thử tải lại.'); }).finally(() => { if (active) setLoadingTrips(false); });
     return () => { active = false; };
   }, [user.id, post, initialTripId, tripReload]);
@@ -96,11 +96,11 @@ function PostComposer({ user, post, initialTripId = '', onClose, onSaved }) {
     event.preventDefault();
     if (saving || processing || !previewPlan) return;
     setSaving(true); setError('');
-    try { onSaved(post ? await communityService.update(post.id, form) : await communityService.create(form)); }
+    try { const saved = post ? await communityService.update(post.id, form) : await communityService.create(form); clearDraft(); onSaved(saved); }
     catch (error) { setError(errorText(error)); }
     finally { setSaving(false); }
   };
-  return <PlanDialog title={post ? 'Sửa kế hoạch chia sẻ' : 'Chia sẻ kế hoạch đã trải nghiệm'} onClose={onClose} busy={saving || processing} className="community-share-dialog">
+  return <PlanDialog title={post ? 'Sửa kế hoạch chia sẻ' : 'Chia sẻ kế hoạch đã trải nghiệm'} onClose={() => { clearDraft(); onClose(); }} busy={saving || processing} className="community-share-dialog">
     <form className="community-form" onSubmit={save}>
       <fieldset disabled={saving || processing} className="community-form-fields">
       <p>Chọn kế hoạch bạn đã tạo để mọi người xem lịch trình từng ngày, ngân sách dự kiến và ảnh chụp từ chuyến đi. Ghi chú riêng, chi tiêu thực tế, thành viên và trò chuyện không được đính kèm.</p>
@@ -184,11 +184,11 @@ function CommunityFeed({ user }) {
   const [cursor, setCursor] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [composer, setComposer] = useState(() => user && params.get('share') ? {} : null);
+  const [composer, setComposer] = useDraft(`community:composer:${params.get('share') || ''}`, 'open', user && params.get('share') ? {} : null);
   const [busy, setBusy] = useState(false);
   const [reload, setReload] = useState(0);
-  const [filterDraft, setFilterDraft] = useState(emptyFilters);
-  const [filters, setFilters] = useState(emptyFilters);
+  const [filterDraft, setFilterDraft] = useDraft('community:filters', 'draft', emptyFilters);
+  const [filters, setFilters] = useDraft('community:filters', 'applied', emptyFilters);
   const listVersion = useRef(0);
   const filtering = Object.values(filters).some(Boolean);
   useEffect(() => {

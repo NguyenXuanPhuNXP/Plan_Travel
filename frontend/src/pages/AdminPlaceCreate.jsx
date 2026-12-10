@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useClearDraft, useDraft } from '../hooks/useDraft';
 import { useNavigate } from 'react-router-dom';
 import AdminLayout from '../Components/AdminLayout/AdminLayout';
 import { adminService } from '../services/adminService';
@@ -24,8 +25,9 @@ const emptyForm = {
 
 const AdminPlaceCreate = () => {
   const navigate = useNavigate();
-  const [formData, setFormData] = useState(emptyForm);
-  const [saving, setSaving] = useState(false);
+  const clearDraft = useClearDraft('admin:place:create');
+  const [formData, setFormData] = useDraft('admin:place:create', 'form', emptyForm);
+  const [saving, setSaving] = useDraft('admin:place:create', 'saving', false);
   const [errorMessage, setErrorMessage] = useState('');
 
   const readFileAsDataUrl = (file) => new Promise((resolve, reject) => {
@@ -70,6 +72,7 @@ const AdminPlaceCreate = () => {
 
     try {
       await adminService.createLocation(payload);
+      clearDraft();
       navigate('/admin/places');
     } catch (error) {
       setErrorMessage(error.response?.data?.message || 'Không thể tạo location.');
@@ -125,7 +128,7 @@ const AdminPlaceCreate = () => {
           <input className="admin-input" placeholder="Tags (comma separated)" value={formData.tags} onChange={(e) => setFormData((p) => ({ ...p, tags: e.target.value }))} />
 
           <div className="admin-actions" style={{ justifyContent: 'flex-end', marginTop: '0.5rem' }}>
-            <button className="btn btn-outline" onClick={() => navigate('/admin/places')}>Hủy</button>
+            <button className="btn btn-outline" onClick={() => { clearDraft(); navigate('/admin/places'); }}>Hủy</button>
             <button className="btn btn-primary" onClick={handleSave} disabled={saving}>
               <Save size={16} /> {saving ? 'Đang lưu...' : 'Lưu'}
             </button>

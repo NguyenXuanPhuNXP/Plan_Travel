@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useClearDraft, useDraft } from '../hooks/useDraft';
 import { useNavigate, useParams } from 'react-router-dom';
 import AdminLayout from '../Components/AdminLayout/AdminLayout';
 import { adminService } from '../services/adminService';
@@ -25,9 +26,12 @@ const emptyForm = {
 const AdminPlaceEdit = () => {
   const navigate = useNavigate();
   const { id } = useParams();
-  const [formData, setFormData] = useState(emptyForm);
+  const scope = `admin:place:edit:${id}`;
+  const clearDraft = useClearDraft(scope);
+  const [savedForm, setSavedForm] = useState(emptyForm);
+  const [formData, setFormData] = useDraft(scope, 'form', savedForm);
   const [loading, setLoading] = useState(false);
-  const [saving, setSaving] = useState(false);
+  const [saving, setSaving] = useDraft(scope, 'saving', false);
   const [errorMessage, setErrorMessage] = useState('');
 
   const readFileAsDataUrl = (file) => new Promise((resolve, reject) => {
@@ -42,7 +46,7 @@ const AdminPlaceEdit = () => {
     setErrorMessage('');
     try {
       const detail = await adminService.getLocationById(id);
-      setFormData({
+      setSavedForm({
         name: detail.name || '',
         address: detail.address || '',
         description: detail.description || '',
@@ -104,6 +108,7 @@ const AdminPlaceEdit = () => {
 
     try {
       await adminService.updateLocation(id, payload);
+      clearDraft();
       navigate(`/admin/places/${id}`);
     } catch (error) {
       setErrorMessage(error.response?.data?.message || 'Không thể lưu location.');
@@ -161,7 +166,7 @@ const AdminPlaceEdit = () => {
             <input className="admin-input" placeholder="Tags (comma separated)" value={formData.tags} onChange={(e) => setFormData((p) => ({ ...p, tags: e.target.value }))} />
 
             <div className="admin-actions" style={{ justifyContent: 'flex-end', marginTop: '0.5rem' }}>
-              <button className="btn btn-outline" onClick={() => navigate(`/admin/places/${id}`)}>Hủy</button>
+              <button className="btn btn-outline" onClick={() => { clearDraft(); navigate(`/admin/places/${id}`); }}>Hủy</button>
               <button className="btn btn-primary" onClick={handleSave} disabled={saving}>
                 <Save size={16} /> {saving ? 'Đang lưu...' : 'Lưu'}
               </button>
