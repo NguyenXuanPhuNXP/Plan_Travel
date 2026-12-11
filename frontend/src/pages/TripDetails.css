@@ -434,6 +434,26 @@
 .plan-edit-result strong { overflow-wrap: anywhere; }
 .plan-edit-result small { color: var(--text-muted); overflow-wrap: anywhere; }
 .plan-edit-result .btn { flex: 0 0 auto; min-height: 36px; padding: .35rem .65rem; font-size: .8rem; }
+.trip-suggestion-results { display: grid; gap: .5rem; margin-top: .8rem; }
+.trip-suggestion-selected { border-color: var(--forest); background: var(--forest-soft); }
+.trip-suggestion-preview {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: .45rem;
+  width: 100%;
+  padding: .15rem;
+  border: 0;
+  background: transparent;
+  color: var(--forest);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.trip-suggestion-preview > span { display: grid; gap: .12rem; }
+.trip-suggestion-preview:hover strong { text-decoration: underline; }
+.trip-suggestion-preview:focus-visible { outline: 2px solid var(--forest); outline-offset: 3px; }
+.trip-suggestion-no-position { padding-inline-start: 1.6rem; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 
 .trip-details-timeline-header {

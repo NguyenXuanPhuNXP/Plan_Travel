@@ -1,11 +1,11 @@
 const normalize = value => String(value || '')
     .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase().trim();
+    .toLowerCase().replace(/đ/g, 'd').trim();
 
 const STOP_WORDS = new Set(['cho', 'toi', 'muon', 'tim', 'can', 'mot', 'dia', 'diem', 'gan', 'o', 'va', 'co', 'the', 'phu', 'hop']);
 const CATEGORY_ALIASES = {
     cafe: ['ca phe', 'cafe', 'coffee', 'quan ca phe'],
-    restaurant: ['nha hang', 'quan an', 'an uong', 'am thuc', 'restaurant'],
+    restaurant: ['nha hang', 'quan an', 'an uong', 'am thuc', 'restaurant', 'food', 'fast food'],
     beach: ['bien', 'bai bien', 'beach'],
     nature: ['thien nhien', 'cong vien', 'park', 'vuon', 'ho', 'thac'],
     museum: ['bao tang', 'museum'],
@@ -16,6 +16,17 @@ const categoryFor = category => {
     const value = normalize(category);
     return Object.entries(CATEGORY_ALIASES).find(([, aliases]) => aliases.some(alias => value.includes(alias)))?.[0] || null;
 };
+
+export function matchesPlaceCategory(candidate, requested) {
+    const fields = [candidate.category, candidate.subcategory, candidate.name, candidate.tags].map(normalize);
+    const wanted = normalize(requested);
+    const alias = categoryFor(wanted);
+    const terms = alias ? CATEGORY_ALIASES[alias] : [wanted];
+    return fields.some(field => {
+        const words = field.replace(/[^a-z0-9]+/g, ' ');
+        return terms.some(term => ` ${words} `.includes(` ${term} `));
+    });
+}
 
 export function parsePlaceIntent(query) {
     const normalized = normalize(query);
