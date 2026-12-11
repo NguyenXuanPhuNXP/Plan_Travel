@@ -1,0 +1,176 @@
+.profile-container {
+  max-width: 1080px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+}
+
+.profile-title {
+  font-size: 2.15rem;
+  letter-spacing: -0.04em;
+}
+
+.profile-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
+.profile-settings-button { min-height: 44px; }
+
+.profile-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 300px) 1fr;
+  gap: 2rem;
+}
+
+.profile-sidebar {
+  min-width: 0;
+}
+
+.profile-main {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  min-width: 0;
+}
+
+.profile-itinerary-page { max-width: 860px; }
+.profile-itinerary-person { display: flex; align-items: center; gap: 16px; overflow-wrap: anywhere; }
+.profile-itinerary-person img { width: 60px; height: 60px; border-radius: 50%; object-fit: cover; background: var(--bg-card); }
+.profile-itineraries { display: grid; gap: 16px; min-width: 0; overflow-wrap: anywhere; }
+.profile-itinerary-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 16px; }
+.profile-itinerary-heading h2, .profile-itinerary-link, .profile-itinerary-meta span { display: inline-flex; align-items: center; gap: 6px; }
+.profile-itinerary-heading h2 { font-size: 1.25rem; min-height: 44px; }
+.profile-itinerary-heading h2 svg { color: var(--primary); }
+.profile-itinerary-link { color: var(--forest); font: inherit; text-decoration: underline; text-underline-offset: 4px; }
+.profile-itinerary-history { display: inline-flex; justify-self: start; align-items: center; gap: 8px; min-height: 44px; color: var(--text-muted); font-weight: 600; }
+.profile-itinerary-history:hover { color: var(--text-main); text-decoration: underline; text-underline-offset: 4px; }
+.profile-itinerary-list { list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 20px; }
+.profile-itinerary-card { position: relative; min-width: 0; }
+.profile-itinerary-card h3 { margin: 8px 0 3px; font-size: 1.1rem; }
+.profile-itinerary-open { font: inherit; color: var(--text-main); text-align: left; overflow-wrap: anywhere; }
+.profile-itinerary-open::after { content: ''; position: absolute; inset: 0; border-radius: 10px; }
+.profile-itinerary-open:hover { text-decoration: underline; text-underline-offset: 3px; }
+.profile-itinerary-open:focus-visible::after { outline: 2px solid var(--primary); outline-offset: 3px; }
+.profile-itinerary-cover { position: relative; aspect-ratio: 3 / 2; }
+.profile-itinerary-cover img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 10px; background: var(--bg-subtle); }
+.profile-itinerary-overlay { position: absolute; inset: 8px 8px auto auto; z-index: 1; display: flex; gap: 6px; }
+.profile-itinerary-overlay:has(details[open]) { z-index: 3; }
+.profile-itinerary-overlay > button, .profile-itinerary-menu summary { display: flex; justify-content: center; align-items: center; gap: 6px; min-height: 44px; padding: 0 11px; border-radius: 6px; background: rgb(16 27 23 / 88%); color: white; font: inherit; font-weight: 600; cursor: pointer; }
+.profile-itinerary-overlay > button:hover, .profile-itinerary-menu summary:hover { background: var(--forest); }
+.profile-itinerary-menu { position: relative; }
+.profile-itinerary-menu summary { width: 44px; padding: 0; list-style: none; }
+.profile-itinerary-menu summary::-webkit-details-marker { display: none; }
+.profile-itinerary-menu-body { position: absolute; top: calc(100% + 6px); right: 0; width: 174px; display: grid; gap: 4px; padding: 10px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 8px; box-shadow: var(--shadow-md); }
+.profile-itinerary-menu-body label { display: grid; gap: 4px; font-size: .9rem; font-weight: 600; }
+.profile-itinerary-menu-body a { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; font-weight: 600; }
+.profile-itinerary-menu-body a:hover { text-decoration: underline; }
+.profile-itinerary-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; color: var(--text-muted); font-size: .9rem; }
+.profile-itinerary-meta:empty { display: none; }
+.profile-itinerary-meta span + span::before { content: '·'; }
+.profile-itinerary-credits { justify-self: start; color: var(--text-muted); font-size: .82rem; }
+.profile-itinerary-select { color: var(--text-main); padding: 8px 10px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-sm); }
+.profile-share-body, .profile-share-body label { display: grid; gap: 10px; }
+.profile-share-body .btn { justify-self: start; min-height: 44px; }
+
+.profile-identity { display: grid; gap: 16px; overflow-wrap: anywhere; }
+.profile-identity h2 { font-size: 1.25rem; }
+.profile-identity-name { display: flex; align-items: center; gap: 12px; }
+.profile-identity-name img, .profile-edit-avatar img { width: 52px; aspect-ratio: 1; flex: none; object-fit: cover; border-radius: 50%; }
+.profile-identity dl { display: grid; gap: 8px; }
+.profile-identity dt { color: var(--text-muted); font-size: .9rem; }
+.profile-identity .btn { justify-self: start; min-height: 44px; }
+
+.profile-settings-shell { display: grid; gap: 24px; }
+.profile-settings-heading { display: flex; align-items: center; gap: 8px; font-size: 1.1rem; }
+.profile-security-row, .notification-setting-row { display: flex; align-items: center; gap: 10px; min-height: 56px; border-bottom: 1px solid var(--border-color); }
+.profile-security-row { justify-content: space-between; }
+.profile-security-row .btn { min-height: 44px; }
+.notification-setting-row > .switch { margin-inline-start: auto; }
+.profile-password-field { position: relative; }
+.plan-dialog .profile-edit-form .profile-password-field input { padding-inline-end: 48px; }
+.profile-password-field button { position: absolute; right: 0; bottom: 0; width: 44px; height: 46px; display: grid; place-items: center; color: var(--text-muted); }
+
+.profile-edit-form fieldset { display: grid; gap: 14px; border: 0; min-width: 0; }
+.profile-edit-form label { display: grid; gap: 4px; min-width: 0; font-weight: 600; }
+.profile-edit-avatar { display: flex; align-items: end; gap: 12px; }
+.profile-edit-avatar label { flex: 1; }
+.profile-edit-form footer .btn { min-width: 0; min-height: 44px; border-radius: var(--radius-sm); }
+
+.profile-avatar-options {
+  display: flex;
+  gap: 0.55rem;
+}
+
+.profile-avatar-option {
+  width: 44px;
+  height: 44px;
+  padding: 2px;
+  overflow: hidden;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  background: #fff;
+  cursor: pointer;
+}
+
+.profile-avatar-option img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.profile-avatar-option[aria-pressed="true"] {
+  border-color: var(--primary);
+}
+
+.profile-logout-btn {
+  justify-self: start;
+  min-height: 44px;
+  color: #dc2626;
+  border-color: #fecaca;
+}
+
+.profile-settings-shell .switch { position: relative; display: grid; place-items: center; width: 46px; height: 44px; flex: 0 0 auto; }
+.plan-dialog .profile-settings-shell .switch input[type=checkbox] { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.profile-settings-shell .switch span { position: relative; width: 46px; height: 26px; pointer-events: none; border-radius: 999px; background: #768079; }
+.profile-settings-shell .switch span::before { content: ''; position: absolute; width: 20px; height: 20px; left: 3px; top: 3px; border-radius: 50%; background: white; }
+.profile-settings-shell .switch input:checked + span { background: var(--forest); }
+.profile-settings-shell .switch input:checked + span::before { transform: translateX(20px); }
+.profile-settings-shell .switch input:focus-visible + span { outline: 2px solid var(--primary); outline-offset: 3px; }
+.profile-settings-shell .switch input:disabled + span { opacity: .6; }
+
+.profile-error {
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+  padding: 0.85rem 1rem;
+  background: #fef2f2;
+  color: #991b1b;
+  font-weight: 700;
+}
+
+@media (max-width: 760px) {
+  .profile-grid {
+    grid-template-columns: 1fr;
+    gap: 1rem;
+  }
+  .profile-security-row { flex-wrap: wrap; }
+  .profile-itinerary-list { gap: 20px 12px; }
+  .profile-itinerary-meta span + span::before { content: none; }
+}
+
+@media (max-width: 360px) {
+  .profile-itinerary-list { grid-template-columns: 1fr; }
+}
+
+.profile-toast {
+  position: fixed;
+  bottom: 2rem;
+  right: 2rem;
+  background: #0f172a;
+  color: white;
+  padding: 1rem 2rem;
+  border-radius: var(--radius-md);
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  box-shadow: var(--shadow-lg);
+  z-index: 2000;
+}
