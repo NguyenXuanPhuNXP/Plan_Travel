@@ -1,7 +1,7 @@
 import { generateAutoPlan, getSuggestions, recalculateGeneratedPlan } from "../services/aiSuggestionService.js";
 import { parseAiPlannerInput } from '../services/aiPlannerInput.js';
 import { createRevisionDraft } from '../services/planRevisionService.js';
-import { rankPlaceCandidates } from '../services/placeSuggestionService.js';
+import { searchManualPlaces } from '../services/manualPlaceSearchService.js';
 
 export async function getDestinationSuggestions(req, res) {
     const { region, days, budget, preferences } = parseAiPlannerInput(req.body);
@@ -66,48 +66,16 @@ export async function reviseAutoPlan(req, res) {
     res.json(revised);
 }
 
-function distanceKm(a, b) {
-    if (!a || !b) return Number.POSITIVE_INFINITY;
-    const lat1 = Number(a.latitude ?? a.lat), lon1 = Number(a.longitude ?? a.lng);
-    const lat2 = Number(b.latitude ?? b.lat), lon2 = Number(b.longitude ?? b.lng);
-    if (![lat1, lon1, lat2, lon2].every(Number.isFinite)) return Number.POSITIVE_INFINITY;
-    const rad = Math.PI / 180;
-    const x = (lon2 - lon1) * rad * Math.cos((lat1 + lat2) * rad / 2);
-    const y = (lat2 - lat1) * rad;
-    return Math.sqrt(x * x + y * y) * 6371;
-}
-
 export async function getManualPlaceSuggestions(req, res) {
     const body = req.body || {};
-    const query = String(body.query || '').trim();
-    if (query.length > 200) throw { status: 400, message: 'Yêu cầu gợi ý quá dài.' };
-    const dayItems = Array.isArray(body.dayItems) ? body.dayItems : [];
-    const previousDayItems = Array.isArray(body.previousDayItems) ? body.previousDayItems : [];
-    const pickPoint = items => [...items].reverse().find(item => Number.isFinite(Number(item?.latitude ?? item?.location?.latitude)) && Number.isFinite(Number(item?.longitude ?? item?.location?.longitude)));
-    const suppliedAnchor = pickPoint([body.anchor].filter(Boolean));
-    const anchor = pickPoint(dayItems) || pickPoint(previousDayItems) || suppliedAnchor || null;
-    const region = String(body.destination || '').trim();
-    const pattern = `%${region || ''}%`;
-    const rows = await import('../config/db.js').then(({ default: prisma }) => prisma.$queryRaw`
-        SELECT l.id, l.name, l.address, l.region, l.city, l.province, l.category, l.subcategory, l.latitude, l.longitude, l.rating, l.tags, l.image_url, l.suggested_duration, COALESCE(lr.rank_position, 999999) AS rank_position
-        FROM locations l LEFT JOIN location_ranks lr ON lr.location_id = l.id
-        WHERE (l.country = 'Vietnam' OR l.country IS NULL)
-          AND (${region} = '' OR l.region LIKE ${pattern} OR l.city LIKE ${pattern} OR l.province LIKE ${pattern})
-        ORDER BY l.updated_at DESC, l.id DESC LIMIT 300
-    `);
-    const existingIds = new Set(dayItems.map(item => String(item?.locationId || item?.id || item?.location?.id)).filter(Boolean));
-    const mapped = rows
-        .map(row => ({
-            id: row.id?.toString(), name: row.name, address: row.address, region: row.region, city: row.city, province: row.province,
-            category: row.category, subcategory: row.subcategory, latitude: Number(row.latitude), longitude: Number(row.longitude),
-            rating: row.rating == null ? null : Number(row.rating), tags: row.tags || [], imageUrl: row.image_url, suggestedDuration: row.suggested_duration, rank: Number(row.rank_position) < 999999 ? Number(row.rank_position) : null,
-            distanceKm: distanceKm(anchor, row)
-        }))
-        .filter(item => !existingIds.has(item.id));
-    // Relevance is evaluated before distance/rank/rating. Missing rank/rating remain valid candidates.
-    const suggestions = rankPlaceCandidates(mapped, query)
-        .slice(0, 20);
-    res.json({ anchor: anchor ? { latitude: Number(anchor.latitude ?? anchor.lat), longitude: Number(anchor.longitude ?? anchor.lng) } : null, suggestions });
+    const query = typeof body.query === 'string' ? body.query.trim() : '';
+    if (!query || query.length > 200) throw { status: 400, message: 'Mô tả phải có từ 1 đến 200 ký tự.' };
+    res.json(await searchManualPlaces({
+        query,
+        dayItems: Array.isArray(body.dayItems) ? body.dayItems : [],
+        previousDayItems: Array.isArray(body.previousDayItems) ? body.previousDayItems : [],
+        expandScope: body.expandScope === true
+    }));
 }
 
 export async function reviseTrip(req, res) {

@@ -16,7 +16,7 @@ const assistantCompleted = new Map();
 const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
 const travelTerms = /du lịch|đi chơi|đi đâu|địa điểm|thời tiết|mưa|nắng|nhiệt độ|dự báo|đà lạt|đà nẵng|hội an|phú quốc|hà nội|hồ chí minh|sài gòn|ăn uống|quán|nhà hàng|hải sản|lịch trình|tham quan|check[- ]?in|khách sạn|mùa nào|cuối tuần|bản tin|đi mấy ngày|ngày mai|hôm nay|ở đó|tại đó|xuất phát|khởi hành/i;
 const blockedTerms = /chính trị|bầu cử|vũ khí|hack|mật khẩu|chẩn đoán bệnh|đầu tư chứng khoán|cờ bạc/i;
-const publicCountryFilter = { OR: [{ country: 'Vietnam' }, { country: null }] };
+export const publicCountryFilter = { OR: [{ country: 'Vietnam' }, { country: null }] };
 
 function keyFor(req) { return req.user?.id ? `user:${req.user.id}` : `ip:${req.ip || 'unknown'}`; }
 function getSession(key) {
@@ -276,7 +276,8 @@ async function findPublicPlaces(question, context, fields = {}) {
         return rows.sort((a, b) => Number(b.rating ?? -1) - Number(a.rating ?? -1)).slice(0, 6);
     } catch { return []; }
 }
-function distanceKm(latitude1, longitude1, latitude2, longitude2) {
+export function distanceKm(latitude1, longitude1, latitude2, longitude2) {
+    if ([latitude1, longitude1, latitude2, longitude2].some(value => value == null || value === '')) return null;
     const values = [latitude1, longitude1, latitude2, longitude2].map(Number);
     if (values.some(value => !Number.isFinite(value))) return null;
     const [lat1, lon1, lat2, lon2] = values;
@@ -286,8 +287,8 @@ function distanceKm(latitude1, longitude1, latitude2, longitude2) {
     const a = Math.sin(deltaLat / 2) ** 2 + Math.cos(radians(lat1)) * Math.cos(radians(lat2)) * Math.sin(deltaLon / 2) ** 2;
     return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
-function normalizedSearchText(value) { return normalizeLocationText(value).replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim(); }
-function candidateHasAlias(row, query) {
+export function normalizedSearchText(value) { return normalizeLocationText(value).replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim(); }
+export function candidateHasAlias(row, query) {
     const wanted = normalizedSearchText(query);
     const raw = row.raw_json;
     const values = [];
@@ -311,6 +312,10 @@ async function findLandmarkCandidates(query) {
         return (rows || []).filter(row => normalizedSearchText(row.name) === wanted || candidateHasAlias(row, query) || [row.address, row.city, row.district, row.province, row.region].some(value => normalizedSearchText(value).includes(wanted)));
     } catch { return []; }
 }
+export function nearbyPlaceRadiusKm() {
+    const configured = Number(process.env.ASSISTANT_NEARBY_RADIUS_KM);
+    return Number.isFinite(configured) && configured > 0 ? configured : 5;
+}
 async function findNearbyPlaces(anchor, fields = {}, question = '') {
     if (!anchor) return { kind: 'missing', rows: [] };
     const exact = anchor.exactCandidates || [];
@@ -331,7 +336,7 @@ async function findNearbyPlaces(anchor, fields = {}, question = '') {
             select: { id: true, name: true, address: true, city: true, district: true, province: true, region: true, category: true, description: true, estimated_cost: true, suggested_duration: true, rating: true, image_url: true, tags: true, latitude: true, longitude: true },
             take: 500
         });
-        const radiusKm = Number(process.env.ASSISTANT_NEARBY_RADIUS_KM || 5);
+        const radiusKm = nearbyPlaceRadiusKm();
         const nearby = rows.filter(row => String(row.id) !== String(landmark.id)).map(row => ({ ...row, distanceKm: distanceKm(latitude, longitude, row.latitude, row.longitude) })).filter(row => row.distanceKm != null && row.distanceKm <= radiusKm).sort((a, b) => a.distanceKm - b.distanceKm || Number(b.rating ?? -1) - Number(a.rating ?? -1)).slice(0, 6);
         return { kind: 'landmark', landmark, rows: nearby };
     } catch { return { kind: 'error', landmark, rows: [] }; }
@@ -353,7 +358,7 @@ async function findAreaParents(area) {
 function comparableAreaLabel(value) {
     return normalizeLocationText(value).replace(/^(tp\.?|thanh pho)\s+/, '').replace(/\bhcm\b/g, 'ho chi minh').replace(/\bsai gon\b/g, 'ho chi minh');
 }
-function areaParentMatches(requested, candidate) {
+export function areaParentMatches(requested, candidate) {
     if (!requested || !candidate) return false;
     const wanted = comparableAreaLabel(requested);
     const actual = comparableAreaLabel(candidate);
@@ -466,6 +471,16 @@ function extractAreaParent(question) {
     return normalizedText(match?.[1] || match?.[2]);
 }
 function isUnqualifiedAdministrativeArea(area) { return /^(?:quận|huyện|thị xã|thành phố)\s+[^,.;!?]+$/i.test(String(area || '').trim()); }
+function parsePlaceThreshold(value, withUnit = false) {
+    if (!value || !Number.isFinite(value.amount) || value.amount < 0
+        || !['lt', 'lte', 'gt', 'gte', 'eq'].includes(value.operator)) return null;
+    const threshold = { amount: value.amount, operator: value.operator, required: value.required !== false };
+    if (withUnit) {
+        threshold.currency = normalizedText(value.currency, 8)?.toUpperCase() || null;
+        threshold.unit = normalizedText(value.unit, 32)?.toLowerCase() || null;
+    }
+    return threshold;
+}
 function parseAnalysis(text) {
     try {
         const json = text.match(/\{[\s\S]*\}/)?.[0];
@@ -477,12 +492,40 @@ function parseAnalysis(text) {
         const fields = topic === 'weather'
             ? { place: sanitizeAnalyzedPlace(raw.place), date: normalizedDate(raw.date), dateRange: raw.dateRange && typeof raw.dateRange === 'object' ? { start: normalizedDate(raw.dateRange.start), end: normalizedDate(raw.dateRange.end) } : null, hour: normalizedHour(raw.hour), missing: normalizedList(raw.missing || value.missing, 5) }
             : topic === 'place'
-                ? { area: normalizedText(raw.area), city: normalizedText(raw.city || raw.parentCity), province: normalizedText(raw.province || raw.parentProvince), landmarkQuery: normalizedText(raw.landmarkQuery || raw.landmark || raw.nearbyTarget), spatialRelation: ['near', 'inside'].includes(raw.spatialRelation) ? raw.spatialRelation : null, placeName: normalizedText(raw.placeName), category: normalizedText(raw.category, 80), purpose: normalizedText(raw.purpose, 160), criteria: normalizedList(raw.criteria), missing: normalizedList(raw.missing || value.missing, 5) }
+                ? {
+                    area: normalizedText(raw.area),
+                    city: normalizedText(raw.city || raw.parentCity),
+                    province: normalizedText(raw.province || raw.parentProvince),
+                    landmarkQuery: normalizedText(raw.landmarkQuery || raw.landmark || raw.nearbyTarget),
+                    landmarkAddress: normalizedText(raw.landmarkAddress),
+                    spatialRelation: ['near', 'inside'].includes(raw.spatialRelation) ? raw.spatialRelation : null,
+                    placeName: normalizedText(raw.placeName, 120),
+                    category: normalizedText(raw.category, 80),
+                    purpose: normalizedText(raw.purpose, 160),
+                    criteria: normalizedList(raw.criteria),
+                    requiredCriteria: normalizedList(raw.requiredCriteria),
+                    budgets: (Array.isArray(raw.budgets) ? raw.budgets : []).slice(0, 8)
+                        .map(value => parsePlaceThreshold(value, true)).filter(Boolean),
+                    rating: parsePlaceThreshold(raw.rating),
+                    preferHighRating: raw.preferHighRating === true,
+                    missing: normalizedList(raw.missing || value.missing, 5)
+                }
                 : { destination: normalizedText(raw.destination || raw.place), departure: normalizedText(raw.departure), startDate: normalizedDate(raw.startDate || raw.date), totalDays: Number.isInteger(raw.totalDays) && raw.totalDays > 0 && raw.totalDays <= 365 ? raw.totalDays : null, travelerCount: Number.isInteger(raw.travelerCount) && raw.travelerCount > 0 && raw.travelerCount <= 100 ? raw.travelerCount : null, budget: Number.isFinite(raw.budget) ? raw.budget : null, budgetPerPerson: Number.isFinite(raw.budgetPerPerson) ? raw.budgetPerPerson : null, interests: normalizedList(raw.interests), selectedPlaces: normalizedList(raw.selectedPlaces), missing: normalizedList(raw.missing || value.missing, 5) };
         return { topic, intent: legacyIntent, fields, place: fields.place || fields.area || fields.destination || null, date: fields.date || fields.startDate || null, hour: fields.hour ?? null, budget: fields.budget ?? null, travelerCount: fields.travelerCount ?? null, departure: fields.departure || null, missing: fields.missing };
     } catch { return null; }
 }
-async function analyzeQuestion(question, session, requestId) {
+const placeAnalysisInstructions = [
+    'place fields: area, placeName, landmarkQuery, landmarkAddress, spatialRelation (near|inside|null), city, province, category, purpose, criteria[], requiredCriteria[], budgets[], rating, preferHighRating, missing[].',
+    'Dùng criteria cho ưu tiên và requiredCriteria cho điều kiện bắt buộc khác.',
+    'Mỗi budget có {amount, operator, currency, unit, required}. operator là lt|lte|gt|gte|eq. Giữ ngưỡng nghiêm ngặt (dưới là lt, tối đa là lte) và giữ các ngưỡng nếu có khoảng.',
+    'Chuẩn hóa số tiền sang đơn vị gốc, currency theo ISO, unit person|total|night|ticket hoặc đơn vị được nêu, null nếu chưa rõ.',
+    'rating có {amount, operator, required} khi có ngưỡng số trên thang 5, hoặc null. Dùng preferHighRating cho ưu tiên đánh giá cao.',
+    'Với mục đích chung như check-in chỉ điền purpose. Điền area cho phạm vi hành chính, city/province cho khu vực cha; chỉ lấy các khu vực có trong câu.',
+    'Dùng near khi người dùng muốn tìm quanh một mốc; landmarkQuery chỉ là tên mốc. Đưa số nhà, đường hoặc phần địa chỉ để phân biệt mốc vào landmarkAddress nếu người dùng có nêu.',
+    'Không tự tạo tọa độ, ID, tên địa điểm hoặc dữ liệu riêng. Để null khi chưa xác định.'
+].join(' ');
+
+async function analyzeQuestion(question, session, requestId, manualPlaceSearch = false) {
     const fallbackIntent = isRainContingencyQuestion(question) ? 'place' : isWeatherQuestion(question) ? 'weather' : isSeasonQuestion(question) ? 'season' : isPlaceQuestion(question) ? 'place' : isPlanQuestion(question) ? 'plan' : 'clarification';
     const fallbackTopic = topicFromIntent(fallbackIntent);
     const fallbackFields = fallbackTopic === 'weather'
@@ -492,12 +535,18 @@ async function analyzeQuestion(question, session, requestId) {
             : { destination: extractPlace(question), departure: extractDeparture(question), startDate: extractDate(question), totalDays: extractDurationDays(question), travelerCount: extractTravelerCount(question), budget: extractBudget(question), budgetPerPerson: null, interests: [], selectedPlaces: [], missing: [] };
     const fallback = { topic: fallbackTopic, intent: fallbackIntent, fields: fallbackFields, place: fallbackFields.place || fallbackFields.area || fallbackFields.destination || null, date: fallbackFields.date || fallbackFields.startDate || null, hour: fallbackFields.hour ?? null, budget: fallbackFields.budget ?? null, travelerCount: fallbackFields.travelerCount ?? null, departure: fallbackFields.departure || null, missing: [] };
     const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
-    if (!apiKey) return fallback;
+    if (!apiKey) return manualPlaceSearch ? { analysisError: true } : fallback;
     try {
-        const { data } = await callGemini(geminiUrl(apiKey), { systemInstruction: { parts: [{ text: 'Phân tích câu hỏi du lịch theo hai bước logic trong cùng một JSON: (1) xác định topic là weather, place, plan, out_of_scope hoặc clarification; (2) chỉ trích xuất fields thuộc topic đó. Trả JSON một dòng theo schema: {"topic":"weather|place|plan|out_of_scope|clarification","fields":{...}}. weather fields: place, date YYYY-MM-DD hoặc null, dateRange {start,end} hoặc null, hour 0-23 hoặc null, missing[]. place fields: area, placeName, landmarkQuery, spatialRelation (near|inside|null), city, province, category, purpose, criteria[], missing[]. Với quan hệ gần, landmarkQuery chỉ là tên/cụm từ người dùng nêu; không tự tạo tọa độ, ID, danh mục, tên địa điểm hoặc dữ liệu riêng; để null khi chưa xác định.' }] }, contents: [...session.history.slice(-6), { role: 'user', parts: [{ text: question }] }] }, 8000, 'analysis', requestId);
+        const { data } = await callGemini(geminiUrl(apiKey), { systemInstruction: { parts: [{ text: (manualPlaceSearch ? 'Đây là ô tìm địa điểm trong lịch trình. Phân loại yêu cầu tìm địa điểm là place, kể cả khi thiếu phạm vi. Dùng category cụ thể như cafe, restaurant hoặc museum. ' : '') + 'Phân tích câu hỏi du lịch theo hai bước logic trong cùng một JSON: (1) xác định topic là weather, place, plan, out_of_scope hoặc clarification; (2) chỉ trích xuất fields thuộc topic đó. Trả JSON một dòng theo schema: {"topic":"weather|place|plan|out_of_scope|clarification","fields":{...}}. weather fields: place, date YYYY-MM-DD hoặc null, dateRange {start,end} hoặc null, hour 0-23 hoặc null, missing[]. ' + placeAnalysisInstructions }] }, contents: [...session.history.slice(-6), { role: 'user', parts: [{ text: question }] }] }, 8000, 'analysis', requestId);
         const parsed = parseAnalysis(data?.candidates?.[0]?.content?.parts?.map(part => part.text || '').join(''));
         return parsed || { ...fallback, analysisError: true };
     } catch (error) { return { ...fallback, analysisError: true, analysisRetryable: isRetryableGeminiError(error) }; }
+}
+export async function analyzeManualPlaceQuery(question) {
+    assertInput(question);
+    const analysis = await analyzeQuestion(question, { history: [] }, null, true);
+    if (analysis.analysisError) throw { status: 503, message: 'Chưa thể phân tích mô tả. Vui lòng thử lại.' };
+    return analysis;
 }
 async function processAssistant(req, question, incomingContext = {}, requestId = null) {
     assertInput(question);
