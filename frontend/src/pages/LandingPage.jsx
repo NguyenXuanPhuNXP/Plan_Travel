@@ -194,7 +194,12 @@ export default function LandingPage() {
         <div className="landing-header-actions">
           <Link className="landing-login" to={user ? '/dashboard' : '/login'}>{user ? 'Chuyến đi của tôi' : 'Đăng nhập'}</Link>
           <Link className="landing-button landing-header-cta" to="/planner">Lên lịch trình <ArrowUpRight size={18} aria-hidden="true" /></Link>
-          <details ref={menuRef} className="landing-mobile-menu" onKeyDown={event => { if (event.key === 'Escape') closeMenu(); }}>
+          <details ref={menuRef} className="landing-mobile-menu" onKeyDown={event => {
+            if (event.key === 'Escape' && event.currentTarget.open) {
+              closeMenu();
+              event.currentTarget.querySelector('summary')?.focus();
+            }
+          }}>
             <summary aria-label="Mở menu điều hướng"><Menu size={25} aria-hidden="true" /></summary>
             <nav aria-label="Điều hướng di động" onClick={closeMenu}>
               <a href="#diem-den">Điểm đến</a>

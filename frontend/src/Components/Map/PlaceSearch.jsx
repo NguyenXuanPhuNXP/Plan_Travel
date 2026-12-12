@@ -1,10 +1,12 @@
-import { useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Search, MapPin, Loader2 } from 'lucide-react';
 import { searchTripPlaces } from '../../services/tripPlaceSearch';
 import './PlaceSearch.css';
 
 export default function PlaceSearch({ onSelect, context = '', placeholder = 'Nhập điểm đến…', searchPlaces = searchTripPlaces }) {
   const listId = useId();
+  const inputRef = useRef(null);
+  const containerRef = useRef(null);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -12,6 +14,15 @@ export default function PlaceSearch({ onSelect, context = '', placeholder = 'Nh�
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const [request, setRequest] = useState(0);
+  const close = useCallback(() => { setOpen(false); setLoading(false); setActive(-1); }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    const onOutside = event => { if (!containerRef.current?.contains(event.target)) close(); };
+    document.addEventListener('pointerdown', onOutside);
+    return () => document.removeEventListener('pointerdown', onOutside);
+  }, [close, open]);
+
   useEffect(() => {
     if (!open || query.trim().length < 2) return;
     const controller = new AbortController();
@@ -28,20 +39,32 @@ export default function PlaceSearch({ onSelect, context = '', placeholder = 'Nh�
     }, 350);
     return () => { clearTimeout(timer); controller.abort(); };
   }, [query, context, open, request, searchPlaces]);
-  const select = place => { setOpen(false); setLoading(false); setQuery(place.name); setResults([]); setMessage(''); onSelect(place); };
-  return <div className="trip-place-search">
-    <form onSubmit={event => { event.preventDefault(); setOpen(true); setRequest(value => value + 1); }}>
+  const expanded = open && results.length > 0;
+  useEffect(() => {
+    if (expanded && active >= 0) document.getElementById(`${listId}-${active}`)?.scrollIntoView({ block: 'nearest' });
+  }, [active, expanded, listId]);
+
+  const select = place => { inputRef.current?.focus({ preventScroll: true }); close(); setQuery(place.name); setMessage(''); onSelect(place); };
+  return <div className="trip-place-search" ref={containerRef}
+    onBlur={event => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) close(); }}>
+    <form onSubmit={event => {
+      event.preventDefault();
+      if (!open) { setResults([]); setMessage(''); }
+      setOpen(true);
+      setRequest(value => value + 1);
+    }}>
       <Search size={17} />
-      <input aria-label={placeholder} role="combobox" aria-autocomplete="list" aria-expanded={open && results.length > 0} aria-controls={listId} aria-activedescendant={active >= 0 ? `${listId}-${active}` : undefined}
+      <input ref={inputRef} aria-label={placeholder} role="combobox" aria-autocomplete="list" aria-expanded={expanded} aria-controls={listId} aria-activedescendant={expanded && active >= 0 ? `${listId}-${active}` : undefined}
         autoComplete="off" placeholder={placeholder} value={query} onChange={event => { setQuery(event.target.value); setOpen(true); setLoading(false); setResults([]); setActive(-1); setMessage(''); }}
         onKeyDown={event => {
-          if (event.key === 'Escape') { setOpen(false); setLoading(false); }
-          if (open && results.length && ['ArrowDown', 'ArrowUp'].includes(event.key)) { event.preventDefault(); setActive(index => (index + (event.key === 'ArrowDown' ? 1 : -1) + results.length) % results.length); }
+          if (event.key === 'Escape' && open) { event.stopPropagation(); close(); }
+          if (expanded && event.key === 'ArrowDown') { event.preventDefault(); setActive(index => (index + 1) % results.length); }
+          if (expanded && event.key === 'ArrowUp') { event.preventDefault(); setActive(index => index <= 0 ? results.length - 1 : index - 1); }
           if (open && event.key === 'Enter' && active >= 0 && results[active]) { event.preventDefault(); select(results[active]); }
         }} />
       <button type="submit" aria-label="Tìm địa điểm" disabled={loading || query.trim().length < 2}>{loading ? <Loader2 size={17} className="animate-spin" /> : 'Tìm'}</button>
     </form>
     {open && message && <p role="status">{message}</p>}
-    {open && results.length > 0 && <ul id={listId} role="listbox" aria-label="Kết quả tìm địa điểm">{results.map((place, index) => <li key={place.id} id={`${listId}-${index}`} role="option" aria-selected={active === index}><button type="button" onClick={() => select(place)}><MapPin size={17} /><span><strong>{place.name}</strong><small>{place.address || place.region || 'Chưa có địa chỉ'}</small></span></button></li>)}</ul>}
+    <ul id={listId} role="listbox" aria-label="Kết quả tìm địa điểm" data-open={expanded} inert={!expanded}>{results.map((place, index) => <li key={place.id} id={`${listId}-${index}`} role="option" aria-selected={active === index}><button type="button" tabIndex={-1} onClick={() => select(place)}><MapPin size={17} /><span><strong>{place.name}</strong><small>{place.address || place.region || 'Chưa có địa chỉ'}</small></span></button></li>)}</ul>
   </div>;
 }
