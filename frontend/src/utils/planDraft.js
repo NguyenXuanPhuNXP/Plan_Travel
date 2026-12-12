@@ -1,3 +1,5 @@
+import { normalizeTripPreferences } from './tripPreferences.js';
+
 export const toLocalDateTime = value => {
   if (!value) return '';
   const date = new Date(value);
@@ -12,7 +14,7 @@ export const createPlanDraft = trip => ({
   departureTime: trip.departureTime || '08:00', maxStopsPerDay: trip.maxStopsPerDay || 8,
   startDate: toLocalDateTime(trip.startDate), endDate: toLocalDateTime(trip.endDate),
   totalDays: trip.totalDays || 1, travelerCount: trip.travelerCount || 1,
-  transportMode: trip.transportMode || '', description: trip.description || '',
+  transportMode: trip.transportMode || '', description: trip.description ?? trip.notes ?? '',
   status: ['draft', 'generated', 'completed', 'cancelled'].includes(trip.status) ? trip.status : 'draft',
   visibility: trip.visibility || 'private', budget: trip.budget ?? 0,
   costScope: trip.costScope || 'PERSON',
@@ -23,7 +25,7 @@ export const createPlanDraft = trip => ({
     const value = trip[`cost${key}`];
     return [`cost${key}`, value == null && trip.costEstimates?.unknownCategories?.includes(category) ? '' : value ?? 0];
   })),
-  preferences: Array.isArray(trip.preferences) ? trip.preferences.join(', ') : '',
+  preferences: normalizeTripPreferences(trip.preferences),
   items: (trip.items || []).map(item => ({
     ...item, key: String(item.id), customName: item.customName || '',
     displayName: item.location?.name || item.customName || 'Điểm dừng',
@@ -44,7 +46,6 @@ export const planPayload = (draft, trip, isOwner) => ({
   startCalendarDate: draft.startDate ? draft.startDate.slice(0, 10) : null,
   endCalendarDate: draft.endDate ? draft.endDate.slice(0, 10) : null,
   expectedUpdatedAt: trip.updatedAt,
-  preferences: draft.preferences.split(',').map(value => value.trim()).filter(Boolean),
   items: draft.items.map(item => ({ ...item, startTime: fromLocal(item.startTime), endTime: fromLocal(item.endTime) })),
   ...(isOwner ? { collaborators: draft.collaborators, visibility: draft.visibility } : { collaborators: undefined, visibility: undefined })
 });

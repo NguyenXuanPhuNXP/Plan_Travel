@@ -86,14 +86,13 @@
   white-space: nowrap;
   padding: 0.75rem 1.25rem;
   border: 0;
-  border-bottom: 3px solid transparent;
+  border-bottom: 2px solid transparent;
   background: transparent;
   color: var(--text-muted);
   font-family: inherit;
   font-size: 0.9rem;
   font-weight: 600;
   cursor: pointer;
-  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
   transition: all var(--transition-fast);
 }
 
@@ -212,6 +211,82 @@
   text-transform: uppercase;
   letter-spacing: 0.03em;
 }
+
+.plan-preference-picker {
+  width: min(100%, 22rem);
+  min-width: 0;
+  margin: 0 0 1rem;
+  padding: 0;
+  border: 0;
+}
+
+.plan-preference-picker legend {
+  margin-bottom: 0.4rem;
+  padding: 0;
+  color: var(--text-main);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.plan-preference-field {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 36px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+}
+
+.plan-preference-field:focus-within { border-color: var(--primary); }
+
+.plan-preference-tags {
+  display: flex;
+  flex: 1;
+  gap: 0.3rem;
+  min-width: 0;
+  margin: 0;
+  padding: 1px 3px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  list-style: none;
+}
+
+.plan-preference-tags::-webkit-scrollbar { display: none; }
+.plan-preference-tags li { flex-shrink: 0; }
+
+.plan-preference-tags button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-height: 28px;
+  padding: 0.15rem 0.5rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-full);
+  color: var(--text-main);
+  background: var(--bg-subtle);
+  font: inherit;
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+.plan-preference-tags button:hover { border-color: var(--text-muted); }
+.plan-editor .plan-preference-tags button:focus-visible { outline-offset: -2px; }
+.plan-preference-tags button svg { flex-shrink: 0; }
+.plan-editor .plan-preference-field select {
+  flex: none;
+  width: 7.5rem;
+  min-height: 32px;
+  padding: 0.2rem 0.4rem;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: 0.85rem;
+}
+
+.plan-editor .plan-preference-field select:only-child { flex: 1; }
+.plan-editor .plan-preference-field select:focus { box-shadow: none; }
+.plan-editor .plan-preference-tags + select { border-left: 1px solid var(--border-color); }
 
 .plan-editor input,
 .plan-editor select,
@@ -382,30 +457,6 @@
   cursor: pointer;
 }
 
-/* Cost Estimation Block */
-.plan-edit-estimate {
-  border-left: 4px solid var(--primary);
-  padding: 1.25rem 1.5rem;
-  margin-top: 1.5rem;
-  background: var(--primary-soft);
-  border-radius: 0 var(--radius-md) var(--radius-md) 0;
-}
-
-.plan-edit-estimate span {
-  font-size: 0.85rem;
-  font-weight: 600;
-  color: var(--text-muted);
-}
-
-.plan-edit-estimate strong {
-  display: block;
-  font-size: 1.75rem;
-  font-weight: 800;
-  color: var(--primary);
-  margin-top: 0.35rem;
-}
-
-.plan-edit-estimate p,
 .plan-edit-error {
   color: var(--accent-danger);
   font-size: 0.85rem;

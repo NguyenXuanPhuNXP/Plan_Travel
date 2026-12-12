@@ -174,72 +174,74 @@ const AdminPlans = () => {
         </div>
 
         <div className="card admin-panel">
-          <table className="admin-table">
-            <thead>
-              <tr>
-                <th>Kế hoạch</th>
-                <th>Người tạo</th>
-                <th>Trạng thái</th>
-                <th>Chia sẻ</th>
-                <th>Dữ liệu</th>
-                <th>Cập nhật</th>
-                <th>Thao tác</th>
-              </tr>
-            </thead>
-            <tbody>
-              {plans.map((plan) => (
-                <tr key={plan.id}>
-                  <td>
-                    <strong>{plan.name || 'Kế hoạch chưa đặt tên'}</strong>
-                    <div className="admin-muted-line">{plan.destination || plan.endLocation || plan.startLocation || '-'}</div>
-                  </td>
-                  <td>
-                    <strong>{plan.owner?.fullName || 'Không rõ'}</strong>
-                    <div className="admin-muted-line">{plan.owner?.email || '-'}</div>
-                  </td>
-                  <td>
-                    <span className={`admin-badge ${getStatusClass(plan.status)}`}>
-                      {STATUS_LABELS[plan.status] || plan.status || '-'}
-                    </span>
-                  </td>
-                  <td>
-                    <span className={`admin-badge ${getVisibilityClass(plan.visibility)}`}>
-                      {VISIBILITY_LABELS[plan.visibility] || plan.visibility || '-'}
-                    </span>
-                  </td>
-                  <td>
-                    <div>{plan.itemCount || 0} điểm dừng</div>
-                    <div className="admin-muted-line">{plan.collaboratorCount || 0} thành viên</div>
-                  </td>
-                  <td>{formatDate(plan.updatedAt)}</td>
-                  <td>
-                    <div className="admin-actions">
-                      <button className="btn btn-outline" onClick={() => handleOpenPlan(plan.id)} disabled={detailLoadingId === plan.id}>
-                        <Eye size={16} /> {detailLoadingId === plan.id ? 'Đang mở...' : 'Xem'}
-                      </button>
-                      <button className="btn btn-danger" onClick={() => handleDeletePlan(plan.id)}>
-                        <Trash2 size={16} /> Xóa
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-              {!loading && plans.length === 0 && (
+          <div className="admin-table-scroll">
+            <table className="admin-table">
+              <thead>
                 <tr>
-                  <td colSpan={7} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>
-                    Không có kế hoạch nào phù hợp.
-                  </td>
+                  <th>Kế hoạch</th>
+                  <th>Người tạo</th>
+                  <th>Trạng thái</th>
+                  <th>Chia sẻ</th>
+                  <th>Dữ liệu</th>
+                  <th>Cập nhật</th>
+                  <th>Thao tác</th>
                 </tr>
-              )}
-              {loading && (
-                <tr>
-                  <td colSpan={7} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>
-                    Đang tải kế hoạch...
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {plans.map((plan) => (
+                  <tr key={plan.id}>
+                    <td>
+                      <strong>{plan.name || 'Kế hoạch chưa đặt tên'}</strong>
+                      <div className="admin-muted-line">{plan.destination || plan.endLocation || plan.startLocation || '-'}</div>
+                    </td>
+                    <td>
+                      <strong>{plan.owner?.fullName || 'Không rõ'}</strong>
+                      <div className="admin-muted-line">{plan.owner?.email || '-'}</div>
+                    </td>
+                    <td>
+                      <span className={`admin-badge ${getStatusClass(plan.status)}`}>
+                        {STATUS_LABELS[plan.status] || plan.status || '-'}
+                      </span>
+                    </td>
+                    <td>
+                      <span className={`admin-badge ${getVisibilityClass(plan.visibility)}`}>
+                        {VISIBILITY_LABELS[plan.visibility] || plan.visibility || '-'}
+                      </span>
+                    </td>
+                    <td>
+                      <div>{plan.itemCount || 0} điểm dừng</div>
+                      <div className="admin-muted-line">{plan.collaboratorCount || 0} thành viên</div>
+                    </td>
+                    <td>{formatDate(plan.updatedAt)}</td>
+                    <td>
+                      <div className="admin-actions">
+                        <button className="btn btn-outline" onClick={() => handleOpenPlan(plan.id)} disabled={detailLoadingId === plan.id}>
+                          <Eye size={16} /> {detailLoadingId === plan.id ? 'Đang mở...' : 'Xem'}
+                        </button>
+                        <button className="btn btn-danger" onClick={() => handleDeletePlan(plan.id)}>
+                          <Trash2 size={16} /> Xóa
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+                {!loading && plans.length === 0 && (
+                  <tr>
+                    <td colSpan={7} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>
+                      Không có kế hoạch nào phù hợp.
+                    </td>
+                  </tr>
+                )}
+                {loading && (
+                  <tr>
+                    <td colSpan={7} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>
+                      Đang tải kế hoạch...
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
 
         {selectedPlan && (

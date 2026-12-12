@@ -175,5 +175,5 @@
 .friend-item:has(.friend-profile-link) { gap: 8px; }
 .friend-profile-link { min-width: 0; min-height: 44px; overflow-wrap: anywhere; }
 .friend-profile-link .friend-avatar { flex: none; }
-.friend-profile-link .friend-name { text-decoration: underline; text-underline-offset: 3px; }
+.friend-profile-link:hover .friend-name { color: var(--primary-hover); }
 .friend-item:has(.friend-profile-link) .friend-actions { flex: none; }

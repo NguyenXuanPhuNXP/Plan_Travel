@@ -6,7 +6,8 @@
 .explore-highlights strong { font-size: 18px; }
 .explore-highlights li p { font-size: 16px; margin-top: 4px; }
 .explore-highlights li a { width: 44px; height: 44px; display: grid; place-items: center; flex-shrink: 0; color: var(--forest); background: white; }
-.explore-highlight-source { font-size: 14px; text-decoration: underline; text-underline-offset: 4px; }
+.explore-highlight-source { font-size: 14px; font-weight: 600; }
+.explore-highlight-source:hover { color: var(--primary-hover); }
 
 /* ==========================================
    EXPLORE PAGE - Premium Design

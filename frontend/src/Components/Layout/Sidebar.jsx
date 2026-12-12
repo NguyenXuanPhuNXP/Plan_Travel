@@ -42,16 +42,16 @@ const Sidebar = () => {
 
   const profileItems = [
     { icon: User, label: 'Hồ sơ cá nhân', path: '/profile' },
-    { icon: Store, label: user?.role === 2 || user?.role === 'business' ? 'Quản lý cơ sở' : 'Đăng ký Business', path: user?.role === 2 || user?.role === 'business' ? '/business' : '/business/registration' },
+    ...(isBusiness ? [] : [{ icon: Store, label: 'Đăng ký Business', path: '/business/registration' }]),
   ];
 
   const isMenuItemActive = (item) => {
     const path = location.pathname;
     if (item.key === 'dashboard') return path === '/dashboard';
-    if (item.key === 'business-dashboard') return path === '/business';
+    if (item.key === 'business-dashboard') return path === '/business' || /^\/business\/[^/]+\/edit$/.test(path);
     if (item.key === 'business-reviews') return path === '/business/reviews';
     if (item.key === 'business-reports') return path === '/business/reports';
-    if (item.key === 'business-registration') return path === '/business/registration' || path.endsWith('/edit');
+    if (item.key === 'business-registration') return path === '/business/registration';
     if (item.key === 'planner-manual') return path === '/planner/map' || path === '/planner/manual';
     if (item.key === 'planner-ai') return path === '/planner' || path === '/ai-planner';
     return item.matchStartsWith?.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
@@ -105,7 +105,7 @@ const Sidebar = () => {
               className={({ isActive }) => `sidebar-link ${isActive ? 'active' : ''}`}
             >
               <Shield size={18} className="sidebar-link-icon" style={{ color: 'var(--primary)' }} />
-              <span style={{ fontWeight: 600 }}>Admin Dashboard</span>
+              <span>Trang quản trị</span>
             </NavLink>
           </nav>
         </div>
@@ -123,7 +123,6 @@ const Sidebar = () => {
           </Link>
         </div>
       </div>}
-      <a href="/images/credits.html" target="_blank" rel="noreferrer" className="sidebar-image-credits">Nguồn ảnh điểm đến</a>
     </aside>
   );
 };

@@ -4,6 +4,7 @@ import { AnimatePresence, motion, useInView, useMotionValueEvent, useReducedMoti
 import { ArrowDown, ArrowUpRight, Check, Compass, MapPin, Menu, Pause, Play } from 'lucide-react';
 import BrandLogo from '../Components/Common/BrandLogo';
 import { useAuth } from '../context/AuthContext';
+import { homeForRole } from '../utils/authRedirect';
 import { handleImageError } from '../utils/destinationImages';
 import './LandingPage.css';
 
@@ -113,7 +114,7 @@ function VietnamJourney() {
   );
 }
 
-function ClosingScene() {
+function ClosingScene({ plannerEntry, plannerLabel }) {
   const sceneRef = useRef(null);
   const reducedMotion = useReducedMotion();
   const { scrollYProgress } = useScroll({ target: sceneRef, offset: ['start end', 'end end'] });
@@ -128,7 +129,7 @@ function ClosingScene() {
           <motion.img style={reducedMotion ? undefined : { scale: imageScale }} src="/images/destinations/sa-pa.jpg" alt="Thung lũng và núi đồi Sa Pa" width="1600" height="900" loading="lazy" onError={handleImageError} />
         </motion.div>
         <div className="landing-closing-scrim" />
-        <div className="landing-closing-copy"><h2 id="closing-title" className="landing-reveal">Chuyến đi tới,<br />là của bạn.</h2><p>Một nơi mới. Những người thân quen.<br />Và một hành trình theo cách của riêng mình.</p><Link to="/planner" className="landing-button">Lên lịch trình <ArrowUpRight size={21} aria-hidden="true" /></Link></div>
+        <div className="landing-closing-copy"><h2 id="closing-title" className="landing-reveal">Chuyến đi tới,<br />là của bạn.</h2><p>Một nơi mới. Những người thân quen.<br />Và một hành trình theo cách của riêng mình.</p><Link {...plannerEntry} className="landing-button">{plannerLabel} <ArrowUpRight size={21} aria-hidden="true" /></Link></div>
       </div>
     </section>
   );
@@ -136,6 +137,18 @@ function ClosingScene() {
 
 export default function LandingPage() {
   const { user } = useAuth();
+  const accountHome = user ? homeForRole(user.role) : '/login';
+  const requiresTravelerAccount = Boolean(user) && accountHome !== '/dashboard';
+  const accountLabel = {
+    '/login': 'Đăng nhập',
+    '/dashboard': 'Chuyến đi của tôi',
+    '/business': 'Quản lý cơ sở',
+    '/admin': 'Trang quản trị',
+  }[accountHome];
+  const plannerEntry = (path = '/planner') => requiresTravelerAccount
+    ? { to: '/login', state: { from: path } }
+    : { to: path };
+  const plannerLabel = requiresTravelerAccount ? 'Đổi tài khoản để lên lịch trình' : 'Lên lịch trình';
   const heroRef = useRef(null);
   const videoRef = useRef(null);
   const menuRef = useRef(null);
@@ -192,8 +205,8 @@ export default function LandingPage() {
           <Link to="/community">Bản tin</Link>
         </nav>
         <div className="landing-header-actions">
-          <Link className="landing-login" to={user ? '/dashboard' : '/login'}>{user ? 'Chuyến đi của tôi' : 'Đăng nhập'}</Link>
-          <Link className="landing-button landing-header-cta" to="/planner">Lên lịch trình <ArrowUpRight size={18} aria-hidden="true" /></Link>
+          <Link className="landing-login" to={accountHome}>{accountLabel}</Link>
+          {!requiresTravelerAccount && <Link className="landing-button landing-header-cta" {...plannerEntry()}>{plannerLabel} <ArrowUpRight size={18} aria-hidden="true" /></Link>}
           <details ref={menuRef} className="landing-mobile-menu" onKeyDown={event => {
             if (event.key === 'Escape' && event.currentTarget.open) {
               closeMenu();
@@ -206,7 +219,8 @@ export default function LandingPage() {
               <a href="#lich-trinh">Lịch trình AI</a>
               <a href="#dong-hanh">Cùng đồng hành</a>
               <Link to="/community">Bản tin chuyến đi</Link>
-              <Link to={user ? '/dashboard' : '/login'}>{user ? 'Chuyến đi của tôi' : 'Đăng nhập'}</Link>
+              <Link {...plannerEntry()}>{plannerLabel}</Link>
+              <Link to={accountHome}>{accountLabel}</Link>
             </nav>
           </details>
         </div>
@@ -231,7 +245,7 @@ export default function LandingPage() {
             </h1>
             <div className="landing-hero-intro">
               <p>PlanTravel giúp bạn lên lịch trình bằng AI, chọn điểm đến và chuẩn bị chuyến đi cùng bạn bè.</p>
-              <Link className="landing-button" to="/planner">Lên lịch trình <ArrowUpRight size={21} aria-hidden="true" /></Link>
+              <Link className="landing-button" {...plannerEntry()}>{plannerLabel} <ArrowUpRight size={21} aria-hidden="true" /></Link>
             </div>
           </motion.div>
           <div className="landing-hero-bottom">
@@ -248,8 +262,8 @@ export default function LandingPage() {
           <div className="landing-scroll-words" aria-hidden="true"><p>Dọc miền Việt Nam</p></div>
           <div className="landing-destination-grid">
             {destinations.map(destination => (
-              <Link to={plannerLink(destination)} className={`landing-destination landing-destination-${destination.image}`} key={destination.name}>
-                <div className="landing-destination-photo landing-photo-reveal"><img src={`/images/destinations/${destination.image}.jpg`} alt={destination.detail + ' ở ' + destination.name} width="960" height="720" loading="lazy" onError={handleImageError} /><span className="landing-photo-action"><ArrowUpRight size={25} aria-hidden="true" /><span className="landing-sr-only">Lên lịch trình {destination.name}</span></span></div>
+              <Link {...plannerEntry(plannerLink(destination))} className={`landing-destination landing-destination-${destination.image}`} key={destination.name}>
+                <div className="landing-destination-photo landing-photo-reveal"><img src={`/images/destinations/${destination.image}.jpg`} alt={destination.detail + ' ở ' + destination.name} width="960" height="720" loading="lazy" onError={handleImageError} /><span className="landing-photo-action"><ArrowUpRight size={25} aria-hidden="true" /><span className="landing-sr-only">{plannerLabel} {destination.name}</span></span></div>
                 <div className="landing-destination-caption"><div><h3>{destination.name}</h3><p>{destination.detail}</p></div><span>{destination.days}</span></div>
               </Link>
             ))}
@@ -264,7 +278,7 @@ export default function LandingPage() {
             <div className="landing-destination-options" role="group" aria-label="Chọn điểm đến để xem lịch trình minh họa">
               {destinations.filter(destination => destination.stops).map(destination => <button type="button" key={destination.name} aria-pressed={selected.name === destination.name} onClick={() => setSelected(destination)}>{destination.name}</button>)}
             </div>
-            <Link to={plannerLink(selected)} className="landing-button landing-button-light">Lên lịch trình <ArrowUpRight size={20} aria-hidden="true" /></Link>
+            <Link {...plannerEntry(plannerLink(selected))} className="landing-button landing-button-light">{plannerLabel} <ArrowUpRight size={20} aria-hidden="true" /></Link>
             <p className="landing-planner-note">Chọn một điểm đến để xem trước hành trình.</p>
           </div>
           <div className="landing-plan-preview landing-photo-reveal" data-ui aria-live="polite" aria-atomic="true">
@@ -280,7 +294,7 @@ export default function LandingPage() {
           <div className="landing-together-intro">
             <h2 id="together-title" className="landing-reveal">Đi cùng nhau.<br />Nhẹ gánh lo.</h2>
             <p>Những điều cần cho chuyến đi, ở cùng một nơi. Để nhóm mình dành nhiều thời gian hơn cho những kỷ niệm.</p>
-            <Link to="/planner/map" className="landing-text-link">Hoặc tự tạo lịch trình trên bản đồ <ArrowUpRight size={19} aria-hidden="true" /></Link>
+            <Link {...plannerEntry('/planner/map')} className="landing-text-link">{requiresTravelerAccount ? 'Đổi tài khoản để lập lịch trên bản đồ' : 'Hoặc tự tạo lịch trình trên bản đồ'} <ArrowUpRight size={19} aria-hidden="true" /></Link>
           </div>
           <div className="landing-travel-stories">
             <article className="landing-travel-story"><div className="landing-story-photo landing-photo-reveal"><img src="/images/destinations/hoi-an.jpg" alt="Những ngôi nhà cổ bên dòng sông ở Hội An" width="960" height="720" loading="lazy" onError={handleImageError} /></div><div className="landing-reveal"><h3>Đi cùng nhau, dễ hơn.</h3><p>Mời bạn bè vào chuyến đi, chia sẻ lịch trình và trò chuyện cùng nhóm. Mọi người đều biết điểm hẹn tiếp theo.</p></div></article>
@@ -288,11 +302,11 @@ export default function LandingPage() {
           </div>
         </section>
 
-        <ClosingScene />
+        <ClosingScene plannerEntry={plannerEntry()} plannerLabel={plannerLabel} />
       </main>
 
       <footer className="landing-footer">
-        <div className="landing-footer-top"><Link to="/" className="landing-brand"><Compass size={27} strokeWidth={1.6} aria-hidden="true" /><span>Hẹn ở một hành trình mới.</span></Link><nav aria-label="Liên kết cuối trang"><a href="#diem-den">Điểm đến</a><Link to={user ? '/dashboard' : '/login'}>{user ? 'Chuyến đi của tôi' : 'Đăng nhập'}</Link><a href="/images/credits.html" target="_blank" rel="noreferrer">Nguồn ảnh & video</a></nav></div>
+        <div className="landing-footer-top"><Link to="/" className="landing-brand"><Compass size={27} strokeWidth={1.6} aria-hidden="true" /><span>Hẹn ở một hành trình mới.</span></Link><nav aria-label="Liên kết cuối trang"><a href="#diem-den">Điểm đến</a><Link to={accountHome}>{accountLabel}</Link></nav></div>
         <div className="landing-footer-wordmark" aria-hidden="true">PlanTravel</div>
         <div className="landing-footer-bottom"><span>© {new Date().getFullYear()} PlanTravel</span><span>Lên kế hoạch. Cùng nhau đi.</span></div>
       </footer>
