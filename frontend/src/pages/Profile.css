@@ -54,14 +54,14 @@
 .profile-itinerary-overlay { position: absolute; inset: 8px 8px auto auto; z-index: 1; display: flex; gap: 6px; }
 .profile-itinerary-overlay:has(details[open]) { z-index: 3; }
 .profile-itinerary-overlay > button, .profile-itinerary-menu summary { display: flex; justify-content: center; align-items: center; gap: 6px; min-height: 44px; padding: 0 11px; border-radius: 6px; background: rgb(16 27 23 / 88%); color: white; font: inherit; font-weight: 600; cursor: pointer; }
-.profile-itinerary-overlay > button:hover, .profile-itinerary-menu summary:hover { background: var(--forest); }
+.profile-itinerary-overlay > button:hover, .profile-itinerary-menu summary:hover, .profile-itinerary-menu[open] summary { background: var(--forest); }
 .profile-itinerary-menu { position: relative; }
 .profile-itinerary-menu summary { width: 44px; padding: 0; list-style: none; }
 .profile-itinerary-menu summary::-webkit-details-marker { display: none; }
-.profile-itinerary-menu-body { position: absolute; top: calc(100% + 6px); right: 0; width: 174px; display: grid; gap: 4px; padding: 10px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 8px; box-shadow: var(--shadow-md); }
-.profile-itinerary-menu-body label { display: grid; gap: 4px; font-size: .9rem; font-weight: 600; }
-.profile-itinerary-menu-body a { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; font-weight: 600; }
-.profile-itinerary-menu-body a:hover { text-decoration: underline; }
+.profile-itinerary-menu-body { position: absolute; top: calc(100% + var(--dropdown-gap)); right: 0; width: min(13rem, calc(100vw - 32px)); display: grid; gap: 2px; }
+.profile-itinerary-menu-body label { display: grid; gap: 4px; padding: 4px 5px; font-size: .9rem; font-weight: 600; }
+.profile-itinerary-menu-body a { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding: 0 8px; border-radius: var(--radius-sm); color: var(--forest); font-weight: 600; }
+.profile-itinerary-menu-body a:is(:hover, :focus-visible) { background: var(--forest-soft); }
 .profile-itinerary-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; color: var(--text-muted); font-size: .9rem; }
 .profile-itinerary-meta:empty { display: none; }
 .profile-itinerary-meta span + span::before { content: '·'; }

@@ -89,9 +89,9 @@
 .community-comment-menu summary { display: grid; place-items: center; list-style: none; width: 44px; height: 44px; border-radius: 6px; cursor: pointer; color: var(--forest); }
 .community-comment-menu summary::-webkit-details-marker { display: none; }
 .community-comment-menu summary:hover, .community-comment-menu[open] summary { background: var(--forest-soft); }
-.community-comment-menu-items { position: absolute; top: 100%; right: 0; z-index: 1; min-width: 172px; padding: 4px; border: 1px solid var(--border-color); border-radius: 8px; background: white; }
-.community-comment-menu-items button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 8px; text-align: left; color: var(--text-main); white-space: nowrap; }
-.community-comment-menu-items button:hover:not(:disabled) { background: var(--forest-soft); }
+.community-comment-menu-items { position: absolute; top: calc(100% + var(--dropdown-gap)); right: 0; z-index: 1; min-width: 172px; }
+.community-comment-menu-items button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 8px 10px; border-radius: var(--radius-sm); text-align: left; color: var(--forest); white-space: nowrap; transition: background-color 120ms ease; }
+.community-comment-menu-items button:is(:hover, :focus-visible):not(:disabled) { background: var(--forest-soft); }
 .community-like, .community-attach { position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; color: var(--text-main); font-size: 15px; }
 .community-like[aria-pressed="true"] { font-weight: 700; }
 .community-like[aria-pressed="true"] svg { fill: var(--forest-soft); stroke-width: 2.5; }

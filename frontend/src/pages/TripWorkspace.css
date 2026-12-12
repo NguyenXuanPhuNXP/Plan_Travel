@@ -23,7 +23,10 @@
 .trip-workspace .trip-details-hero-main { padding-right: 240px; }
 .trip-workspace .badge { color: var(--forest); background: var(--bg-subtle); border: 1px solid var(--border-color); }
 .trip-workspace .trip-details-hero-countdown { background: transparent; backdrop-filter: none; border: 0; padding: 0; }
-.trip-workspace-actions summary { display: flex; align-items: center; gap: 8px; width: fit-content; padding: 8px 0; color: var(--text-muted); cursor: pointer; font-size: 13px; list-style: none; }
+.trip-workspace-actions summary { display: flex; align-items: center; gap: 8px; width: fit-content; min-height: 44px; padding: 6px 10px; border-radius: var(--radius-sm); color: var(--forest); cursor: pointer; font-size: 14px; font-weight: 600; list-style: none; }
+.trip-workspace-actions summary::-webkit-details-marker { display: none; }
+.trip-workspace-actions summary:hover, .trip-workspace-actions[open] summary { background: var(--forest-soft); }
+.trip-workspace-actions summary svg { transition: transform var(--dropdown-enter) var(--dropdown-ease); }
 .trip-workspace-actions[open] summary svg { transform: rotate(90deg); }
 .trip-workspace .trip-details-hero-title { color: var(--text-main); font-size: 26px; text-shadow: none; margin: 0 0 8px; }
 .trip-workspace .trip-details-hero-route,

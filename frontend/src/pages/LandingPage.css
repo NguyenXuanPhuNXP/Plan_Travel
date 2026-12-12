@@ -194,14 +194,14 @@ html:has(.landing-page) { scroll-behavior: smooth; }
   .landing-login { display: none; }
   .landing-header { padding-top: 22px; padding-bottom: 22px; }
   .landing-header-actions { gap: 20px; }
-  .landing-mobile-menu { display: block; }
-  .landing-mobile-menu:not([open]) nav { display: none; }
-  .landing-header:has(.landing-mobile-menu[open]) { background: var(--lp-forest); }
-  .landing-mobile-menu summary { display: flex; align-items: center; justify-content: center; cursor: pointer; list-style: none; min-width: 44px; min-height: 44px; }
+  .landing-mobile-menu { display: block; position: relative; }
+  .landing-mobile-menu summary { display: flex; align-items: center; justify-content: center; cursor: pointer; list-style: none; min-width: 44px; min-height: 44px; border-radius: var(--radius-sm); -webkit-tap-highlight-color: transparent; }
   .landing-mobile-menu summary::-webkit-details-marker { display: none; }
-  .landing-mobile-menu nav { position: absolute; top: 100%; left: 0; right: 0; display: grid; padding: 12px var(--lp-space) 24px; background: var(--lp-forest); }
-  .landing-mobile-menu[open] summary { background: var(--lp-forest); }
-  .landing-mobile-menu nav a { padding: 13px 0; font-size: 18px; }
+  .landing-mobile-menu nav { position: absolute; top: calc(100% + var(--dropdown-gap)); inset-inline-end: 0; display: grid; width: min(16rem, calc(100vw - 32px)); max-height: calc(100dvh - 90px); overflow: auto; overscroll-behavior: contain; padding: 5px; border-radius: var(--radius-md); background: var(--lp-forest); box-shadow: var(--shadow-lg); }
+  .landing-mobile-menu summary:hover, .landing-mobile-menu[open] summary { background: var(--lp-forest); }
+  .landing-mobile-menu nav a { display: flex; align-items: center; min-height: 44px; padding: 6px 12px; border-radius: var(--radius-sm); font-size: 16px; font-weight: 600; }
+  .landing-mobile-menu nav a:is(:hover, :focus-visible) { background: #24473d; }
+  .landing-mobile-menu nav a:focus-visible { outline-offset: -2px; }
   .landing-hero { min-height: 800px; }
   .landing-hero h1 { font-size: clamp(68px, 11.5vw, 100px); }
   .landing-hero-intro { margin-left: 45px; }
