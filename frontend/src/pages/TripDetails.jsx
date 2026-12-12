@@ -21,6 +21,7 @@ import {
   StickyNote,
   CheckCircle,
   Clock,
+  ChevronDown,
   ChevronRight,
   ArrowLeft,
   Thermometer,
@@ -41,8 +42,8 @@ import {
   Search,
   Check,
   Edit3,
-  Info,
-  GripVertical
+  Sparkles,
+  Route
 } from 'lucide-react';
 import { format, differenceInCalendarDays, addDays } from 'date-fns';
 import { sharingService } from '../services/sharingService';
@@ -52,7 +53,8 @@ import { useNotifications } from '../context/NotificationContext';
 import './TripDetails.css';
 import './TripWorkspace.css';
 import { tripStatusLabel } from '../utils/tripStatus';
-import { itineraryDayStyle } from '../utils/itineraryDayColors';
+import { itineraryDayStyle, itineraryPinColor } from '../utils/itineraryDayColors';
+import { normalizeTripPreferences, tripPreferenceLabel } from '../utils/tripPreferences';
 import { completeItineraryDays } from '../utils/itineraryDays';
 import { destinationImage, handleImageError, DESTINATION_PLACEHOLDER } from '../utils/destinationImages';
 
@@ -61,6 +63,8 @@ import { destinationImage, handleImageError, DESTINATION_PLACEHOLDER } from '../
 const TripDetails = () => {
   const { id } = useParams();
   const editorRef = useRef(null);
+  const mapRef = useRef(null);
+  const weatherRef = useRef(null);
   const [liveDraft, setLiveDraft] = useState(null);
   const [showPackingPicker, setShowPackingPicker] = useState(false);
   const { getTripById, fetchTrips } = useTrips();
@@ -75,15 +79,14 @@ const TripDetails = () => {
   const [isLoadingTrip, setIsLoadingTrip] = useState(!trip);
   const [savedPackingItems, setPackingItems] = useState(trip?.packingItems || []);
   const packingItems = liveDraft?.packingItems || savedPackingItems;
+  const [collapsedDays, setCollapsedDays] = useState([]);
   const [selectedDayTab, setSelectedDayTab] = useState('all');
-  const [expandedDay, setExpandedDay] = useState(1);
-  const [workspaceTab, setWorkspaceTab] = useState('schedule');
-  const [mobileMap, setMobileMap] = useState(false);
+  const [mapDay, setMapDay] = useState('all');
   const [focusedLocation, setFocusedLocation] = useState(null);
   const [editingStopKey, setEditingStopKey] = useState(null);
   const [addingDay, setAddingDay] = useState(null);
   const [suggestionQuery, setSuggestionQuery] = useState('');
-  const [placeSuggestions, setPlaceSuggestions] = useState([]);
+  const [suggestionResult, setSuggestionResult] = useState(null);
   const [suggestionLoading, setSuggestionLoading] = useState(false);
   const suggestionRequestRef = useRef(0);
 
@@ -159,6 +162,7 @@ const TripDetails = () => {
       lng: hasValidCoords ? lng : null,
       hasRealCoords: hasValidCoords,
       image: source.image || source.imageUrl || DESTINATION_PLACEHOLDER,
+      rating: source.rating ?? loc.rating ?? undefined,
       suggestedDuration: source.suggestedDuration || null,
       estimatedCost: Number(source.estimatedCost || 0)
     };
@@ -232,17 +236,31 @@ const TripDetails = () => {
     }
   };
 
-  const activeDayTab = selectedDayTab === 'all' || groupedLocationsByDay.some(group => group.day === selectedDayTab)
-    ? selectedDayTab : groupedLocationsByDay[0]?.day ?? 1;
+  const activeMapDay = groupedLocationsByDay.some(group => group.day === mapDay) ? mapDay : 'all';
+  const mapDayGroups = activeMapDay === 'all'
+    ? groupedLocationsByDay
+    : groupedLocationsByDay.filter(group => group.day === activeMapDay);
+  const activeDayTab = groupedLocationsByDay.some(group => group.day === selectedDayTab) ? selectedDayTab : 'all';
   const visibleDayGroups = activeDayTab === 'all'
     ? groupedLocationsByDay
-    : groupedLocationsByDay.filter(dg => dg.day === activeDayTab);
+    : groupedLocationsByDay.filter(group => group.day === activeDayTab);
   const stopCount = groupedLocationsByDay.reduce((sum, group) => sum + group.items.length, 0);
-  const suggestionDay = activeDayTab === 'all' ? (expandedDay || 1) : activeDayTab;
+  const suggestionDay = activeDayTab === 'all' ? groupedLocationsByDay[0]?.day ?? 1 : activeDayTab;
+  const placeSuggestions = suggestionResult?.day === suggestionDay ? suggestionResult.places : [];
+  const selectDayTab = day => {
+    if (day === activeDayTab) return;
+    suggestionRequestRef.current += 1;
+    setSuggestionResult(null);
+    setSuggestionLoading(false);
+    setSelectedDayTab(day);
+    setMapDay(day);
+    setFocusedLocation(null);
+    setCollapsedDays(days => days.filter(collapsedDay => collapsedDay !== day));
+  };
   const requestPlaceSuggestions = async event => {
     event.preventDefault();
     const requestId = ++suggestionRequestRef.current;
-    setPlaceSuggestions([]);
+    setSuggestionResult(null);
     setToast('');
     setSuggestionLoading(true);
     try {
@@ -256,7 +274,7 @@ const TripDetails = () => {
         previousDayItems: previousGroup?.items.map(toItem) || [],
         anchor: { latitude: trip?.startLocationLatitude, longitude: trip?.startLocationLongitude }
       });
-      if (requestId === suggestionRequestRef.current) setPlaceSuggestions(result.suggestions || []);
+      if (requestId === suggestionRequestRef.current) setSuggestionResult({ day: suggestionDay, places: result.suggestions || [] });
     } catch (error) {
       if (requestId === suggestionRequestRef.current) setToast(error.response?.data?.message || 'Không thể lấy gợi ý địa điểm.');
     } finally {
@@ -264,9 +282,23 @@ const TripDetails = () => {
     }
   };
   const editingStop = groupedLocationsByDay.flatMap(group => group.items.map(entry => ({ ...entry, day: group.day }))).find(entry => String(entry.rawItem?.id || entry.rawItem?.key) === editingStopKey);
-  const openEditorSection = section => {
-    setWorkspaceTab(section === 'members' || section === 'costs' ? 'budget' : 'overview');
-    requestAnimationFrame(() => editorRef.current?.openSection(section));
+  const openEditorSection = section => editorRef.current?.openSection(section);
+  const addDayStop = (location, day) => {
+    const key = editorRef.current?.addStop(location, day);
+    if (key) setCollapsedDays(days => days.filter(collapsedDay => collapsedDay !== day));
+    return key;
+  };
+  const addSuggestedStop = place => {
+    if (!addDayStop(place, suggestionDay)) return;
+    setSuggestionResult(current => ({
+      day: suggestionDay,
+      places: (current?.places || []).filter(item => String(item.id) !== String(place.id))
+    }));
+  };
+  const locateStop = (loc, day) => {
+    setMapDay(day);
+    setFocusedLocation({ ...loc });
+    mapRef.current?.scrollIntoView({ block: 'nearest' });
   };
 
   useEffect(() => {
@@ -552,9 +584,12 @@ const TripDetails = () => {
     );
   }
 
+  const tripNotes = liveDraft?.description ?? trip.description ?? trip.notes ?? '';
+  const tripPreferences = normalizeTripPreferences(trip.preferences);
+
   return (
     <Layout className="trip-workspace-layout">
-      <div className={`trip-details-container trip-workspace trip-workspace-${workspaceTab} ${mobileMap ? 'trip-workspace-show-map' : ''}`}>
+      <div className="trip-details-container trip-workspace">
         {toast && (
           <div className="card" style={{ position: 'fixed', right: 20, top: 90, zIndex: 3000, padding: '0.75rem 1rem' }}>
             {toast}
@@ -616,10 +651,10 @@ const TripDetails = () => {
                 )}
               </div>
 
-              {Array.isArray(trip.preferences) && trip.preferences.length > 0 && (
+              {!canEditTrip && tripPreferences.length > 0 && (
                 <div className="trip-details-hero-prefs">
-                  {trip.preferences.map((p) => (
-                    <span key={p} className="trip-details-hero-pref-tag">#{p}</span>
+                  {tripPreferences.map(code => (
+                    <span key={code} className="trip-details-hero-pref-tag">{tripPreferenceLabel(code)}</span>
                   ))}
                 </div>
               )}
@@ -668,59 +703,16 @@ const TripDetails = () => {
           </div>
         </div>
 
-        <nav className="trip-workspace-tabs" aria-label="Nội dung kế hoạch">
-          {[
-            ['schedule', Clock, 'Lịch trình'],
-            ['overview', Info, 'Thông tin'],
-            ['budget', DollarSign, 'Lập ngân sách'],
-            ['packing', Briefcase, 'Chuẩn bị']
-          ].map(([key, Icon, label]) => <button key={key} type="button" aria-pressed={workspaceTab === key} className={workspaceTab === key ? 'active' : ''} onClick={() => setWorkspaceTab(key)}><Icon size={16} />{label}</button>)}
-        </nav>
-        {workspaceTab === 'schedule' && <button type="button" className="trip-workspace-map-toggle" aria-pressed={mobileMap} onClick={() => setMobileMap(!mobileMap)}><MapPin size={16} />{mobileMap ? 'Xem lịch trình' : 'Xem bản đồ'}</button>}
-
-        {/* Keep the editor mounted so drafts survive switching views. */}
-        {canEditTrip && <div className="card trip-details-edit-form-card" id="plan-editor">
-          <TripEdit embedded editorRef={editorRef} onDraftChange={setLiveDraft} onSaved={updated => { setDbTrip(updated); setPackingItems(updated.packingItems || []); setGroupMembers(null); }} />
-        </div>}
-        
-
-        {!canEditTrip && workspaceTab === 'budget' && <TripBudget plan={trip} memberCount={collaborators.length + 1} onMembersClick={openGroupModal} />}
-
         <div className="trip-details-grid">
           {/* Main Itinerary Column */}
           <div className="trip-details-main-column">
-            {/* Interactive Route Map */}
-            <div className="card trip-details-map-card">
-              {isEditingInfo && <div className="trip-details-map-header">
-                {isEditingInfo && (
-                  <div className="trip-details-map-actions">
-                    <button className="btn btn-primary" style={{ padding: '0.35rem 0.75rem', fontSize: '0.825rem' }} onClick={handleSaveTimeline}>Lưu lịch trình</button>
-                    <button className="btn btn-outline" style={{ padding: '0.35rem 0.75rem', fontSize: '0.825rem' }} onClick={() => setEditingLocations(locations.map(normalizeMapLoc))}>Khôi phục</button>
-                  </div>
-                )}
-              </div>}
-              <div className="trip-details-map-view">
-                <MapComponent
-                  selectedLocations={visibleDayGroups.flatMap(group => group.items.map((entry, index) => ({ ...entry.loc, day: group.day, stopNumber: index + 1 })))}
-                  startLocation={liveDraft?.startLocation ? { name: liveDraft.startLocation, latitude: liveDraft.startLocationLatitude, longitude: liveDraft.startLocationLongitude } : { name: trip.startLocation, latitude: trip.startLocationLatitude, longitude: trip.startLocationLongitude }}
-                  focusedLocation={focusedLocation}
-                  searchContext={liveDraft?.destination ?? trip.destination}
-                  numberMarkers
-                  showRoute={activeDayTab !== 'all'}
-                  suggestionLocations={placeSuggestions}
-                  onLocationAdd={canEditTrip ? location => { editorRef.current?.addStop(location, activeDayTab === 'all' ? expandedDay || 1 : activeDayTab); setPlaceSuggestions(current => current.filter(item => String(item.id) !== String(location.id))); } : undefined}
-                  onLocationRemove={canEditTrip ? key => editorRef.current?.removeStop(key) : undefined}
-                />
-              </div>
-            </div>
-
             {/* Timeline Section */}
             <div className="card trip-details-timeline-card-wrapper">
               <div className="trip-details-timeline-header">
                 <div>
-                  <h3 className="trip-details-timeline-title">
+                  <h2 className="trip-details-timeline-title">
                     <Clock size={20} color="var(--primary)" /> Lịch trình chi tiết
-                  </h3>
+                  </h2>
                   <p className="trip-details-timeline-subtitle">
                     {canEditTrip ? 'Tìm điểm đến cho từng ngày, kéo để sắp xếp thứ tự.' : 'Chọn một điểm dừng để xem vị trí trên bản đồ.'}
                   </p>
@@ -731,7 +723,7 @@ const TripDetails = () => {
                       type="button"
                       className={`trip-details-day-tab ${activeDayTab === 'all' ? 'active' : ''}`}
                       aria-pressed={activeDayTab === 'all'}
-                      onClick={() => setSelectedDayTab('all')}
+                      onClick={() => selectDayTab('all')}
                     >
                       Tất cả ngày ({stopCount})
                     </button>
@@ -742,7 +734,7 @@ const TripDetails = () => {
                         type="button"
                         className={`trip-details-day-tab ${activeDayTab === dg.day ? 'active' : ''}`}
                         aria-pressed={activeDayTab === dg.day}
-                        onClick={() => { suggestionRequestRef.current += 1; setPlaceSuggestions([]); setSelectedDayTab(dg.day); setExpandedDay(dg.day); setFocusedLocation(null); }}
+                        onClick={() => selectDayTab(dg.day)}
                       >
                         Ngày {dg.day} ({dg.items.length})
                       </button>
@@ -762,55 +754,74 @@ const TripDetails = () => {
                     </form>
                     <p id="trip-place-suggestion-help" className="trip-place-suggestion-help">Kết quả chỉ được thêm vào ngày đang chỉnh khi bạn bấm “Thêm”.</p>
                     {placeSuggestions.length > 0 && <div className="plan-edit-results">
-                      {placeSuggestions.map(place => <div className="plan-edit-result" key={place.id}><div><strong>{place.name}</strong><small>{place.address || place.city || 'Địa điểm trong khu vực'} {Number.isFinite(place.distanceKm) ? `· ${place.distanceKm.toFixed(1)} km` : ''}</small></div><button type="button" className="btn btn-primary" onClick={() => { editorRef.current?.addStop(place, suggestionDay); setPlaceSuggestions(current => current.filter(item => String(item.id) !== String(place.id))); }}><Plus size={14} /> Thêm</button></div>)}
+                      {placeSuggestions.map(place => <div className="plan-edit-result" key={place.id}><div><strong>{place.name}</strong><small>{place.address || place.city || 'Địa điểm trong khu vực'} {Number.isFinite(place.distanceKm) ? `· ${place.distanceKm.toFixed(1)} km` : ''}</small></div><button type="button" className="btn btn-primary" onClick={() => addSuggestedStop(place)}><Plus size={14} /> Thêm</button></div>)}
                     </div>}
                     {!suggestionLoading && suggestionQuery.trim() && placeSuggestions.length === 0 && <p className="trip-workspace-empty">Không có địa điểm phù hợp.</p>}
                   </div>
                 )}
-                <div className="trip-details-timeline-line" />
                 {visibleDayGroups.map((dayGroup) => (
-                  <div key={`day_${dayGroup.day}`} className="trip-details-day-group" style={itineraryDayStyle(dayGroup.day)}>
-                    <button type="button" className="trip-details-day-heading trip-day-toggle" aria-expanded={expandedDay === dayGroup.day} aria-controls={`trip-day-${dayGroup.day}`} onClick={() => setExpandedDay(current => current === dayGroup.day ? null : dayGroup.day)}>
-                      <span className="trip-details-day-tag">Ngày {dayGroup.day}</span>
+                  <section key={dayGroup.day} className="trip-details-day-group" aria-labelledby={`trip-day-${dayGroup.day}`}>
+                    <div className="trip-details-day-heading">
+                      <h3 id={`trip-day-${dayGroup.day}`}>Ngày {dayGroup.day}</h3>
                       <span className="trip-details-day-meta">
-                        {(liveDraft?.startDate || trip.startDate) && `${safeFormatDate(addDays(new Date(liveDraft?.startDate || trip.startDate), dayGroup.day - 1))} · `}
+                        {(liveDraft?.startDate || trip.startDate) && `${safeFormatDate(addDays(new Date(liveDraft?.startDate || trip.startDate), dayGroup.day - 1))} – `}
                         {dayGroup.items.length} điểm dừng
                       </span>
-                      <ChevronRight size={17} aria-hidden="true" />
-                    </button>
+                      <button
+                        type="button"
+                        className="trip-day-toggle"
+                        aria-label={`Danh sách điểm dừng ngày ${dayGroup.day}`}
+                        aria-expanded={!collapsedDays.includes(dayGroup.day)}
+                        aria-controls={`trip-day-stops-${dayGroup.day}`}
+                        onClick={() => setCollapsedDays(days => days.includes(dayGroup.day)
+                          ? days.filter(day => day !== dayGroup.day)
+                          : [...days, dayGroup.day])}
+                      >
+                        <ChevronDown size={20} aria-hidden="true" />
+                      </button>
+                    </div>
+                    {canEditTrip && (
+                      <div className="trip-day-actions">
+                        <button type="button" className="btn btn-outline" disabled title="Tính năng demo"><Sparkles size={16} aria-hidden="true" /> Tự động điền</button>
+                        <button type="button" className="btn btn-outline" disabled title="Tính năng demo"><Route size={16} aria-hidden="true" /> Tối ưu lộ trình</button>
+                      </div>
+                    )}
 
-                    <div id={`trip-day-${dayGroup.day}`} className="trip-day-content" hidden={expandedDay !== dayGroup.day}>
-                    {dayGroup.items.length === 0 && <div className="trip-workspace-empty"><MapPin size={24} /><p>Ngày này chưa có điểm dừng.</p>{canEditTrip && <span>Tìm điểm đến bên dưới hoặc nhập tên thủ công.</span>}</div>}
-
-                    <Reorder.Group axis="y" values={dayGroup.items.map(entry => entry.rawItem)} onReorder={items => { if (canEditTrip) editorRef.current?.reorderDay(dayGroup.day, items); }} className="trip-details-day-items trip-stop-reorder-list">
+                    <Reorder.Group
+                      id={`trip-day-stops-${dayGroup.day}`}
+                      hidden={collapsedDays.includes(dayGroup.day)}
+                      axis="y"
+                      values={dayGroup.items.map(entry => entry.rawItem)}
+                      onReorder={items => { if (canEditTrip) editorRef.current?.reorderDay(dayGroup.day, items); }}
+                      className="trip-details-day-items trip-stop-reorder-list"
+                    >
+                      {dayGroup.items.length === 0 && <li className="trip-workspace-empty"><p>Ngày này chưa có điểm dừng.</p></li>}
                       {dayGroup.items.map(({ loc, idx, note, rawItem }, itemIndex) => {
                         const isStopActive = String(activeWeatherLoc) === String(loc.id);
+                        const stopImage = destinationImage(loc.name, loc.image);
                         return (
                           <Reorder.Item
                             value={rawItem}
                             dragListener={canEditTrip}
                             key={rawItem?.id || rawItem?.key || `${dayGroup.day}_${loc.tripLocId || loc.id}_${idx}`}
                             className={`trip-details-timeline-item ${isStopActive ? 'active' : ''}`}
-                            onClick={() => { setFocusedLocation(loc); fetchWeather(loc.id, loc.lat, loc.lng); }}
+                            onClick={() => { if (loc.hasRealCoords) { setMapDay(dayGroup.day); setFocusedLocation(loc); } fetchWeather(loc.id, loc.lat, loc.lng); }}
                           >
-                            <div className="trip-details-timeline-badge">
-                              {canEditTrip && <GripVertical size={13} />}
-                              {itemIndex + 1}
-                            </div>
-
                             <div className="trip-details-timeline-body">
-                              <div className="trip-details-timeline-thumb-box">
-                                <img
-                                  src={destinationImage(loc.name, loc.image)}
-                                  alt={loc.name}
-                                  className="trip-details-timeline-img"
-                                  onError={handleImageError}
-                                />
-                              </div>
+                              {!stopImage.endsWith(DESTINATION_PLACEHOLDER) && (
+                                <div key={stopImage} className="trip-details-timeline-thumb-box">
+                                  <img
+                                    src={stopImage}
+                                    alt={loc.name}
+                                    className="trip-details-timeline-img"
+                                    onError={event => { event.currentTarget.parentElement.hidden = true; }}
+                                  />
+                                </div>
+                              )}
 
                               <div className="trip-details-timeline-info">
-                                <span className="trip-stop-day-label">Ngày {dayGroup.day} · Điểm {itemIndex + 1}</span>
                                 <div className="trip-details-timeline-title-row">
+                                  <span className="trip-stop-pin" style={{ '--pin-color': itineraryPinColor(dayGroup.day) }}>{itemIndex + 1}</span>
                                   {canEditTrip && rawItem ? <button type="button" className="trip-stop-name" aria-label={`Sửa điểm dừng ${rawItem.customName || rawItem.location?.name || ''}`} onClick={event => { event.stopPropagation(); setEditingStopKey(String(rawItem.id || rawItem.key)); }}>{rawItem.customName || rawItem.location?.name || 'Nhập điểm đến'}</button> : <h4 className="trip-details-timeline-name">{rawItem?.customName || loc.name}</h4>}
                                   {canEditTrip && rawItem && <button type="button" className="trip-stop-delete" aria-label={`Xóa điểm dừng ${rawItem.customName || loc.name}`} title="Xóa điểm dừng" onClick={event => { event.stopPropagation(); editorRef.current?.removeStop(rawItem.id || rawItem.key); }}><Trash2 size={17} /></button>}
                                   <button
@@ -819,6 +830,7 @@ const TripDetails = () => {
                                     onClick={(e) => {
                                       e.stopPropagation();
                                       fetchWeather(loc.id, loc.lat, loc.lng);
+                                      weatherRef.current?.scrollIntoView({ block: 'nearest' });
                                     }}
                                     title="Xem thời tiết điểm dừng này"
                                   >
@@ -830,7 +842,7 @@ const TripDetails = () => {
                                   <MapPin size={13} /> {loc.address || 'Chưa có địa chỉ chi tiết'}
                                 </p>
                                 {rawItem?.scheduleConflict && <p className="trip-details-schedule-conflict" role="alert">Lịch chưa xếp được: {rawItem.scheduleConflict}. Hãy xác nhận giờ hoặc chỉnh sửa điểm dừng trước chuyến đi.</p>}
-                                {loc.hasRealCoords && <button type="button" className="trip-workspace-locate" onClick={event => { event.stopPropagation(); setFocusedLocation({ ...loc }); setMobileMap(true); }}><Navigation size={13} /> Xem trên bản đồ</button>}
+                                {loc.hasRealCoords && <button type="button" className="trip-workspace-locate" onClick={event => { event.stopPropagation(); locateStop(loc, dayGroup.day); }}><Navigation size={13} /> Xem trên bản đồ</button>}
 
                                 {(rawItem?.startTime || rawItem?.endTime || loc.startTime || rawItem?.durationMinutes || rawItem?.travelMinutes || rawItem?.travelMinutesFromPrevious) && (
                                   <div className="trip-details-schedule-chips">
@@ -886,17 +898,56 @@ const TripDetails = () => {
                       })}
                     </Reorder.Group>
                     {canEditTrip && <div className="trip-day-add"><button type="button" className="trip-stop-add" onClick={() => setAddingDay(dayGroup.day)}><Plus size={16} /> Thêm điểm đến</button></div>}
-                    </div>
-                  </div>
+                  </section>
                 ))}
               </div>
             </div>
+
+            {/* Interactive Route Map */}
+            <section className="card trip-details-map-card" ref={mapRef} aria-labelledby="trip-map-title">
+              <div className="trip-details-map-header">
+                <h2 className="trip-details-map-title" id="trip-map-title"><MapPin size={18} /> Bản đồ lộ trình</h2>
+                <select aria-label="Ngày trên bản đồ" value={activeMapDay} onChange={event => {
+                  setMapDay(event.target.value === 'all' ? 'all' : Number(event.target.value));
+                  setFocusedLocation(null);
+                }}>
+                  <option value="all">Tất cả ngày</option>
+                  {groupedLocationsByDay.map(({ day }) => <option key={day} value={day}>Ngày {day}</option>)}
+                </select>
+              </div>
+              {isEditingInfo && <div className="trip-details-map-header">
+                {isEditingInfo && (
+                  <div className="trip-details-map-actions">
+                    <button className="btn btn-primary" style={{ padding: '0.35rem 0.75rem', fontSize: '0.825rem' }} onClick={handleSaveTimeline}>Lưu lịch trình</button>
+                    <button className="btn btn-outline" style={{ padding: '0.35rem 0.75rem', fontSize: '0.825rem' }} onClick={() => setEditingLocations(locations.map(normalizeMapLoc))}>Khôi phục</button>
+                  </div>
+                )}
+              </div>}
+              <div className="trip-details-map-view">
+                <MapComponent
+                  selectedLocations={mapDayGroups.flatMap(group => group.items.map((entry, index) => ({ ...entry.loc, day: group.day, stopNumber: index + 1 })))}
+                  startLocation={liveDraft?.startLocation ? { name: liveDraft.startLocation, latitude: liveDraft.startLocationLatitude, longitude: liveDraft.startLocationLongitude } : { name: trip.startLocation, latitude: trip.startLocationLatitude, longitude: trip.startLocationLongitude }}
+                  focusedLocation={focusedLocation}
+                  searchContext={liveDraft?.destination ?? trip.destination}
+                  numberMarkers
+                  showRoute={activeMapDay !== 'all'}
+                  suggestionLocations={canEditTrip && (activeMapDay === 'all' || activeMapDay === suggestionDay) ? placeSuggestions : []}
+                  onLocationAdd={canEditTrip ? location => addDayStop(location, activeMapDay === 'all' ? suggestionDay : activeMapDay) : undefined}
+                  onSuggestionAdd={canEditTrip ? addSuggestedStop : undefined}
+                  onLocationRemove={canEditTrip ? key => editorRef.current?.removeStop(key) : undefined}
+                />
+              </div>
+            </section>
           </div>
+
+          {canEditTrip ? <div className="card trip-details-edit-form-card" id="plan-editor">
+            <TripEdit embedded editorRef={editorRef} onDraftChange={setLiveDraft} onSaved={updated => { setDbTrip(updated); setPackingItems(updated.packingItems || []); setGroupMembers(null); }} />
+          </div> : <TripBudget plan={trip} memberCount={collaborators.length + 1} onMembersClick={openGroupModal} />}
 
           {/* Sidebar: Weather & Packing & Notes */}
           <div className="trip-details-sidebar">
             {/* Weather Card */}
-            <div className="trip-details-weather-card">
+            <div className="trip-details-weather-card" ref={weatherRef}>
               <div className="trip-details-weather-header">
                 <div className="trip-details-weather-title-box">
                   <Thermometer size={18} className="trip-details-weather-icon" />
@@ -1043,16 +1094,16 @@ const TripDetails = () => {
             </div>
 
             {/* Notes Card */}
-            <div className="card trip-details-notes-card">
+            {tripNotes.trim() && <div className="card trip-details-notes-card">
               <h3 className="trip-details-sidebar-card-title">
                 <StickyNote size={18} color="var(--primary)" /> Ghi chú chuyến đi
               </h3>
               <div className="trip-details-notes-box">
                 <p className="trip-details-notes-content">
-                  {trip.notes || 'Không có ghi chú nào cho chuyến đi này.'}
+                  {tripNotes}
                 </p>
               </div>
-            </div>
+            </div>}
           </div>
         </div>
 
@@ -1250,7 +1301,7 @@ const TripDetails = () => {
           )}
         </AnimatePresence>
 
-        {canEditTrip && addingDay !== null && <PlanDialog title={`Thêm điểm đến · Ngày ${addingDay}`} onClose={() => setAddingDay(null)}><PlaceSearch context={trip.destination} onSelect={location => { editorRef.current?.addStop(location, addingDay); setAddingDay(null); }} /><button type="button" className="btn btn-outline trip-stop-add" onClick={() => { const key = editorRef.current?.addStop(null, addingDay); setAddingDay(null); if (key) setEditingStopKey(key); }}><Plus size={15} /> Nhập điểm đến thủ công</button></PlanDialog>}
+        {canEditTrip && addingDay !== null && <PlanDialog title={`Thêm điểm đến · Ngày ${addingDay}`} onClose={() => setAddingDay(null)}><PlaceSearch context={trip.destination} onSelect={location => { addDayStop(location, addingDay); setAddingDay(null); }} /><button type="button" className="btn btn-outline trip-stop-add" onClick={() => { const key = addDayStop(null, addingDay); setAddingDay(null); if (key) setEditingStopKey(key); }}><Plus size={15} /> Nhập điểm đến thủ công</button></PlanDialog>}
         {canEditTrip && editingStop?.rawItem && <PlanDialog title="Sửa điểm dừng" onClose={() => setEditingStopKey(null)}><label>Tên điểm đến<input autoFocus aria-label="Tên điểm dừng" placeholder="Nhập điểm đến" maxLength={255} value={editingStop.rawItem.customName || editingStop.rawItem.location?.name || ''} onChange={event => editorRef.current?.updateStop(editingStopKey, { customName: event.target.value })} /></label><TripStopFields item={editingStop.rawItem} startDate={liveDraft?.startDate || trip.startDate} onChange={changes => editorRef.current?.updateStop(editingStopKey, changes)} onRemove={() => { editorRef.current?.removeStop(editingStopKey); setEditingStopKey(null); }} onMove={direction => {
           const items = groupedLocationsByDay.find(group => group.day === editingStop.day).items.map(entry => entry.rawItem);
           const index = items.findIndex(item => String(item.id || item.key) === editingStopKey);

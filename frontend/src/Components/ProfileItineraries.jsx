@@ -5,7 +5,7 @@ import PlanDialog from './Layout/PlanDialog';
 import CommunityPlan from './CommunityPlan';
 import ProfileVisibilityOptions from './ProfileVisibilityOptions';
 import { itineraryService } from '../services/itineraryService';
-import { destinationImage, handleImageError, DESTINATION_PLACEHOLDER } from '../utils/destinationImages';
+import { destinationImage, handleImageError } from '../utils/destinationImages';
 import '../pages/Community.css';
 
 const date = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
@@ -157,7 +157,6 @@ export default function ProfileItineraries({ profileId, manage = false, canUsePl
           {result.plans.map(item => <ItineraryCard key={item.id} item={item} manage={manage} canUsePlanner={canUsePlanner} saving={saving}
             onView={() => setSelected(item)} onShare={() => setSharing(item)} onVisibility={value => changeVisibility(item, value)} />)}
         </ul>
-        {result.plans.some(item => destinationImage(item.destination) !== DESTINATION_PLACEHOLDER) && <a href="/images/credits.html" className="profile-itinerary-link profile-itinerary-credits">Nguồn ảnh minh họa</a>}
       </>}
       {feedback?.message && <p role="status" className="profile-itinerary-meta">{feedback.message}</p>}
       {feedback?.error && <p role="alert" className="profile-error">{feedback.error}</p>}

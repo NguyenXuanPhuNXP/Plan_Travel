@@ -12,6 +12,7 @@ import CommunityPlan from '../Components/CommunityPlan';
 import CommunityComments from '../Components/CommunityComments';
 import { prepareTripPhotos } from '../utils/tripPhotos';
 import { destinationImage, handleImageError } from '../utils/destinationImages';
+import { TRIP_PREFERENCES } from '../utils/tripPreferences';
 import './Community.css';
 
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
@@ -20,7 +21,7 @@ const displayDate = value => new Date(value).toLocaleDateString('vi-VN', { timeZ
 const ratingText = post => post.ratingCount ? `${Number(post.averageRating).toFixed(1)}/5 (${post.ratingCount})` : 'Chưa có đánh giá';
 const emptyFilters = { destination: '', preference: '', companions: '', transportMode: '', days: '', maxBudget: '', minRating: '' };
 const tripFilters = [
-  ['preference', 'Sở thích', [['beach', 'Biển'], ['mountain', 'Núi rừng'], ['food', 'Ẩm thực'], ['culture', 'Văn hóa'], ['nature', 'Thiên nhiên'], ['shopping', 'Mua sắm'], ['nightlife', 'Về đêm'], ['adventure', 'Mạo hiểm'], ['relax', 'Nghỉ dưỡng'], ['photography', 'Chụp ảnh']]],
+  ['preference', 'Sở thích', TRIP_PREFERENCES],
   ['companions', 'Người đồng hành', [['solo', 'Đi một mình'], ['group', 'Đi nhóm']]],
   ['transportMode', 'Phương tiện', [['flight', 'Máy bay'], ['coach', 'Xe khách'], ['train', 'Tàu hỏa'], ['motorbike', 'Xe máy'], ['car', 'Ô tô'], ['other', 'Đi bộ / Khác']]],
 ];

@@ -572,27 +572,6 @@
   box-shadow: 0 0 0 2px var(--primary-glow);
 }
 
-.trip-details-timeline-badge {
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  background: var(--forest);
-  color: #FFFFFF;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-weight: 700;
-  font-size: 0.95rem;
-  flex-shrink: 0;
-  box-shadow: 0 2px 8px var(--forest-glow);
-  transition: background var(--transition-fast);
-}
-
-.trip-details-timeline-item.active .trip-details-timeline-badge {
-  background: var(--primary);
-  box-shadow: 0 2px 8px var(--primary-glow);
-}
-
 .trip-details-timeline-body {
   flex: 1;
   display: flex;

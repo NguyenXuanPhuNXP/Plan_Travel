@@ -2,6 +2,29 @@
 .trip-map-search { flex-shrink: 0; padding: 10px 12px; position: relative; z-index: 1100; }
 .trip-map-canvas { position: relative; flex: 1; min-height: 0; isolation: isolate; }
 .trip-map-canvas .leaflet-container { border-radius: 0; }
+.trip-stop-pin {
+  position: relative;
+  isolation: isolate;
+  display: inline-grid;
+  place-items: start center;
+  width: 28px;
+  height: 35px;
+  padding-top: 5px;
+  flex-shrink: 0;
+  color: #243035;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 20px;
+}
+.trip-stop-pin::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--pin-color);
+  clip-path: path("M14 1C6.8 1 1 6.8 1 14c0 9 13 20 13 20s13-11 13-20C27 6.8 21.2 1 14 1Z");
+}
+.trip-map-number { filter: drop-shadow(0 1px 2px rgb(0 0 0 / 28%)); }
 .trip-map-footer { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 8px 12px; background: var(--bg-card, #fff); color: var(--text-main, #252a2e); }
 .trip-map-category { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; margin: 0; font-size: 12px; }
 .trip-map-category select { flex: 1; min-width: 0; min-height: 34px; padding: 5px 8px; background: var(--bg-card, #fff); color: inherit; border: 1px solid var(--border-color, #d6d9dc); border-radius: 6px; font: inherit; }
