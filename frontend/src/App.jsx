@@ -4,6 +4,7 @@ import { useAuth } from './context/AuthContext';
 import { createDraftStore, DraftContext } from './hooks/useDraft';
 import ErrorBoundary from './Components/Common/ErrorBoundary';
 import PageLoader from './Components/Common/PageLoader';
+import { homeForRole } from './utils/authRedirect';
 
 // Pages
 const Login = lazy(() => import('./pages/Login'));
@@ -70,21 +71,33 @@ const ProtectedRoute = ({ children, adminOnly = false, roles }) => {
   return children;
 };
 
+function RoleHomeRedirect() {
+  const { user, loading } = useAuth();
+  if (loading) return <PageLoader />;
+  return user ? <Navigate to={homeForRole(user.role)} replace /> : <LandingPage />;
+}
+
+function AuthenticatedRoute({ children }) {
+  const { user, loading } = useAuth();
+  if (loading) return <PageLoader />;
+  return user ? <Navigate to={homeForRole(user.role)} replace /> : children;
+}
+
 function AppRoutes() {
   const location = useLocation();
   return (
     <ErrorBoundary>
       <Suspense fallback={<PageLoader />}>
         <Routes>
-          <Route path="/login" element={<Login />} />
-          <Route path="/register" element={<Register />} />
+          <Route path="/login" element={<AuthenticatedRoute><Login /></AuthenticatedRoute>} />
+          <Route path="/register" element={<AuthenticatedRoute><Register /></AuthenticatedRoute>} />
           <Route path="/forbidden" element={<Forbidden />} />
 
           {/* Public shared trip & group invite view - no auth required */}
           <Route path="/shared/:token" element={<SharedTripView />} />
           <Route path="/group-invite/:token" element={<GroupInvite />} />
 
-          <Route path="/" element={<LandingPage />} />
+          <Route path="/" element={<RoleHomeRedirect />} />
           <Route path="/community" element={<Community />} />
 
           <Route path="/dashboard" element={
@@ -138,13 +151,13 @@ function AppRoutes() {
             </ProtectedRoute>
           } />
           <Route path="/profile/:userId" element={<PublicProfile />} />
-          <Route path="/business" element={<ProtectedRoute><BusinessOverview /></ProtectedRoute>} />
+          <Route path="/business" element={<ProtectedRoute roles={['business']}><BusinessOverview /></ProtectedRoute>} />
           <Route path="/business/registration" element={<ProtectedRoute><BusinessRegistration /></ProtectedRoute>} />
           <Route path="/business/:id/edit" element={<ProtectedRoute roles={['business']}><BusinessEdit /></ProtectedRoute>} />
           <Route path="/business/reviews" element={<ProtectedRoute roles={['business']}><BusinessReviews /></ProtectedRoute>} />
           <Route path="/business/reports" element={<ProtectedRoute roles={['business']}><BusinessReports /></ProtectedRoute>} />
-          <Route path="/business/places" element={<ProtectedRoute><BusinessPlaces /></ProtectedRoute>} />
-          <Route path="/business/places/:id" element={<ProtectedRoute><BusinessPlaces /></ProtectedRoute>} />
+          <Route path="/business/places" element={<ProtectedRoute roles={['business']}><BusinessPlaces /></ProtectedRoute>} />
+          <Route path="/business/places/:id" element={<ProtectedRoute roles={['business']}><BusinessPlaces /></ProtectedRoute>} />
 
           <Route path="/explore" element={
             <ProtectedRoute>
