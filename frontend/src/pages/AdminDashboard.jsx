@@ -33,10 +33,10 @@ const AdminDashboard = () => {
       <div className="admin-container">
         <div className="admin-header">
           <div>
-            <h1 className="admin-title">Admin Dashboard</h1>
+            <h1 className="admin-title">Tổng quan quản trị</h1>
             <p className="admin-subtitle">Tổng quan hệ thống, người dùng và các địa điểm đang được quan tâm.</p>
           </div>
-          <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
+          <div className="admin-title-actions">
             <button className="btn btn-outline" onClick={fetchStats} disabled={loading} title="Làm mới dữ liệu">
               <RefreshCw size={16} className={loading ? 'animate-spin' : ''} /> Làm mới
             </button>
@@ -74,7 +74,7 @@ const AdminDashboard = () => {
             <div className="admin-grid">
               <Link to="/admin/users" className="card admin-stat-card admin-stat-card-link">
                 <div>
-                  <div className="admin-stat-label">Tổng user</div>
+                  <div className="admin-stat-label">Người dùng</div>
                   <div className="admin-stat-value">{stats.totalUsers}</div>
                 </div>
                 <div className="admin-stat-icon"><Users size={22} /></div>
@@ -102,32 +102,34 @@ const AdminDashboard = () => {
                   <p className="admin-subtitle">Dữ liệu này cũng được dùng cho khu vực khám phá/trang chính.</p>
                 </div>
               </div>
-              <table className="admin-table">
-                <thead>
-                  <tr>
-                    <th>Địa điểm</th>
-                    <th>Khu vực</th>
-                    <th>Lượt dùng trong plan</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(stats.hotLocations || []).length === 0 ? (
+              <div className="admin-table-scroll">
+                <table className="admin-table">
+                  <thead>
                     <tr>
-                      <td colSpan={3} style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '2rem' }}>
-                        Chưa có dữ liệu địa điểm nổi bật.
-                      </td>
+                      <th>Địa điểm</th>
+                      <th>Khu vực</th>
+                      <th>Lượt dùng trong kế hoạch</th>
                     </tr>
-                  ) : (
-                    (stats.hotLocations || []).map((loc) => (
-                      <tr key={loc.id}>
-                        <td><MapPin size={14} /> {loc.name}</td>
-                        <td>{loc.region || loc.address || 'Chưa rõ'}</td>
-                        <td>{loc.planCount}</td>
+                  </thead>
+                  <tbody>
+                    {(stats.hotLocations || []).length === 0 ? (
+                      <tr>
+                        <td colSpan={3} style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '2rem' }}>
+                          Chưa có dữ liệu địa điểm nổi bật.
+                        </td>
                       </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
+                    ) : (
+                      (stats.hotLocations || []).map((loc) => (
+                        <tr key={loc.id}>
+                          <td><MapPin size={14} /> {loc.name}</td>
+                          <td>{loc.region || loc.address || 'Chưa rõ'}</td>
+                          <td>{loc.planCount}</td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
             </div>
           </>
         )}

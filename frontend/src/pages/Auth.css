@@ -281,7 +281,7 @@
 }
 
 .auth-forgot-link:hover {
-  text-decoration: underline;
+  color: var(--primary-hover);
 }
 
 .auth-submit-btn {
@@ -305,7 +305,7 @@
 }
 
 .auth-footer-link:hover {
-  text-decoration: underline;
+  color: var(--primary-hover);
 }
 
 /* =========================================================

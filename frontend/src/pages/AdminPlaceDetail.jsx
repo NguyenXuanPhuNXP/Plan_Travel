@@ -37,7 +37,7 @@ const AdminPlaceDetail = () => {
             <h1 className="admin-title">Chi tiết địa điểm</h1>
             <p className="admin-subtitle">Xem thông tin đầy đủ của location.</p>
           </div>
-          <div style={{ display: 'flex', gap: '0.5rem' }}>
+          <div className="admin-title-actions">
             <button className="btn btn-outline" onClick={() => navigate('/admin/places')}>
               <ArrowLeft size={16} /> Quay lại danh sách
             </button>

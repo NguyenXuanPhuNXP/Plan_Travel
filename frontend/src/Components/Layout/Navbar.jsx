@@ -1,4 +1,4 @@
-import React, { useRef, useEffect, useCallback, useState } from 'react';
+import React, { useRef, useEffect, useCallback, useId, useState } from 'react';
 import { LogOut, User, Bell, Search, MapPin, Menu, Loader2, Users, ChevronDown, Shield } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useNotifications } from '../../context/NotificationContext';
@@ -22,8 +22,12 @@ const Navbar = ({ onOpenMenu }) => {
   const userAvatar = user?.avatarUrl || user?.avatar || '/avatars/traveler.svg';
   const [avatarSrc, setAvatarSrc] = useState(userAvatar);
 
+  const searchPanelId = useId();
+  const userPanelId = useId();
   const userDropdownRef = useRef(null);
   const searchDropdownRef = useRef(null);
+  const searchInputRef = useRef(null);
+  const userTriggerRef = useRef(null);
 
   useEffect(() => {
     setAvatarSrc(userAvatar);
@@ -39,39 +43,35 @@ const Navbar = ({ onOpenMenu }) => {
   }, []);
 
   useEffect(() => {
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    document.addEventListener('pointerdown', handleClickOutside);
+    return () => document.removeEventListener('pointerdown', handleClickOutside);
   }, [handleClickOutside]);
 
   useEffect(() => {
+    if (searchQuery.trim().length < 2) return;
+    let active = true;
     const timer = setTimeout(async () => {
-      if (searchQuery.trim().length > 1) {
-        setIsSearching(true);
-        try {
-          if (locationService?.searchDestinations) {
-            const results = await locationService.searchDestinations(searchQuery, 5);
-            setSearchResults(results);
-          } else {
-            // fallback search
-            const all = await locationService.getAll();
-            const filtered = (all || []).filter(l => l.name?.toLowerCase().includes(searchQuery.toLowerCase())).slice(0, 5);
-            setSearchResults(filtered);
-          }
-          setShowDropdown(true);
-        } catch (err) {
-          console.error('Search error:', err);
-          setSearchResults([]);
-        } finally {
-          setIsSearching(false);
-        }
-      } else {
-        setSearchResults([]);
-        setShowDropdown(false);
+      try {
+        const results = await locationService.searchDestinations(searchQuery, 5);
+        if (active) setSearchResults(results || []);
+      } catch (err) {
+        if (active) console.error('Search error:', err);
+      } finally {
+        if (active) setIsSearching(false);
       }
     }, 400);
 
-    return () => clearTimeout(timer);
+    return () => { active = false; clearTimeout(timer); };
   }, [searchQuery]);
+
+  const handleSearchChange = event => {
+    const value = event.target.value;
+    const canSearch = value.trim().length > 1;
+    setSearchQuery(value);
+    setSearchResults([]);
+    setIsSearching(canSearch);
+    setShowDropdown(canSearch);
+  };
 
   const handleResultClick = (loc) => {
     setSearchQuery('');
@@ -110,48 +110,57 @@ const Navbar = ({ onOpenMenu }) => {
             <BrandLogo />
           </Link>
 
-          <div className="navbar-search-container" ref={searchDropdownRef}>
+          <div className="navbar-search-container" ref={searchDropdownRef}
+            onBlur={event => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setShowDropdown(false); }}
+            onKeyDown={event => {
+              if (event.key === 'Escape' && showDropdown) {
+                event.stopPropagation();
+                searchInputRef.current?.focus();
+                setShowDropdown(false);
+              }
+            }}>
             <Search size={16} className="navbar-search-icon" />
             <input
               type="text"
               aria-label="Tìm kiếm điểm đến"
               placeholder="Tìm kiếm điểm đến..."
               className="navbar-search-input"
+              ref={searchInputRef}
+              aria-controls={searchPanelId}
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              onFocus={() => searchQuery.length > 1 && setShowDropdown(true)}
+              onChange={handleSearchChange}
+              onFocus={() => searchQuery.trim().length > 1 && setShowDropdown(true)}
+              onClick={() => searchQuery.trim().length > 1 && setShowDropdown(true)}
             />
 
-            {showDropdown && (
-              <div className="navbar-search-dropdown glass">
-                {isSearching ? (
-                  <div className="navbar-search-loading">
-                    <Loader2 size={16} className="animate-spin" />
-                    <span>Đang tìm kiếm...</span>
-                  </div>
-                ) : searchResults.length > 0 ? (
-                  <div className="navbar-search-results">
-                    {searchResults.map(loc => (
-                      <button type="button"
-                        key={loc.id || loc.name}
-                        className="navbar-search-item"
-                        onClick={() => handleResultClick(loc)}
-                      >
-                        <MapPin size={14} className="navbar-search-item-icon" />
-                        <div className="navbar-search-item-info">
-                          <div className="navbar-search-item-name">{loc.name}</div>
-                          <div className="navbar-search-item-region">{loc.region || loc.address || 'Việt Nam'}</div>
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="navbar-search-no-results">
-                    Không tìm thấy điểm đến phù hợp
-                  </div>
-                )}
-              </div>
-            )}
+            <div className="navbar-search-dropdown" id={searchPanelId} data-open={showDropdown} inert={!showDropdown}>
+              {isSearching ? (
+                <div className="navbar-search-loading" role="status">
+                  <Loader2 size={16} className="animate-spin" />
+                  <span>Đang tìm kiếm...</span>
+                </div>
+              ) : searchResults.length > 0 ? (
+                <div className="navbar-search-results">
+                  {searchResults.map(loc => (
+                    <button type="button"
+                      key={loc.id || loc.name}
+                      className="navbar-search-item"
+                      onClick={() => handleResultClick(loc)}
+                    >
+                      <MapPin size={14} className="navbar-search-item-icon" />
+                      <div className="navbar-search-item-info">
+                        <div className="navbar-search-item-name">{loc.name}</div>
+                        <div className="navbar-search-item-region">{loc.region || loc.address || 'Việt Nam'}</div>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <div className="navbar-search-no-results" role="status">
+                  Không tìm thấy điểm đến phù hợp
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
@@ -174,9 +183,17 @@ const Navbar = ({ onOpenMenu }) => {
           </Link>
 
           {user ? (
-            <div className="navbar-user" ref={userDropdownRef}>
+            <div className="navbar-user" ref={userDropdownRef}
+              onBlur={event => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setShowUserDropdown(false); }}
+              onKeyDown={event => {
+                if (event.key === 'Escape' && showUserDropdown) {
+                  event.stopPropagation();
+                  userTriggerRef.current?.focus();
+                  setShowUserDropdown(false);
+                }
+              }}>
               <button type="button" aria-label="Menu tài khoản" aria-expanded={showUserDropdown}
-                className="navbar-user-trigger"
+                className="navbar-user-trigger" ref={userTriggerRef} aria-controls={userPanelId}
                 onClick={() => setShowUserDropdown(prev => !prev)}
               >
                 <div className="navbar-user-info">
@@ -191,25 +208,23 @@ const Navbar = ({ onOpenMenu }) => {
                 <ChevronDown size={15} className={`navbar-chevron ${showUserDropdown ? 'open' : ''}`} />
               </button>
 
-              {showUserDropdown && (
-                <div className="navbar-user-dropdown glass">
-                  <button type="button" className="navbar-user-dropdown-item" onClick={handleGoToProfile}>
-                    <User size={15} /> <span>Trang cá nhân</span>
+              <div className="navbar-user-dropdown" id={userPanelId} data-open={showUserDropdown} inert={!showUserDropdown}>
+                <button type="button" className="navbar-user-dropdown-item" onClick={handleGoToProfile}>
+                  <User size={15} /> <span>Trang cá nhân</span>
+                </button>
+                <button type="button" className="navbar-user-dropdown-item" onClick={handleOpenFriendModal}>
+                  <Users size={15} /> <span>Bạn bè & Lời mời</span>
+                </button>
+                {isAdmin && (
+                  <button type="button" className="navbar-user-dropdown-item" onClick={handleGoToAdmin}>
+                    <Shield size={15} /> <span>Quản trị hệ thống</span>
                   </button>
-                  <button type="button" className="navbar-user-dropdown-item" onClick={handleOpenFriendModal}>
-                    <Users size={15} /> <span>Bạn bè & Lời mời</span>
-                  </button>
-                  {isAdmin && (
-                    <button type="button" className="navbar-user-dropdown-item" onClick={handleGoToAdmin}>
-                      <Shield size={15} /> <span>Quản trị hệ thống</span>
-                    </button>
-                  )}
-                  <div className="navbar-user-dropdown-divider" />
-                  <button type="button" className="navbar-user-dropdown-item navbar-user-dropdown-logout" onClick={handleLogout}>
-                    <LogOut size={15} /> <span>Đăng xuất</span>
-                  </button>
-                </div>
-              )}
+                )}
+                <div className="navbar-user-dropdown-divider" />
+                <button type="button" className="navbar-user-dropdown-item navbar-user-dropdown-logout" onClick={handleLogout}>
+                  <LogOut size={15} /> <span>Đăng xuất</span>
+                </button>
+              </div>
             </div>
           ) : (
             <div className="navbar-auth">

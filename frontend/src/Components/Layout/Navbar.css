@@ -17,16 +17,19 @@
   display: flex;
   align-items: center;
   gap: 1.75rem;
+  min-width: 0;
 }
 
 .navbar-brand {
   display: flex;
   align-items: center;
   gap: 0.65rem;
+  min-width: 0;
 }
 
 .navbar-brand .brand-logo {
   width: clamp(130px, 14vw, 160px);
+  max-width: 100%;
 }
 
 .navbar-brand-badge {
@@ -73,23 +76,22 @@
 }
 
 .navbar-search-input:focus {
-  border-color: var(--primary);
-  box-shadow: 0 0 0 3px var(--primary-soft);
+  border-color: var(--secondary);
+}
+
+.navbar-search-input:focus-visible {
+  outline: 2px solid var(--secondary);
+  outline-offset: 2px;
 }
 
 /* Search Dropdown */
 .navbar-search-dropdown {
   position: absolute;
-  top: calc(100% + 8px);
+  top: calc(100% + var(--dropdown-gap));
   left: 0;
   right: 0;
-  background: #FFFFFF;
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-md);
-  padding: 0.5rem;
   z-index: 1000;
-  max-height: 320px;
+  max-height: min(20rem, calc(100dvh - var(--header-height) - 12px));
   overflow-y: auto;
 }
 
@@ -105,31 +107,34 @@
 .navbar-search-results {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: 2px;
 }
 
 .navbar-search-item {
   display: flex;
   align-items: center;
   gap: 0.65rem;
-  padding: 0.6rem 0.75rem;
+  min-height: 44px;
+  padding: 0.5rem 0.65rem;
   border-radius: var(--radius-sm);
   cursor: pointer;
-  transition: var(--transition-fast);
+  transition: background-color 120ms ease, color 120ms ease;
 }
 
-.navbar-search-item:hover {
-  background: var(--bg-subtle);
+.navbar-search-item:is(:hover, :focus-visible) {
+  background: var(--forest-soft);
 }
 
 .navbar-search-item-icon {
-  color: var(--primary);
+  color: var(--secondary);
   flex-shrink: 0;
 }
 
 .navbar-search-item-info {
   display: flex;
   flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .navbar-search-item-name {
@@ -145,7 +150,6 @@
 
 .navbar-search-no-results {
   padding: 0.85rem;
-  text-align: center;
   font-size: 0.85rem;
   color: var(--text-muted);
 }
@@ -199,9 +203,15 @@
   display: flex;
   align-items: center;
   gap: 0.65rem;
+  min-height: 44px;
+  border-radius: var(--radius-sm);
+  padding: 3px 5px 3px 8px;
   cursor: pointer;
   user-select: none;
+  -webkit-tap-highlight-color: transparent;
 }
+
+.navbar-user-trigger:is(:hover, [aria-expanded="true"]) { background: var(--forest-soft); }
 
 .navbar-user-info {
   text-align: right;
@@ -223,7 +233,7 @@
 
 .navbar-chevron {
   color: var(--text-muted);
-  transition: transform 0.2s ease;
+  transition: transform var(--dropdown-enter) var(--dropdown-ease);
 }
 
 .navbar-chevron.open {
@@ -232,51 +242,47 @@
 
 .navbar-user-dropdown {
   position: absolute;
-  top: calc(100% + 10px);
+  top: calc(100% + var(--dropdown-gap));
   right: 0;
-  width: 220px;
-  background: #FFFFFF;
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-md);
-  padding: 0.5rem;
+  width: min(14.5rem, calc(100vw - 32px));
+  max-height: min(18rem, calc(100dvh - 65px));
+  overflow-y: auto;
   z-index: 10000;
   display: flex;
   flex-direction: column;
-  gap: 0.2rem;
+  gap: 2px;
 }
 
 .navbar-user-dropdown-item {
   display: flex;
   align-items: center;
   gap: 0.65rem;
+  min-height: 44px;
   padding: 0.6rem 0.85rem;
   border-radius: var(--radius-sm);
   cursor: pointer;
   font-size: 0.875rem;
-  font-weight: 500;
-  color: var(--text-main);
-  transition: var(--transition-fast);
+  font-weight: 600;
+  color: var(--forest);
+  transition: background-color 120ms ease, color 120ms ease;
 }
 
-.navbar-user-dropdown-item:hover {
-  background: var(--bg-subtle);
-  color: var(--primary);
+.navbar-user-dropdown-item:is(:hover, :focus-visible) {
+  background: var(--forest-soft);
 }
 
 .navbar-user-dropdown-divider {
   height: 1px;
   background: var(--border-color);
-  margin: 0.35rem 0;
+  margin: 3px 5px;
 }
 
 .navbar-user-dropdown-logout {
-  color: var(--accent-danger);
+  color: color-mix(in srgb, var(--accent-danger) 78%, var(--text-main));
 }
 
-.navbar-user-dropdown-logout:hover {
+.navbar-user-dropdown-logout:is(:hover, :focus-visible) {
   background: var(--accent-danger-soft);
-  color: var(--accent-danger);
 }
 
 .navbar-auth {

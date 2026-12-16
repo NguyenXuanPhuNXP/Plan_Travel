@@ -1,6 +1,6 @@
 /* eslint-disable react-refresh/only-export-components, react-hooks/set-state-in-effect */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import api from '../services/apiClient';
 
 export const typeLabels = { food: 'Ăn uống', stay: 'Lưu trú', activity: 'Tham quan / giải trí' };
@@ -13,6 +13,7 @@ export function useBusinessSelection({ loadDashboard = false, from, to } = {}) {
   const [dashboard, setDashboard] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
   const request = useRef(0);
   useEffect(() => {
     let active = true;
@@ -28,7 +29,7 @@ export function useBusinessSelection({ loadDashboard = false, from, to } = {}) {
       if (next !== requested) setParams(current => { current.set('businessId', next); return current; }, { replace: true });
     }).catch(error => active && setError(errorText(error))).finally(() => active && setLoading(false));
     return () => { active = false; };
-  }, [params, setParams]);
+  }, [params, setParams, attempt]);
   const selectBusiness = useCallback(id => {
     const next = businesses.find(item => String(item.id) === String(id));
     if (!next) return;
@@ -44,9 +45,13 @@ export function useBusinessSelection({ loadDashboard = false, from, to } = {}) {
       if (id === request.current) setDashboard(data);
     }).catch(error => { if (id === request.current) setError(errorText(error)); }).finally(() => { if (id === request.current) setLoading(false); });
     return () => { if (id === request.current) request.current += 1; };
-  }, [businessId, from, to, loadDashboard]);
+  }, [businessId, from, to, loadDashboard, attempt]);
+  const retry = () => {
+    setError('');
+    setAttempt(value => value + 1);
+  };
   const selected = useMemo(() => businesses.find(item => String(item.id) === String(businessId)) || null, [businesses, businessId]);
-  return { businesses, businessId, selected, dashboard, loading, error, setError, selectBusiness };
+  return { businesses, businessId, selected, dashboard, loading, error, setError, retry, selectBusiness };
 }
 
 export function BusinessHeader({ title, description, businesses, businessId, onBusinessChange, actions }) {
@@ -60,4 +65,43 @@ export function BusinessTimeFilter({ from, to, onRange }) {
 }
 
 export function EmptyState({ title = 'Chưa có dữ liệu', children }) { return <div className="business-empty"><strong>{title}</strong>{children && <p>{children}</p>}</div>; }
-export function BusinessLinks({ businessId }) { return <nav className="business-tabs" aria-label="Điều hướng cơ sở"><Link className="btn btn-outline" to={`/business?businessId=${businessId}`}>Tổng quan</Link><Link className="btn btn-outline" to={`/business/${businessId}/edit?businessId=${businessId}`}>Chỉnh sửa thông tin</Link><Link className="btn btn-outline" to={`/business/reviews?businessId=${businessId}`}>Đánh giá</Link><Link className="btn btn-outline" to={`/business/reports?businessId=${businessId}`}>Báo cáo</Link></nav>; }
+
+const chartSeries = [
+  { key: 'itineraryCount', label: 'Lịch trình', tone: 'itinerary' },
+  { key: 'checkinCount', label: 'Check-in', tone: 'checkin' },
+  { key: 'reviewCount', label: 'Đánh giá', tone: 'review' },
+];
+
+export function BusinessChart({ rows }) {
+  const maxValue = rows.reduce(
+    (max, row) => Math.max(max, ...chartSeries.map(({ key }) => row[key] ?? 0)),
+    1,
+  );
+
+  return (
+    <>
+      <ul className="business-chart-legend business-legend" aria-label="Chú giải biểu đồ">
+        {chartSeries.map(({ key, label, tone }) => (
+          <li key={key}><i className={tone} aria-hidden="true" />{label}</li>
+        ))}
+      </ul>
+      <div className="business-chart" role="list" aria-label="Hoạt động theo ngày">
+        {rows.map(row => (
+          <div
+            className="business-chart-column"
+            key={row.date}
+            role="listitem"
+            aria-label={`${row.date}: ${chartSeries.map(({ key, label }) => `${label} ${row[key] ?? 0}`).join(', ')}`}
+          >
+            <div className="business-chart-bars" aria-hidden="true">
+              {chartSeries.map(({ key, label, tone }) => (
+                <i key={key} className={tone} style={{ height: `${((row[key] ?? 0) / maxValue) * 100}%` }} title={`${label}: ${row[key] ?? 0}`} />
+              ))}
+            </div>
+            <small>{row.date.slice(5)}</small>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}

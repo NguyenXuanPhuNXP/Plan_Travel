@@ -1,7 +1,8 @@
 import React from 'react';
 import { NavLink, Link } from 'react-router-dom';
-import { BarChart3, Users, Home, LogOut, Shield, MapPinned, Route, Store } from 'lucide-react';
+import { BarChart3, Users, Home, LogOut, MapPinned, Route, Store } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import BrandLogo from '../Common/BrandLogo';
 import './AdminLayout.css';
 
 const AdminLayout = ({ children }) => {
@@ -9,39 +10,33 @@ const AdminLayout = ({ children }) => {
   const name = user?.fullName || user?.name || 'Admin';
 
   const navItems = [
-    { to: '/admin', label: 'Dashboard', icon: BarChart3, end: true },
-    { to: '/admin/users', label: 'Quản lý User', icon: Users },
-    { to: '/admin/plans', label: 'Quản lý kế hoạch', icon: Route },
-    { to: '/admin/places', label: 'Quản lý địa điểm', icon: MapPinned },
-    { to: '/admin/business', label: 'Business', icon: Store },
+    { to: '/admin', label: 'Tổng quan', icon: BarChart3, end: true },
+    { to: '/admin/users', label: 'Người dùng', icon: Users },
+    { to: '/admin/plans', label: 'Kế hoạch', icon: Route },
+    { to: '/admin/places', label: 'Địa điểm', icon: MapPinned },
+    { to: '/admin/business', label: 'Cơ sở', icon: Store },
   ];
 
   return (
     <div className="admin-shell">
       <aside className="admin-shell-sidebar">
-        <Link to="/admin" className="admin-shell-brand">
-          <span className="admin-shell-brand-mark"><Shield size={19} /></span>
-          TravelPlan Admin
+        <Link to="/admin" className="admin-shell-brand" aria-label="PlanTravel – Trang quản trị">
+          <BrandLogo />
         </Link>
 
-        <div>
-          <div className="admin-shell-section">Quản trị</div>
-          <nav className="admin-shell-nav" style={{ marginTop: '0.75rem' }}>
-            {navItems.map((item) => (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                end={item.end}
-                className={({ isActive }) => `admin-shell-link ${isActive ? 'active' : ''}`}
-              >
-                <item.icon size={18} />
-                {item.label}
-              </NavLink>
-            ))}
-          </nav>
-        </div>
-
-        <div className="admin-shell-spacer" />
+        <nav className="admin-shell-nav" aria-label="Điều hướng quản trị">
+          {navItems.map((item) => (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              end={item.end}
+              className={({ isActive }) => `admin-shell-link ${isActive ? 'active' : ''}`}
+            >
+              <item.icon size={18} aria-hidden="true" />
+              {item.label}
+            </NavLink>
+          ))}
+        </nav>
 
         <Link to="/" className="btn btn-outline admin-shell-back">
           <Home size={16} /> Về trang chính
@@ -50,16 +45,11 @@ const AdminLayout = ({ children }) => {
 
       <main className="admin-shell-main">
         <header className="admin-shell-topbar">
-          <div>
-            <div className="admin-shell-topbar-title">Admin Console</div>
-          </div>
+          <div className="admin-shell-topbar-title">Quản trị</div>
           <div className="admin-shell-user">
-            <div style={{ textAlign: 'right' }}>
-              <div style={{ fontWeight: 800 }}>{name}</div>
-              <div style={{ color: '#667085', fontSize: '0.82rem' }}>Administrator</div>
-            </div>
-            <div className="admin-shell-avatar">{name.charAt(0).toUpperCase()}</div>
-            <button className="btn btn-outline" onClick={logout} title="Đăng xuất">
+            <strong className="admin-shell-name">{name}</strong>
+            <div className="admin-shell-avatar" aria-hidden="true">{name.charAt(0).toUpperCase()}</div>
+            <button type="button" className="btn btn-outline admin-shell-logout" onClick={logout} aria-label="Đăng xuất" title="Đăng xuất">
               <LogOut size={16} />
             </button>
           </div>

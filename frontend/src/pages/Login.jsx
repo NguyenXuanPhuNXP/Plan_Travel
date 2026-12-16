@@ -20,6 +20,7 @@ const Login = () => {
   const { login, loginWithGoogle } = useAuth();
   const navigate = useNavigate();
   const { state } = useLocation();
+  const fromPlanner = /^\/(?:planner|ai-planner)(?:\/|\?|$)/.test(state?.from || '');
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -91,7 +92,7 @@ const Login = () => {
         >
           <div className="auth-header">
             <h1 className="auth-title">Đăng nhập</h1>
-            <p className="auth-subtitle">Chào mừng bạn quay trở lại với PlanTravel</p>
+            <p className="auth-subtitle">{fromPlanner ? 'Đăng nhập bằng tài khoản du lịch để tiếp tục lập lịch trình.' : 'Chào mừng bạn quay trở lại với PlanTravel'}</p>
           </div>
 
           {error && (

@@ -1,9 +1,9 @@
 import { MapPin } from 'lucide-react';
+import { normalizeTripPreferences, tripPreferenceLabel } from '../utils/tripPreferences';
 
 const date = value => new Date(value).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
 const clock = value => new Date(value).toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit' });
 const modes = { flight: 'Máy bay', coach: 'Xe khách', train: 'Tàu hỏa', motorbike: 'Xe máy', car: 'Ô tô', other: 'Đi bộ / Khác' };
-const preferences = { beach: 'Biển', mountain: 'Núi rừng', food: 'Ẩm thực', culture: 'Văn hóa', nature: 'Thiên nhiên', shopping: 'Mua sắm', nightlife: 'Về đêm', adventure: 'Mạo hiểm', relax: 'Nghỉ dưỡng', photography: 'Chụp ảnh' };
 
 export default function CommunityPlan({ plan, heading = 'Kế hoạch đã trải nghiệm', showName = true }) {
   const calendarDay = value => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date(value));
@@ -23,7 +23,7 @@ export default function CommunityPlan({ plan, heading = 'Kế hoạch đã trả
       <div><dt>Thời gian</dt><dd>{plan.startDate ? date(plan.startDate) : 'Chưa chọn ngày'}{plan.endDate && ` – ${date(plan.endDate)}`}{plan.totalDays > 0 && ` · ${plan.totalDays} ngày`}</dd></div>
       <div><dt>Người đi & phương tiện</dt><dd>{plan.travelerCount || 1} người{plan.transportMode && ` · ${modes[plan.transportMode] || plan.transportMode}`}</dd></div>
       {plan.budget != null && <div><dt>Ngân sách dự kiến cả chuyến</dt><dd>{Number(plan.budget).toLocaleString('vi-VN')} VNĐ</dd></div>}
-      {Array.isArray(plan.preferences) && plan.preferences.length > 0 && <div><dt>Sở thích</dt><dd>{plan.preferences.map(value => preferences[value] || value).join(', ')}</dd></div>}
+      {Array.isArray(plan.preferences) && plan.preferences.length > 0 && <div><dt>Sở thích</dt><dd>{normalizeTripPreferences(plan.preferences).map(tripPreferenceLabel).join(', ')}</dd></div>}
     </dl>
     {[...days].sort(([a], [b]) => (a || Infinity) - (b || Infinity)).map(([day, items]) => <div className="community-plan-day" key={day}>
       <h4>{day ? `Ngày ${day}${firstDay == null ? '' : ` · ${date(firstDay + (day - 1) * 86400000)}`}` : 'Các điểm chưa xếp ngày'}</h4>

@@ -132,7 +132,7 @@ const AdminPlacesList = () => {
             <h1 className="admin-title">Quản lý địa điểm</h1>
             <p className="admin-subtitle">Danh sách tổng cho điểm hot.</p>
           </div>
-          <div style={{ display: 'flex', gap: '0.5rem' }}>
+          <div className="admin-title-actions">
             <button className="btn btn-outline" onClick={handleRecomputeRank} disabled={rankLoading} title={rankStatus?.status || 'Rank'}>
               <RefreshCw size={16} /> {rankLoading ? 'Đang cập nhật Rank...' : 'Cập nhật Rank'}
             </button>

@@ -13,3 +13,10 @@ export function itineraryDayStyle(day) {
   const [color, background] = DAY_COLORS[index % DAY_COLORS.length];
   return { '--day-color': color, '--day-background': background };
 }
+
+export function itineraryPinColor(day) {
+  const index = Number.isSafeInteger(day) && day > 0 ? day - 1 : 0;
+  // Advance by the golden angle so nearby days have distinct hues.
+  const hue = (255 + index * 137.508) % 360;
+  return `hsl(${hue.toFixed(2)} 30% 72%)`;
+}
