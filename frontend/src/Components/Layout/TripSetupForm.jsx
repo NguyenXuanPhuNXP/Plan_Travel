@@ -2,7 +2,7 @@ import { MapPin, CalendarDays, Users, Tag, Sparkles, Plane, Bus, TrainFront, Bik
 import './TripSetupForm.css';
 import DestinationInput from '../Map/DestinationInput';
 import { VIETNAM_DESTINATIONS, suggestVietnamDestinations } from '../../utils/vietnamDestinations';
-import AiPlannerDetails from './AiPlannerDetails';
+import AiPlannerDetails from './AiPlannerDetails.jsx';
 
 const TRANSPORT = [['auto', 'AI đề xuất', Sparkles], ['flight', 'Máy bay', Plane], ['coach', 'Xe khách', Bus], ['train', 'Tàu hỏa', TrainFront], ['motorbike', 'Xe máy', Bike], ['car', 'Ô tô', Car], ['other', 'Đi bộ / Khác', Footprints]];
 const PREFERENCES = [['beach', 'Biển', Waves], ['mountain', 'Núi rừng', Mountain], ['food', 'Ẩm thực', Utensils], ['culture', 'Văn hóa', Landmark], ['nature', 'Thiên nhiên', Trees], ['shopping', 'Mua sắm', ShoppingBag], ['nightlife', 'Về đêm', Moon], ['adventure', 'Mạo hiểm', Tent], ['relax', 'Nghỉ dưỡng', Armchair], ['photography', 'Chụp ảnh', Camera]];

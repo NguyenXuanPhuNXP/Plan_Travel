@@ -1,0 +1,35 @@
+10:04:57 PM [vite] (client) [console.error] Failed to fetch notifications: AxiosError: Network Error
+    at XMLHttpRequest.handleError (http://localhost:5173/node_modules/.vite/deps/axios.js?v=03a57cb6:2032:16)
+10:05:27 PM [vite] (client) [console.error] Failed to fetch notifications: AxiosError: Network Error
+    at XMLHttpRequest.handleError (http://localhost:5173/node_modules/.vite/deps/axios.js?v=03a57cb6:2032:16)
+10:05:57 PM [vite] (client) [console.error] Failed to fetch notifications: AxiosError: Network Error
+    at XMLHttpRequest.handleError (http://localhost:5173/node_modules/.vite/deps/axios.js?v=03a57cb6:2032:16)
+10:06:27 PM [vite] (client) [console.error] Failed to fetch notifications: AxiosError: Network Error
+    at XMLHttpRequest.handleError (http://localhost:5173/node_modules/.vite/deps/axios.js?v=03a57cb6:2032:16)
+11:32:57 PM [vite] (client) [console.error] Failed to fetch notifications: AxiosError: Network Error
+    at XMLHttpRequest.handleError (http://localhost:5173/node_modules/.vite/deps/axios.js?v=03a57cb6:2032:16)
+11:33:27 PM [vite] (client) [console.error] Failed to fetch notifications: AxiosError: Network Error
+    at XMLHttpRequest.handleError (http://localhost:5173/node_modules/.vite/deps/axios.js?v=03a57cb6:2032:16)
+11:33:57 PM [vite] (client) [console.error] Failed to fetch notifications: AxiosError: Network Error
+    at XMLHttpRequest.handleError (http://localhost:5173/node_modules/.vite/deps/axios.js?v=03a57cb6:2032:16)
+11:34:27 PM [vite] (client) [console.error] Failed to fetch notifications: AxiosError: Network Error
+    at XMLHttpRequest.handleError (http://localhost:5173/node_modules/.vite/deps/axios.js?v=03a57cb6:2032:16)
+11:34:57 PM [vite] (client) [console.error] Failed to fetch notifications: AxiosError: Network Error
+    at XMLHttpRequest.handleError (http://localhost:5173/node_modules/.vite/deps/axios.js?v=03a57cb6:2032:16)
+11:36:57 PM [vite] (client) [console.error] Failed to fetch notifications: AxiosError: Network Error
+    at XMLHttpRequest.handleError (http://localhost:5173/node_modules/.vite/deps/axios.js?v=03a57cb6:2032:16)
+11:37:27 PM [vite] (client) [console.error] Failed to fetch notifications: AxiosError: Network Error
+    at XMLHttpRequest.handleError (http://localhost:5173/node_modules/.vite/deps/axios.js?v=03a57cb6:2032:16)
+11:37:57 PM [vite] (client) [console.error] Failed to fetch notifications: AxiosError: Network Error
+    at XMLHttpRequest.handleError (http://localhost:5173/node_modules/.vite/deps/axios.js?v=03a57cb6:2032:16)
+11:44:27 PM [vite] (client) [console.error] Failed to fetch notifications: AxiosError: Network Error
+    at XMLHttpRequest.handleError (http://localhost:5173/node_modules/.vite/deps/axios.js?v=03a57cb6:2032:16)
+11:44:57 PM [vite] (client) [console.error] Failed to fetch notifications: AxiosError: Network Error
+    at XMLHttpRequest.handleError (http://localhost:5173/node_modules/.vite/deps/axios.js?v=03a57cb6:2032:16)
+11:45:27 PM [vite] (client) [console.error] Failed to fetch notifications: AxiosError: Network Error
+    at XMLHttpRequest.handleError (http://localhost:5173/node_modules/.vite/deps/axios.js?v=03a57cb6:2032:16)
+11:45:33 PM [vite] (client) [console.error] Failed to fetch notifications: AxiosError: Network Error
+    at XMLHttpRequest.handleError (http://localhost:5173/node_modules/.vite/deps/axios.js?v=03a57cb6:2032:16)
+11:45:33 PM [vite] (client) [console.error] Failed to fetch notifications: AxiosError: Network Error
+    at XMLHttpRequest.handleError (http://localhost:5173/node_modules/.vite/deps/axios.js?v=03a57cb6:2032:16)
+11:46:07 PM [vite] (client) [console.error] [GSI_LOGGER]: FedCM get() rejects with AbortError: signal is aborted without reason

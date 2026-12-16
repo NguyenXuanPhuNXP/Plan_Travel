@@ -71,6 +71,7 @@ const ProtectedRoute = ({ children, adminOnly = false, roles }) => {
 };
 
 function AppRoutes() {
+  const location = useLocation();
   return (
     <ErrorBoundary>
       <Suspense fallback={<PageLoader />}>
@@ -231,7 +232,7 @@ function AppRoutes() {
       </Suspense>
 
       {/* Floating Real-time Messaging / Chat Widget */}
-      <ChatWidget />
+      {location.pathname !== '/' && <ChatWidget />}
     </ErrorBoundary>
   );
 }

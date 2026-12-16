@@ -22,3 +22,9 @@
 .business-ai-suggestion{background:#fffaf0;border:1px solid #ecd9a6;border-left:4px solid #e9a44c;border-radius:10px;padding:1rem;margin:1.4rem 0}
 .business-ai-suggestion h3{margin-top:0}.business-ai-suggestion-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;margin-top:.8rem}.business-ai-suggestion-grid>div{background:#fff;padding:.7rem;border-radius:8px}.business-ai-suggestion-grid ul{margin:.5rem 0 0;padding-left:1.2rem}.business-ai-suggestion-grid li{margin:.25rem 0}@media(max-width:760px){.business-ai-suggestion-grid{grid-template-columns:1fr}}
 .business-decision-panel{border:2px solid #13877f;background:#edf7f5;border-radius:12px;padding:1rem;margin:1.4rem 0}.business-decision-panel h3{margin-top:0;color:#116761}
+
+@media(max-width:760px){
+  .business-heading-actions > *, .business-step-actions > * { width:100%; margin-right:0; }
+  .business-details{grid-template-columns:1fr}
+  .business-summary{min-width:0}
+}

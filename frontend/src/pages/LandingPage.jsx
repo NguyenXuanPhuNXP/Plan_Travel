@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AnimatePresence, motion, useInView, useMotionValueEvent, useReducedMotion, useScroll, useSpring, useTransform } from 'framer-motion';
 import { ArrowDown, ArrowUpRight, Check, Compass, MapPin, Menu, Pause, Play } from 'lucide-react';
-import BrandLogo from '../Components/Common/BrandLogo';
+import BrandLogo from '../Components/Common/BrandLogo.jsx';
 import { useAuth } from '../context/AuthContext';
 import { handleImageError } from '../utils/destinationImages';
 import './LandingPage.css';
