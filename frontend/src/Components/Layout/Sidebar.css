@@ -1,6 +1,6 @@
 .sidebar-container {
   width: var(--sidebar-width);
-  height: calc(100vh - var(--header-height));
+  height: calc(100dvh - var(--header-height));
   position: fixed;
   top: var(--header-height);
   left: 0;
@@ -12,6 +12,13 @@
   gap: 1.75rem;
   z-index: 90;
   overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-color: #a1b3aa var(--bg-subtle);
+  scroll-padding-block: 1rem;
+}
+
+.sidebar-container > * {
+  flex-shrink: 0;
 }
 
 .sidebar-group {
