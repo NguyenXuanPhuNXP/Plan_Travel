@@ -1,3 +1,5 @@
+import { usePreferences } from '../context/PreferencesContext';
+import PreferenceControls from '../Components/Common/PreferenceControls';
 import React, { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -12,6 +14,7 @@ import { useClearDraft, useDraft } from '../hooks/useDraft';
 import './SharedTripView.css';
 
 const SharedTripView = ({ token }) => {
+  const { t, locale } = usePreferences();
   const { user } = useAuth();
   const scope = `trip:shared:${token}`;
   const clearDraft = useClearDraft(scope);
@@ -40,7 +43,7 @@ const SharedTripView = ({ token }) => {
       const data = await sharingService.getShared(token);
       setTrip(data);
     } catch (_err) {
-      setError('Lịch trình không tồn tại hoặc đã hết hạn chia sẻ.');
+      setError(t('Lịch trình không tồn tại hoặc đã hết hạn chia sẻ.', "This itinerary was removed or its sharing link expired."));
     } finally {
       setLoading(false);
     }
@@ -67,9 +70,9 @@ const SharedTripView = ({ token }) => {
       });
       setTrip(prev => ({ ...prev, ...updated }));
       clearDraft();
-      showToast('Đã cập nhật thông tin kế hoạch.');
+      showToast(t('Đã cập nhật thông tin kế hoạch.', "Itinerary details updated."));
     } catch (err) {
-      showToast(err.response?.data?.message || 'Không thể cập nhật. Vui lòng thử lại.');
+      showToast(err.response?.data?.message || t('Không thể cập nhật. Vui lòng thử lại.', "Could not update the itinerary. Try again."));
     } finally {
       setSaving(false);
     }
@@ -82,9 +85,9 @@ const SharedTripView = ({ token }) => {
         ...prev,
         items: prev.items.filter(i => i.id !== itemId)
       }));
-      showToast('Đã xóa điểm dừng.');
+      showToast(t('Đã xóa điểm dừng.', "Stop removed."));
     } catch (_err) {
-      showToast('Không thể xóa. Vui lòng thử lại.');
+      showToast(t('Không thể xóa. Vui lòng thử lại.', "Could not remove the stop. Try again."));
     }
   };
 
@@ -92,7 +95,7 @@ const SharedTripView = ({ token }) => {
     return (
       <div className="shared-loading">
         <Loader2 className="animate-spin" size={48} />
-        <p>Đang tải lịch trình...</p>
+        <p>{t("Đang tải lịch trình...", "Loading itinerary…")}</p>
       </div>
     );
   }
@@ -100,10 +103,11 @@ const SharedTripView = ({ token }) => {
   if (error || !trip) {
     return (
       <div className="shared-error">
+        <PreferenceControls />
         <AlertTriangle size={48} />
-        <h2>Không thể xem lịch trình</h2>
+        <h2>{t("Không thể xem lịch trình", "Cannot open itinerary")}</h2>
         <p>{error}</p>
-        <Link to="/login" className="btn btn-primary">Đăng nhập</Link>
+        <Link to="/login" className="btn btn-primary">{t("Đăng nhập", "Sign in")}</Link>
       </div>
     );
   }
@@ -129,16 +133,17 @@ const SharedTripView = ({ token }) => {
         </div>
 
         <div className="shared-header-actions">
+          <PreferenceControls />
           {canEdit && (
             <button
               onClick={() => setIsEditing(!isEditing)}
               className={`btn ${isEditing ? 'btn-primary' : 'btn-outline'} shared-edit-btn`}
             >
-              <Edit3 size={16} /> {isEditing ? 'Đang chỉnh sửa' : 'Chỉnh sửa'}
+              <Edit3 size={16} /> {isEditing ? t('Đang chỉnh sửa', "Editing") : t('Chỉnh sửa', "Edit")}
             </button>
           )}
           <button onClick={handleCopyLink} className="btn btn-outline shared-copy-btn">
-            {copied ? <><Check size={16} /> Đã sao chép</> : <><Copy size={16} /> Sao chép link</>}
+            {copied ? <><Check size={16} />{t(" Đã sao chép", " Copied")}</> : <><Copy size={16} />{t(" Sao chép link", " Copy link")}</>}
           </button>
         </div>
       </motion.div>
@@ -153,11 +158,11 @@ const SharedTripView = ({ token }) => {
         <div className="shared-hero-content">
           <div className="shared-badge-row">
             <div className="shared-badge">
-              <Share2 size={14} /> Lịch trình được chia sẻ
+              <Share2 size={14} />{t(" Lịch trình được chia sẻ", " Shared itinerary")}
             </div>
             {canEdit && (
               <div className="shared-badge shared-badge-edit">
-                <Edit3 size={14} /> Có quyền chỉnh sửa
+                <Edit3 size={14} />{t(" Có quyền chỉnh sửa", " Can edit")}
               </div>
             )}
           </div>
@@ -169,13 +174,13 @@ const SharedTripView = ({ token }) => {
                 className="shared-edit-input shared-edit-input-lg"
                 value={editForm.name}
                 onChange={(e) => setEditForm(p => ({ ...p, name: e.target.value }))}
-                placeholder="Tên lịch trình"
+                placeholder={t("Tên lịch trình", "Itinerary name")}
               />
               <textarea
                 className="shared-edit-textarea"
                 value={editForm.description}
                 onChange={(e) => setEditForm(p => ({ ...p, description: e.target.value }))}
-                placeholder="Mô tả chuyến đi..."
+                placeholder={t("Mô tả chuyến đi...", "Trip description…")}
                 rows={2}
               />
               <input
@@ -183,15 +188,15 @@ const SharedTripView = ({ token }) => {
                 className="shared-edit-input"
                 value={editForm.budget}
                 onChange={(e) => setEditForm(p => ({ ...p, budget: e.target.value }))}
-                placeholder="Ngân sách (VNĐ)"
+                placeholder={t("Ngân sách (VNĐ)", "Budget (VND)")}
               />
               <div className="shared-edit-actions">
                 <button onClick={handleSaveInfo} disabled={saving} className="btn btn-primary">
                   {saving ? <Loader2 className="animate-spin" size={16} /> : <Save size={16} />}
-                  Lưu thay đổi
+                  {t("Lưu thay đổi", "Save changes")}
                 </button>
                 <button onClick={clearDraft} className="btn btn-outline">
-                  <X size={16} /> Hủy
+                  <X size={16} />{t(" Hủy", " Cancel")}
                 </button>
               </div>
             </div>
@@ -207,12 +212,12 @@ const SharedTripView = ({ token }) => {
               <span><MapPin size={16} /> {trip.destination}</span>
             )}
             {trip.totalDays && (
-              <span><Calendar size={16} /> {trip.totalDays} ngày</span>
+              <span><Calendar size={16} /> {trip.totalDays}{t(" ngày", " days")}</span>
             )}
             {trip.budget && (
-              <span><DollarSign size={16} /> {Number(trip.budget).toLocaleString()} VNĐ</span>
+              <span><DollarSign size={16} /> {Number(trip.budget).toLocaleString()}{t(" VNĐ", " VND")}</span>
             )}
-            <span><Navigation size={16} /> {trip.items?.length || 0} điểm dừng</span>
+            <span><Navigation size={16} /> {trip.items?.length || 0}{t(" điểm dừng", " stops")}</span>
           </div>
 
           {trip.owner && (
@@ -225,7 +230,7 @@ const SharedTripView = ({ token }) => {
                 )}
               </div>
               <div>
-                <div className="shared-owner-name">Bởi {trip.owner.name}</div>
+                <div className="shared-owner-name">{t("Bởi ", "By ")}{trip.owner.name}</div>
               </div>
             </div>
           )}
@@ -235,7 +240,7 @@ const SharedTripView = ({ token }) => {
       {/* Timeline */}
       <div className="shared-timeline">
         <h2 className="shared-section-title">
-          <Clock size={20} /> Lịch trình chi tiết
+          <Clock size={20} />{t(" Lịch trình chi tiết", " Detailed itinerary")}
         </h2>
 
         <div className="shared-timeline-list">
@@ -258,13 +263,13 @@ const SharedTripView = ({ token }) => {
                   <div className="shared-timeline-card-header">
                     <h3 className="shared-timeline-name">
                       <MapPin size={16} />
-                      {item.location?.name || 'Địa điểm'}
+                      {item.location?.name || t('Địa điểm', "Place")}
                     </h3>
                     {isEditing && (
                       <button
                         className="shared-timeline-remove"
                         onClick={() => handleRemoveItem(item.id)}
-                        title="Xóa điểm dừng"
+                        title={t("Xóa điểm dừng", "Remove stop")}
                       >
                         <Trash2 size={16} />
                       </button>
@@ -278,13 +283,13 @@ const SharedTripView = ({ token }) => {
                   <div className="shared-timeline-tags">
                     {item.startTime && (
                       <span className="shared-tag">
-                        <Clock size={12} /> {new Date(item.startTime).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}
-                        {item.endTime && ` → ${new Date(item.endTime).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}`}
+                        <Clock size={12} /> {new Date(item.startTime).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}
+                        {item.endTime && ` → ${new Date(item.endTime).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}`}
                       </span>
                     )}
                     {item.location?.estimatedCost > 0 && (
                       <span className="shared-tag">
-                        💰 {Number(item.location.estimatedCost).toLocaleString()}đ
+                        💰 {Number(item.location.estimatedCost).toLocaleString()}{t("đ", " VND")}
                       </span>
                     )}
                     {item.location?.suggestedDuration && (
@@ -294,7 +299,7 @@ const SharedTripView = ({ token }) => {
                     )}
                     {item.travelMinutes > 0 && (
                       <span className="shared-tag shared-tag-travel">
-                        🚗 {item.travelMinutes} phút đến điểm tiếp
+                        🚗 {item.travelMinutes}{t(" phút đến điểm tiếp", " min to the next stop")}
                       </span>
                     )}
                   </div>
@@ -311,7 +316,7 @@ const SharedTripView = ({ token }) => {
                       <input
                         type="text"
                         className="shared-note-input"
-                        placeholder="Thêm ghi chú..."
+                        placeholder={t("Thêm ghi chú...", "Add a note…")}
                         defaultValue={item.note || ''}
                       />
                     </div>
@@ -327,14 +332,14 @@ const SharedTripView = ({ token }) => {
       <div className="shared-footer">
         {user ? (
           <>
-            <p>Bạn muốn tạo lịch trình tương tự?</p>
-            <Link to="/planner" className="btn btn-primary">Tạo kế hoạch mới</Link>
+            <p>{t("Bạn muốn tạo lịch trình tương tự?", "Want to plan a similar trip?")}</p>
+            <Link to="/planner" className="btn btn-primary">{t("Tạo kế hoạch mới", "Plan a new trip")}</Link>
           </>
         ) : (
           <>
-            <p>Đăng nhập để chỉnh sửa hoặc tạo lịch trình riêng</p>
-            <Link to="/login" className="btn btn-primary">Đăng nhập</Link>
-            <Link to="/register" className="btn btn-outline" style={{ marginLeft: 8 }}>Đăng ký miễn phí</Link>
+            <p>{t("Đăng nhập để chỉnh sửa hoặc tạo lịch trình riêng", "Sign in to edit or create your own itinerary.")}</p>
+            <Link to="/login" className="btn btn-primary">{t("Đăng nhập", "Sign in")}</Link>
+            <Link to="/register" className="btn btn-outline" style={{ marginLeft: 8 }}>{t("Đăng ký miễn phí", "Sign up for free")}</Link>
           </>
         )}
       </div>

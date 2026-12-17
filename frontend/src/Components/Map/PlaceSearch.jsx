@@ -1,9 +1,12 @@
+import { usePreferences } from '../../context/PreferencesContext';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Search, MapPin, Loader2 } from 'lucide-react';
 import { searchTripPlaces } from '../../services/tripPlaceSearch';
 import './PlaceSearch.css';
 
-export default function PlaceSearch({ onSelect, context = '', placeholder = 'Nhập điểm đến…', searchPlaces = searchTripPlaces }) {
+export default function PlaceSearch({ onSelect, context = '', placeholder: providedPlaceholder, searchPlaces = searchTripPlaces }) {
+  const { t } = usePreferences();
+  const placeholder = providedPlaceholder ?? t('Nhập điểm đến…', 'Enter a destination…');
   const listId = useId();
   const inputRef = useRef(null);
   const containerRef = useRef(null);
@@ -32,13 +35,13 @@ export default function PlaceSearch({ onSelect, context = '', placeholder = 'Nh�
         const places = await searchPlaces(query, context, controller.signal);
         if (controller.signal.aborted) return;
         setResults(places); setActive(-1);
-        setMessage(places.length ? '' : 'Chưa tìm thấy địa điểm. Thử tên cụ thể hơn.');
+        setMessage(places.length ? '' : t('Chưa tìm thấy địa điểm. Thử tên cụ thể hơn.', "No places found. Try a more specific name."));
       } catch (error) {
-        if (!controller.signal.aborted) setMessage(error.message || 'Không thể tìm kiếm. Hãy thử lại.');
+        if (!controller.signal.aborted) setMessage(error.message || t('Không thể tìm kiếm. Hãy thử lại.', "Search failed. Try again."));
       } finally { if (!controller.signal.aborted) setLoading(false); }
     }, 350);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [query, context, open, request, searchPlaces]);
+  }, [query, context, open, request, searchPlaces, t]);
   const expanded = open && results.length > 0;
   useEffect(() => {
     if (expanded && active >= 0) document.getElementById(`${listId}-${active}`)?.scrollIntoView({ block: 'nearest' });
@@ -62,9 +65,9 @@ export default function PlaceSearch({ onSelect, context = '', placeholder = 'Nh�
           if (expanded && event.key === 'ArrowUp') { event.preventDefault(); setActive(index => index <= 0 ? results.length - 1 : index - 1); }
           if (open && event.key === 'Enter' && active >= 0 && results[active]) { event.preventDefault(); select(results[active]); }
         }} />
-      <button type="submit" aria-label="Tìm địa điểm" disabled={loading || query.trim().length < 2}>{loading ? <Loader2 size={17} className="animate-spin" /> : 'Tìm'}</button>
+      <button type="submit" aria-label={t("Tìm địa điểm", "Find a place")} disabled={loading || query.trim().length < 2}>{loading ? <Loader2 size={17} className="animate-spin" /> : t('Tìm', "Search")}</button>
     </form>
     {open && message && <p role="status">{message}</p>}
-    <ul id={listId} role="listbox" aria-label="Kết quả tìm địa điểm" data-open={expanded} inert={!expanded}>{results.map((place, index) => <li key={place.id} id={`${listId}-${index}`} role="option" aria-selected={active === index}><button type="button" tabIndex={-1} onClick={() => select(place)}><MapPin size={17} /><span><strong>{place.name}</strong><small>{place.address || place.region || 'Chưa có địa chỉ'}</small></span></button></li>)}</ul>
+    <ul id={listId} role="listbox" aria-label={t("Kết quả tìm địa điểm", "Place search results")} data-open={expanded} inert={!expanded}>{results.map((place, index) => <li key={place.id} id={`${listId}-${index}`} role="option" aria-selected={active === index}><button type="button" tabIndex={-1} onClick={() => select(place)}><MapPin size={17} /><span><strong>{place.name}</strong><small>{place.address || place.region || t('Chưa có địa chỉ', "Address unavailable")}</small></span></button></li>)}</ul>
   </div>;
 }

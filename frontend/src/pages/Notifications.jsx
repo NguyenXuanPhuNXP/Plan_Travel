@@ -1,3 +1,4 @@
+import { usePreferences } from '../context/PreferencesContext';
 import React from 'react';
 import Layout from '../Components/Layout/Layout';
 import { Bell, CalendarClock, MessageCircle, RefreshCw, Trash2, Users } from 'lucide-react';
@@ -5,6 +6,7 @@ import { useNotifications } from '../context/NotificationContext';
 import './Notifications.css';
 
 const Notifications = () => {
+  const { t, locale } = usePreferences();
   const {
     notifications,
     enabled,
@@ -26,18 +28,18 @@ const Notifications = () => {
       <div className="notifications-page">
         <div className="card notifications-header">
           <div>
-            <h1 className="notifications-title"><Bell size={24} /> Thông báo</h1>
+            <h1 className="notifications-title"><Bell size={24} />{t(" Thông báo", " Notifications")}</h1>
             <p style={{ marginTop: 8, color: 'var(--text-muted)' }}>
-              Nhắc chuyến đi sắp tới và các thay đổi trong kế hoạch.
+              {t("Nhắc chuyến đi sắp tới và các thay đổi trong kế hoạch.", "Reminders for upcoming trips and changes to your plans.")}
             </p>
           </div>
           <div className="notifications-actions">
             <label className="notification-toggle">
               <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
-              Bật thông báo nổi
+              {t("Bật thông báo nổi", "Enable desktop notifications")}
             </label>
-            <button className="btn btn-outline" onClick={markAllRead}>Đánh dấu đã đọc</button>
-            <button className="btn btn-outline" onClick={clearNotifications}><Trash2 size={16} /> Xóa</button>
+            <button className="btn btn-outline" onClick={markAllRead}>{t("Đánh dấu đã đọc", "Mark as read")}</button>
+            <button className="btn btn-outline" onClick={clearNotifications}><Trash2 size={16} />{t(" Xóa", " Clear")}</button>
           </div>
         </div>
 
@@ -55,17 +57,17 @@ const Notifications = () => {
               <div className="notification-content">
                 <div className="notification-title-row">
                   <h3 className="notification-title">{item.title}</h3>
-                  {!item.read && <span className="notification-unread-pill">Mới</span>}
+                  {!item.read && <span className="notification-unread-pill">{t("Mới", "New")}</span>}
                 </div>
                 <p className="notification-message">{item.message}</p>
-                <div className="notification-time">{new Date(item.createdAt).toLocaleString('vi-VN')}</div>
+                <div className="notification-time">{new Date(item.createdAt).toLocaleString(locale)}</div>
               </div>
             </button>
           ))}
           {notifications.length === 0 && (
             <div className="card">
               <p style={{ color: 'var(--text-muted)' }}>
-                Chưa có thông báo mới. Khi có lịch sắp diễn ra hoặc kế hoạch thay đổi, mọi thứ sẽ nằm ở đây.
+                {t("Chưa có thông báo mới. Khi có lịch sắp diễn ra hoặc kế hoạch thay đổi, mọi thứ sẽ nằm ở đây.", "You’re all caught up. Trip reminders and plan changes will appear here.")}
               </p>
             </div>
           )}

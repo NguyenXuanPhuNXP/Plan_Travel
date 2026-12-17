@@ -1,4 +1,5 @@
-import React, { useMemo, useState, useEffect } from 'react';
+import { usePreferences } from '../context/PreferencesContext';
+import React, { useMemo, useState, useEffect, useEffectEvent } from 'react';
 import { motion, Reorder } from 'framer-motion';
 import {
   Clock, MapPin, GripVertical, Edit3, Check, X,
@@ -20,6 +21,7 @@ const dayDeparture = (plan, dayIdx) => {
 };
 
 const TimelineEditor = ({ plan, selectedLocations = [], totalDays = 3, destination, onPlanChange, onAddCustomLocation, maxStopsPerDay = 8, acknowledgedLongTravel = new Set(), onLongTravelAction }) => {
+  const { t } = usePreferences();
   const [editingPlan, setEditingPlan] = useState(null);
   const [collapsedDays, setCollapsedDays] = useState(new Set());
   const [pickerDay, setPickerDay] = useState(0);
@@ -31,6 +33,8 @@ const TimelineEditor = ({ plan, selectedLocations = [], totalDays = 3, destinati
   const [pickerError, setPickerError] = useState('');
   const [pickerResults, setPickerResults] = useState([]);
   const [addItemNotice, setAddItemNotice] = useState('');
+  const defaultPlanName = useEffectEvent(() => t(`Kế hoạch ${destination}`, `Itinerary for ${destination}`));
+  const defaultDayTitle = useEffectEvent(day => t(`Ngày ${day}`, `Day ${day}`));
 
   useEffect(() => {
     if (plan?.days) {
@@ -44,7 +48,7 @@ const TimelineEditor = ({ plan, selectedLocations = [], totalDays = 3, destinati
         const dayLocs = selectedLocations.slice(d * itemsPerDay, (d + 1) * itemsPerDay);
         days.push({
           dayNumber: d + 1,
-          title: `Ngày ${d + 1}`,
+          title: defaultDayTitle(d + 1),
           items: dayLocs.map((loc, idx) => ({
             locationName: loc.name,
             locationId: loc.id,
@@ -58,7 +62,7 @@ const TimelineEditor = ({ plan, selectedLocations = [], totalDays = 3, destinati
       }
 
       setEditingPlan({
-        planName: plan?.planName || `Kế hoạch ${destination}`,
+        planName: plan?.planName || defaultPlanName(),
         description: plan?.description || '',
         days
       });
@@ -118,7 +122,7 @@ const TimelineEditor = ({ plan, selectedLocations = [], totalDays = 3, destinati
     const day = editingPlan.days[dayIdx];
     const activityCount = day.items.filter(item => !isAccommodationStop(item)).length;
     if (!isAccommodationStop(candidate) && activityCount >= maxStopsPerDay) {
-      setAddItemNotice(`Ngày ${day.dayNumber} đã đạt giới hạn ${maxStopsPerDay} điểm hoạt động. Chọn ngày khác hoặc bỏ/chuyển một điểm trước.`);
+      setAddItemNotice(t(`Ngày ${day.dayNumber} đã đạt giới hạn ${maxStopsPerDay} điểm hoạt động. Chọn ngày khác hoặc bỏ/chuyển một điểm trước.`, `Day ${day.dayNumber} already has the maximum of ${maxStopsPerDay} activities. Choose a different day or move or remove a stop.`));
       return;
     }
     setAddItemNotice('');
@@ -161,9 +165,9 @@ const TimelineEditor = ({ plan, selectedLocations = [], totalDays = 3, destinati
         }))
         .filter((loc) => loc?.id && Number.isFinite(loc.latitude) && Number.isFinite(loc.longitude));
       setPickerResults(results);
-      if (results.length === 0) setPickerError('Không tìm thấy địa điểm phù hợp.');
+      if (results.length === 0) setPickerError(t('Không tìm thấy địa điểm phù hợp.', "No matching places."));
     } catch (_e) {
-      setPickerError('Không thể tìm kiếm địa điểm lúc này.');
+      setPickerError(t('Không thể tìm kiếm địa điểm lúc này.', "Could not search for places right now."));
     } finally {
       setPickerLoading(false);
     }
@@ -173,7 +177,7 @@ const TimelineEditor = ({ plan, selectedLocations = [], totalDays = 3, destinati
     const locId = String(loc.id);
     const targetDay = editingPlan?.days?.[dayIdx];
     if (targetDay && !isAccommodationStop(loc) && targetDay.items.filter(item => !isAccommodationStop(item)).length >= maxStopsPerDay) {
-      setAddItemNotice(`Ngày ${targetDay.dayNumber} đã đạt giới hạn ${maxStopsPerDay} điểm hoạt động. Chọn ngày khác hoặc bỏ/chuyển một điểm trước.`);
+      setAddItemNotice(t(`Ngày ${targetDay.dayNumber} đã đạt giới hạn ${maxStopsPerDay} điểm hoạt động. Chọn ngày khác hoặc bỏ/chuyển một điểm trước.`, `Day ${targetDay.dayNumber} already has the maximum of ${maxStopsPerDay} activities. Choose a different day or move or remove a stop.`));
       return;
     }
     setAddItemNotice('');
@@ -245,7 +249,7 @@ const TimelineEditor = ({ plan, selectedLocations = [], totalDays = 3, destinati
                   className="timeline-plan-name-input"
                   value={editingPlan.planName || ''}
                   onChange={(e) => setEditingPlan((p) => ({ ...p, planName: e.target.value }))}
-                  placeholder="Tên kế hoạch"
+                  placeholder={t("Tên kế hoạch", "Itinerary name")}
                 />
               ) : (
                 <h2 className="timeline-plan-name">{editingPlan.planName}</h2>
@@ -254,7 +258,7 @@ const TimelineEditor = ({ plan, selectedLocations = [], totalDays = 3, destinati
                 type="button"
                 className="timeline-edit-btn"
                 onClick={() => setIsEditingInfo((v) => !v)}
-                title="Chỉnh thông tin kế hoạch"
+                title={t("Chỉnh thông tin kế hoạch", "Edit trip information")}
               >
                 {isEditingInfo ? <Check size={16} /> : <Edit3 size={16} />}
               </button>
@@ -264,7 +268,7 @@ const TimelineEditor = ({ plan, selectedLocations = [], totalDays = 3, destinati
                 className="timeline-plan-desc-input"
                 value={editingPlan.description || ''}
                 onChange={(e) => setEditingPlan((p) => ({ ...p, description: e.target.value }))}
-                placeholder="Mô tả kế hoạch..."
+                placeholder={t("Mô tả kế hoạch...", "Itinerary description…")}
                 rows={2}
               />
             ) : (
@@ -274,15 +278,15 @@ const TimelineEditor = ({ plan, selectedLocations = [], totalDays = 3, destinati
             )}
             <div className="timeline-plan-stats">
               <span><MapPin size={14} /> {destination}</span>
-              <span><Clock size={14} /> {totalDays} ngày</span>
-              <span><Navigation size={14} /> {editingPlan.days?.reduce((acc, d) => acc + d.items.length, 0)} điểm dừng</span>
+              <span><Clock size={14} /> {totalDays}{t(" ngày", " days")}</span>
+              <span><Navigation size={14} /> {editingPlan.days?.reduce((acc, d) => acc + d.items.length, 0)}{t(" điểm dừng", " stops")}</span>
             </div>
           </div>
         </div>
       </div>
 
       {/* Day Timeline */}
-      <h2>Lịch trình chi tiết từng ngày</h2>
+      <h2>{t("Lịch trình chi tiết từng ngày", "Daily itinerary")}</h2>
       <div className="timeline-days">
         {editingPlan.days?.map((day, dayIdx) => (
           <motion.div
@@ -304,9 +308,9 @@ const TimelineEditor = ({ plan, selectedLocations = [], totalDays = 3, destinati
               })}
             >
               <div className="timeline-day-badge">
-                <span className="timeline-day-number">Ngày {day.dayNumber}</span>
+                <span className="timeline-day-number">{t("Ngày ", "Day ")}{day.dayNumber}</span>
                 <span className="timeline-day-title">{day.title}</span>
-                <span className="timeline-day-count">{day.items.length} hoạt động</span>
+                <span className="timeline-day-count">{day.items.length}{t(" hoạt động", " activities")}</span>
               </div>
               {!collapsedDays.has(dayIdx) ? <ChevronUp size={20} /> : <ChevronDown size={20} />}
             </button>
@@ -321,11 +325,11 @@ const TimelineEditor = ({ plan, selectedLocations = [], totalDays = 3, destinati
                 <div className="timeline-line" />
                 {day.summary && <p className="timeline-plan-desc">{day.summary}</p>}
                 {getPlanDayWarnings(day, { maxStopsPerDay }).length > 0 && <ul role="alert" className="timeline-schedule-conflict">{getPlanDayWarnings(day, { maxStopsPerDay }).map((message, index) => <li key={`${day.dayNumber}-${index}`}>{message}</li>)}</ul>}
-                {day.items.some(item => item.estimatedCost != null) && <p>Ăn uống và hoạt động cả nhóm: <strong>{day.items.reduce((sum, item) => sum + Number(item.estimatedCost || 0), 0).toLocaleString('vi-VN')} VNĐ</strong> · Di chuyển, lưu trú và dự phòng tính riêng ở phần tổng chi phí.</p>}
+                {day.items.some(item => item.estimatedCost != null) && <p>{t("Ăn uống và hoạt động cả nhóm: ", "Food and activities for the group: ")}<strong>{day.items.reduce((sum, item) => sum + Number(item.estimatedCost || 0), 0).toLocaleString('vi-VN')}{t(" VNĐ", " VND")}</strong>{t(" · Di chuyển, lưu trú và dự phòng tính riêng ở phần tổng chi phí.", " · Transport, lodging, and contingency are included separately in the total.")}</p>}
                 {(() => {
                   const departure = dayDeparture(editingPlan, dayIdx); const firstItem = day.items.find(item => item.startTime || item.travelMinutesFromPrevious != null); const travelMinutes = firstItem?.travelMinutesFromPrevious ?? firstItem?.travelMinutesFromStart; return <div className="timeline-departure-card">
                     <div className="timeline-departure-icon"><Navigation size={16} /></div>
-                    <div className="timeline-departure-content"><strong>{dayIdx === 0 ? 'Khởi hành' : 'Bắt đầu từ nơi lưu trú'}</strong><span>{departure?.address || departure?.name || (dayIdx === 0 ? 'Chưa xác định vị trí khởi hành' : 'Chưa xác định nơi lưu trú ngày trước')}</span><small>{dayIdx === 0 ? `Giờ khởi hành ${editingPlan.departureTime || '08:00'}` : 'Bắt đầu lúc 08:00 sau thời gian nghỉ qua đêm'}</small>{travelMinutes > 0 && <small><Car size={13} /> Di chuyển đến điểm đầu: {travelMinutes} phút{firstItem?.travelIsEstimatedFromPrevious ?? firstItem?.travelIsEstimated ? ' (ước tính)' : ' (theo tuyến)'}</small>}</div>
+                    <div className="timeline-departure-content"><strong>{dayIdx === 0 ? t('Khởi hành', "Departure") : t('Bắt đầu từ nơi lưu trú', "Start from lodging")}</strong><span>{departure?.address || departure?.name || (dayIdx === 0 ? t('Chưa xác định vị trí khởi hành', "Starting point undecided") : t('Chưa xác định nơi lưu trú ngày trước', "Previous night’s lodging undecided"))}</span><small>{dayIdx === 0 ? t(`Giờ khởi hành ${editingPlan.departureTime || '08:00'}`, `Departure at ${editingPlan.departureTime || '08:00'}`) : t('Bắt đầu lúc 08:00 sau thời gian nghỉ qua đêm', "Starts at 08:00 after an overnight break")}</small>{travelMinutes > 0 && <small><Car size={13} />{t(" Di chuyển đến điểm đầu: ", " Travel to the first stop: ")}{travelMinutes}{t(" phút", " min")}{firstItem?.travelIsEstimatedFromPrevious ?? firstItem?.travelIsEstimated ? t(' (ước tính)', "(estimated)") : t(' (theo tuyến)', "(route)")}</small>}</div>
                   </div>;
                 })()}
                 <div className="timeline-day-actions">
@@ -334,14 +338,14 @@ const TimelineEditor = ({ plan, selectedLocations = [], totalDays = 3, destinati
                     className="btn btn-outline"
                     onClick={() => handleAddItem(dayIdx)}
                   >
-                    <Plus size={14} /> Thêm từ danh sách gợi ý
+                    <Plus size={14} />{t(" Thêm từ danh sách gợi ý", " Add from suggestions")}
                   </button>
                   <button
                     type="button"
                     className="btn btn-outline"
                     onClick={() => openPickerForDay(dayIdx)}
                   >
-                    <Search size={14} /> Chọn điểm đến...
+                    <Search size={14} />{t(" Chọn điểm đến...", " Choose a place…")}
                   </button>
                 </div>
                 {addItemNotice && <p role="alert" className="timeline-schedule-conflict">{addItemNotice}</p>}
@@ -373,12 +377,12 @@ const TimelineEditor = ({ plan, selectedLocations = [], totalDays = 3, destinati
                           <div className="timeline-item-header">
                             <h4 className="timeline-item-name">
                               <MapPin size={14} />
-                              {item.locationName || item.location?.name || 'Địa điểm'}
+                              {item.locationName || item.location?.name || t('Địa điểm', "Place")}
                             </h4>
                             <button
                               className="timeline-item-remove"
                               onClick={() => handleRemoveItem(dayIdx, itemIdx)}
-                              title="Xóa"
+                              title={t("Xóa", "Remove")}
                             >
                               <X size={14} />
                             </button>
@@ -402,28 +406,28 @@ const TimelineEditor = ({ plan, selectedLocations = [], totalDays = 3, destinati
                             />
                             {item.travelMinutesToNext > 0 && (
                               <span className="timeline-travel-badge">
-                                <Car size={13} aria-hidden="true" /> Đến điểm tiếp theo: {item.travelMinutesToNext} phút{item.travelIsEstimatedToNext ? ' (ước tính)' : ' (theo tuyến)'}
+                                <Car size={13} aria-hidden="true" />{t(" Đến điểm tiếp theo: ", " To the next stop: ")}{item.travelMinutesToNext}{t(" phút", " min")}{item.travelIsEstimatedToNext ? t(' (ước tính)', "(estimated)") : t(' (theo tuyến)', "(route)")}
                               </span>
                             )}
                           </div>
-                          {item.scheduleConflict && <p className="timeline-schedule-conflict" role="alert"><strong>Chưa xếp được thời gian:</strong> {item.scheduleConflict}. Chọn cảnh báo phía trên để xem trước phương án, hoặc chỉnh lịch thủ công.</p>}
-                          {item.movedFromDay && <p className="timeline-overnight-note"><Navigation size={14} /> Đã chuyển từ Ngày {item.movedFromDay} sang Ngày {item.movedToDay} để không vượt quá 23:59.</p>}
-                          {isAccommodationStop(item) && item.overnightRestMinutes >= 8 * 60 && <p className="timeline-overnight-note"><Moon size={14} /> Nghỉ qua đêm từ {item.startTime || 'giờ đến nơi'} đến {item.overnightRestContinuesNextDay ? 'ngày hôm sau' : item.endTime || 'sáng hôm sau'} (dự kiến ít nhất 8 giờ).</p>}
+                          {item.scheduleConflict && <p className="timeline-schedule-conflict" role="alert"><strong>{t("Chưa xếp được thời gian:", "Scheduling issue:")}</strong> {item.scheduleConflict}{t(". Chọn cảnh báo phía trên để xem trước phương án, hoặc chỉnh lịch thủ công.", ". Preview an adjustment from the warning above or edit the itinerary.")}</p>}
+                          {item.movedFromDay && <p className="timeline-overnight-note"><Navigation size={14} />{t(" Đã chuyển từ Ngày ", " Moved from day ")}{item.movedFromDay}{t(" sang Ngày ", " to day ")}{item.movedToDay}{t(" để không vượt quá 23:59.", " to finish by 23:59.")}</p>}
+                          {isAccommodationStop(item) && item.overnightRestMinutes >= 8 * 60 && <p className="timeline-overnight-note"><Moon size={14} />{t(" Nghỉ qua đêm từ ", " Overnight rest from ")}{item.startTime || t('giờ đến nơi', "arrival")}{t(" đến ", " until ")}{item.overnightRestContinuesNextDay ? t('ngày hôm sau', "the next day") : item.endTime || t('sáng hôm sau', "the next morning")}{t(" (dự kiến ít nhất 8 giờ).", " (at least 8 hours planned).")}</p>}
                           {plan?.warnings?.filter(warning => !warning.longTravel && (warning.locationId != null ? String(warning.locationId) === String(item.locationId || item.location?.id) : warning.location && warning.location === (item.locationName || item.location?.name))).map(warning => {
                             const key = warningKey(warning);
                             if (warning.longTravel && acknowledgedLongTravel.has(key)) return null;
-                            return <div className="timeline-inline-warning" key={key} role="alert"><strong>Cảnh báo cho điểm này:</strong> {warning.reason}{warning.suggestedTransport && <span> Gợi ý: {warning.suggestedTransport === 'flight' ? 'cân nhắc máy bay' : warning.suggestedTransport === 'train' ? 'cân nhắc tàu hỏa' : `xem xét ${warning.suggestedTransport}`}.</span>}{warning.longTravel && onLongTravelAction && <div className="timeline-warning-actions"><button type="button" className="btn btn-outline" onClick={() => onLongTravelAction(warning, 'change_dates')}>Đổi ngày</button><button type="button" className="btn btn-outline" onClick={() => onLongTravelAction(warning, 'change_locations')}>Đổi địa điểm</button><button type="button" className="btn btn-outline" onClick={() => onLongTravelAction(warning, 'continue')}>Tiếp tục</button><button type="button" className="btn btn-outline" onClick={() => onLongTravelAction(warning, 'cancel')}>Hủy tạo lịch</button></div>}</div>;
+                            return <div className="timeline-inline-warning" key={key} role="alert"><strong>{t("Cảnh báo cho điểm này:", "Stop warning:")}</strong> {warning.reason}{warning.suggestedTransport && <span>{t(" Gợi ý: ", " Tip: ")}{warning.suggestedTransport === 'flight' ? t('cân nhắc máy bay', "consider flying") : warning.suggestedTransport === 'train' ? t('cân nhắc tàu hỏa', "consider taking the train") : t(`xem xét ${warning.suggestedTransport}`, `consider ${warning.suggestedTransport}`)}.</span>}{warning.longTravel && onLongTravelAction && <div className="timeline-warning-actions"><button type="button" className="btn btn-outline" onClick={() => onLongTravelAction(warning, 'change_dates')}>{t("Đổi ngày", "Change dates")}</button><button type="button" className="btn btn-outline" onClick={() => onLongTravelAction(warning, 'change_locations')}>{t("Đổi địa điểm", "Change destination")}</button><button type="button" className="btn btn-outline" onClick={() => onLongTravelAction(warning, 'continue')}>{t("Tiếp tục", "Continue")}</button><button type="button" className="btn btn-outline" onClick={() => onLongTravelAction(warning, 'cancel')}>{t("Hủy tạo lịch", "Cancel planning")}</button></div>}</div>;
                           })}
 
                           {/* Location details */}
                           {item.activityDescription && <p>{item.activityDescription}</p>}
-                          {item.transport && <p><strong>Di chuyển:</strong> {item.transport}</p>}
-                          {item.estimatedCost != null && <p><strong>Chi phí mẫu cả nhóm:</strong> {Number(item.estimatedCost).toLocaleString('vi-VN')} VNĐ</p>}
+                          {item.transport && <p><strong>{t("Di chuyển:", "Travel:")}</strong> {item.transport}</p>}
+                          {item.estimatedCost != null && <p><strong>{t("Chi phí mẫu cả nhóm:", "Sample cost for the group:")}</strong> {Number(item.estimatedCost).toLocaleString('vi-VN')}{t(" VNĐ", " VND")}</p>}
                           {item.location && (
                             <div className="timeline-item-details">
                               {item.location.estimatedCost > 0 && (
                                 <span className="timeline-detail-tag">
-                                  <DollarSign size={13} aria-hidden="true" /> {Number(item.location.estimatedCost).toLocaleString()}đ
+                                  <DollarSign size={13} aria-hidden="true" /> {Number(item.location.estimatedCost).toLocaleString()}{t("đ", "VND")}
                                 </span>
                               )}
                               {item.location.suggestedDuration && (
@@ -443,11 +447,11 @@ const TimelineEditor = ({ plan, selectedLocations = [], totalDays = 3, destinati
                           <div className={`timeline-item-note ${item.note ? 'has-content' : ''}`}>
                             <div className="timeline-note-header">
                               <StickyNote size={12} />
-                              <span>Ghi chú {item.note && <Sparkles size={10} className="ai-note-sparkle" title="AI đã gợi ý ghi chú này" />}</span>
+                              <span>{t("Ghi chú ", "Notes ")}{item.note && <Sparkles size={10} className="ai-note-sparkle" title={t("AI đã gợi ý ghi chú này", "AI suggested this note")} />}</span>
                             </div>
                             <textarea
                               className="timeline-note-textarea"
-                              placeholder="Thêm ghi chú hoặc AI gợi ý..."
+                              placeholder={t("Thêm ghi chú hoặc AI gợi ý...", "Add a note…")}
                               value={item.note || ''}
                               onChange={(e) => handleEditNote(dayIdx, itemIdx, e.target.value)}
                               rows={1}
@@ -473,8 +477,8 @@ const TimelineEditor = ({ plan, selectedLocations = [], totalDays = 3, destinati
           <div className="card timeline-modal" onClick={(e) => e.stopPropagation()}>
             <div className="timeline-modal-header">
               <div>
-                <div className="timeline-modal-title">Chọn điểm đến để thêm</div>
-                <div className="timeline-modal-subtitle">Tìm theo tên hoặc khu vực (ví dụ: “chợ”, “cafe”, “bãi biển”)</div>
+                <div className="timeline-modal-title">{t("Chọn điểm đến để thêm", "Choose a place to add")}</div>
+                <div className="timeline-modal-subtitle">{t("Tìm theo tên hoặc khu vực (ví dụ: “chợ”, “cafe”, “bãi biển”)", "Search by name or area (e.g. market, café, beach)")}</div>
               </div>
               <button className="timeline-modal-close" onClick={() => setIsPickerOpen(false)}>
                 <X size={18} />
@@ -486,10 +490,10 @@ const TimelineEditor = ({ plan, selectedLocations = [], totalDays = 3, destinati
                 value={pickerQuery}
                 onChange={(e) => setPickerQuery(e.target.value)}
                 className="timeline-modal-input"
-                placeholder={`Tìm trong ${destination || 'khu vực'}`}
+                placeholder={`Tìm trong ${destination || t('khu vực', "this area")}`}
               />
               <button className="btn btn-primary" onClick={runPickerSearch} disabled={pickerLoading}>
-                {pickerLoading ? 'Đang tìm...' : 'Tìm kiếm'}
+                {pickerLoading ? t('Đang tìm...', "Searching…") : t('Tìm kiếm', "Search")}
               </button>
             </div>
 
@@ -513,7 +517,7 @@ const TimelineEditor = ({ plan, selectedLocations = [], totalDays = 3, destinati
                       <div className="timeline-result-name">{loc.name}</div>
                       <div className="timeline-result-meta">{loc.address || loc.category || ''}</div>
                     </div>
-                    <div className="timeline-result-action">{alreadyUsed ? 'Đã có' : 'Thêm'}</div>
+                    <div className="timeline-result-action">{alreadyUsed ? t('Đã có', "Already added") : t('Thêm', "Add")}</div>
                   </button>
                 );
               })}

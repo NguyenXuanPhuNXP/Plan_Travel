@@ -144,7 +144,7 @@
   padding: 0.65rem 0.75rem;
   border: 1px solid var(--border-color);
   border-radius: 8px;
-  background: white;
+  background: light-dark(white, var(--bg-card));
 }
 
 .admin-textarea {
@@ -188,9 +188,9 @@
 
 .admin-error-message {
   grid-column: 1 / -1;
-  border: 1px solid #fecaca;
-  background: #fef2f2;
-  color: #991b1b;
+  border: 1px solid light-dark(#fecaca, var(--border-color));
+  background: light-dark(#fef2f2, var(--bg-subtle));
+  color: light-dark(#991b1b, var(--accent-danger));
   border-radius: 8px;
   padding: 0.75rem 0.9rem;
   font-weight: 700;
@@ -207,13 +207,13 @@
 }
 
 .admin-badge.ok {
-  background: #dcfce7;
-  color: #166534;
+  background: light-dark(#dcfce7, var(--forest-soft));
+  color: light-dark(#166534, var(--forest));
 }
 
 .admin-badge.warn {
-  background: #fee2e2;
-  color: #991b1b;
+  background: light-dark(#fee2e2, var(--accent-danger-soft));
+  color: light-dark(#991b1b, var(--accent-danger));
 }
 
 .admin-badge.info {
@@ -296,7 +296,7 @@
   border: 0;
   border-radius: 50%;
   background: rgba(15, 23, 42, 0.76);
-  color: var(--bg-card);
+  color: var(--text-inverse);
   cursor: pointer;
   line-height: 1;
 }

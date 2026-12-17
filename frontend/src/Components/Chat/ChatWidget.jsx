@@ -1,6 +1,7 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { usePreferences } from '../../context/PreferencesContext';
+import React, { useState, useEffect, useEffectEvent, useRef, useCallback } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { MessageCircle, X, Send, ChevronLeft, User, Users, MapPin, ExternalLink, CalendarPlus, Maximize2, Minimize2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ArrowUp, Camera, CloudRain, CloudSun, Compass, Grip, Loader2, MessageCircle, Route, Utensils, X, Send, ChevronLeft, User, Users, MapPin, ExternalLink, CalendarPlus, Maximize2, Minimize2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { chatService } from '../../services/chatService';
 import { friendService } from '../../services/friendService';
@@ -14,18 +15,33 @@ import { assistantService, ASSISTANT_PROMPTS, createAssistantRequestId } from '.
 import { itineraryService } from '../../services/itineraryService';
 import { locationService } from '../../services/locationService';
 import './ChatWidget.css';
+import './TravelAssistant.css';
 import { assistantStorageKey, parseAssistantState, serializeAssistantState } from '../../utils/assistantSession';
 
-// Measured in the shared Chrome tab before opening the planner form.
-// Keep this reference fixed; only the viewport scale changes at runtime.
-const ASSISTANT_FORM_REFERENCE = Object.freeze({
-  width: 296,
-  height: 372,
-  viewportWidth: 320,
-  viewportHeight: 480
-});
+const OPENING_PLANNER = Symbol('opening planner');
+const SAVING_PLACE = Symbol('saving place');
+const PLACE_ADDED = Symbol('place added');
+
+const ASSISTANT_DEFAULT_SIZE = { width: 420, height: 610 };
+const ASSISTANT_PROMPT_DETAILS = [
+  [CloudSun, 'Will it rain in Đà Lạt tomorrow?'],
+  [Camera, 'Where are the best photo spots in Đà Lạt?'],
+  [Route, 'Plan a solo day trip to Vũng Tàu.'],
+  [Utensils, 'Where should I eat in Đà Lạt?'],
+  [CloudRain, 'What can I do in Đà Lạt if it rains?'],
+];
 
 const ChatWidget = () => {
+  const { t } = usePreferences();
+  const notifyIncomingMessage = useEffectEvent((chat, friendId, lastMessageAt) => {
+    pushNotificationRef.current({
+      id: `message_${friendId}_${lastMessageAt}`,
+      type: 'message',
+      title: chat.friendName ? t(`Tin nhắn mới từ ${chat.friendName}`, `New message from ${chat.friendName}`) : t('Tin nhắn mới', 'New message'),
+      message: chat.lastMessage || t('Bạn có một tin nhắn mới.', 'You have a new message.'),
+      createdAt: chat.lastMessageAt || new Date().toISOString()
+    });
+  });
   const navigate = useNavigate();
   const location = useLocation();
   const { user, authSessionId } = useAuth();
@@ -53,17 +69,18 @@ const ChatWidget = () => {
   const [addStatus, setAddStatus] = useState('');
   const [chatPlan, setChatPlan] = useState(null);
   const [chatPlanStatus, setChatPlanStatus] = useState('');
-  const [assistantSize, setAssistantSize] = useState({ width: 360, height: 520 });
+  const [assistantSize, setAssistantSize] = useState(ASSISTANT_DEFAULT_SIZE);
   const [assistantExpanded, setAssistantExpanded] = useState(false);
 
   const messagesEndRef = useRef(null);
   const assistantInputRef = useRef(null);
+  const assistantLauncherRef = useRef(null);
+  const planHeadingRef = useRef(null);
   const assistantMessageRefs = useRef(new Map());
   const assistantScrollTargetRef = useRef(null);
   const assistantScrollRequestedRef = useRef(false);
   const assistantDialogRef = useRef(null);
   const assistantResizeRef = useRef(null);
-  const chatPlanPreviousSizeRef = useRef(null);
   const addPlaceTriggerRef = useRef(null);
   const planningNavigationRef = useRef(false);
   const chatSnapshotRef = useRef(new Map());
@@ -76,34 +93,19 @@ const ChatWidget = () => {
   const assistantRequestGenerationRef = useRef(0);
   const assistantHydratedKeyRef = useRef(null);
   const assistantRestorePendingRef = useRef(false);
-  const hasAssistantConversation = assistantMessages.length > 0;
 
   const getAssistantSizeLimits = useCallback(() => {
-    const compact = window.innerWidth <= 520;
-    const horizontalGap = compact ? 24 : 48;
-    const verticalGap = compact ? 96 : 124;
-    const maxWidth = Math.max(280, window.innerWidth - horizontalGap);
-    const maxHeight = Math.max(320, window.innerHeight - verticalGap);
-    const viewportScale = Math.min(
-      window.innerWidth / ASSISTANT_FORM_REFERENCE.viewportWidth,
-      window.innerHeight / ASSISTANT_FORM_REFERENCE.viewportHeight
-    );
-    const desiredMinWidth = chatPlan
-      ? Math.round(ASSISTANT_FORM_REFERENCE.width * viewportScale)
-      : 320;
-    const desiredMinHeight = chatPlan
-      ? Math.round(ASSISTANT_FORM_REFERENCE.height * viewportScale)
-      : (hasAssistantConversation ? 500 : 420);
-    const minWidth = compact ? Math.min(320, Math.max(280, window.innerWidth - horizontalGap)) : 320;
-    const formMinWidth = Math.min(desiredMinWidth, maxWidth);
-    const minHeight = Math.min(compact ? Math.min(420, Math.max(360, maxHeight)) : desiredMinHeight, maxHeight);
+    const mobile = window.innerWidth <= 520;
+    const viewportHeight = window.visualViewport?.height ?? window.innerHeight;
+    const maxWidth = Math.min(720, window.innerWidth - (mobile ? 24 : 48));
+    const maxHeight = Math.min(820, Math.max(140, viewportHeight - (mobile ? 24 : 104)));
     return {
-      minWidth: chatPlan ? formMinWidth : minWidth,
-      maxWidth: Math.max(formMinWidth, maxWidth),
-      minHeight,
-      maxHeight: Math.max(minHeight, maxHeight)
+      minWidth: Math.min(340, maxWidth),
+      maxWidth,
+      minHeight: Math.min(440, maxHeight),
+      maxHeight
     };
-  }, [chatPlan, hasAssistantConversation]);
+  }, []);
 
   const clampAssistantSize = useCallback(size => {
     const limits = getAssistantSizeLimits();
@@ -120,31 +122,11 @@ const ChatWidget = () => {
       setAssistantSize({ width: limits.maxWidth, height: limits.maxHeight });
     } else {
       setAssistantExpanded(false);
-      setAssistantSize(clampAssistantSize({ width: 360, height: 520 }));
+      setAssistantSize(clampAssistantSize(ASSISTANT_DEFAULT_SIZE));
     }
   };
 
-  useEffect(() => {
-    if (chatPlan && !chatPlanPreviousSizeRef.current) {
-      chatPlanPreviousSizeRef.current = { size: assistantSize, expanded: assistantExpanded };
-      const limits = getAssistantSizeLimits();
-      setAssistantExpanded(false);
-      setAssistantSize(current => clampAssistantSize({
-        width: Math.max(current.width, limits.minWidth),
-        height: Math.max(current.height, limits.minHeight)
-      }));
-      return;
-    }
-    if (!chatPlan && chatPlanPreviousSizeRef.current) {
-      const previous = chatPlanPreviousSizeRef.current;
-      chatPlanPreviousSizeRef.current = null;
-      setAssistantExpanded(previous.expanded);
-      setAssistantSize(clampAssistantSize(previous.size));
-    }
-  }, [assistantExpanded, assistantSize, chatPlan, clampAssistantSize, getAssistantSizeLimits]);
-
   const handleAssistantResizeStart = event => {
-    if (window.innerWidth <= 520 && window.innerWidth - 24 < 320) return;
     event.preventDefault();
     event.currentTarget.setPointerCapture?.(event.pointerId);
     assistantResizeRef.current = {
@@ -186,14 +168,17 @@ const ChatWidget = () => {
   };
 
   useEffect(() => {
-    const handleViewportChange = () => setAssistantSize(current => clampAssistantSize(current));
+    const handleViewportChange = () => setAssistantSize(current => {
+      const { maxWidth, maxHeight } = getAssistantSizeLimits();
+      return assistantExpanded ? { width: maxWidth, height: maxHeight } : clampAssistantSize(current);
+    });
     window.addEventListener('resize', handleViewportChange);
     window.visualViewport?.addEventListener('resize', handleViewportChange);
     return () => {
       window.removeEventListener('resize', handleViewportChange);
       window.visualViewport?.removeEventListener('resize', handleViewportChange);
     };
-  }, [clampAssistantSize]);
+  }, [assistantExpanded, clampAssistantSize, getAssistantSizeLimits]);
 
   const assistantKey = assistantStorageKey(user, authSessionId);
 
@@ -247,7 +232,7 @@ const ChatWidget = () => {
   useEffect(() => {
     if (location.pathname !== '/planner') {
       planningNavigationRef.current = false;
-      if (chatPlanStatus === 'Đang mở trang lập kế hoạch…') setChatPlanStatus('');
+      if (chatPlanStatus === OPENING_PLANNER) setChatPlanStatus('');
     }
   }, [location.pathname, chatPlanStatus]);
 
@@ -270,7 +255,7 @@ const ChatWidget = () => {
           setActiveTrip({
             id: String(itineraryId),
             tripId: String(itineraryId),
-            name: tripName || 'Nhóm chuyến đi',
+            name: tripName || t('Nhóm chuyến đi', "Trip group"),
             memberCount: 2
           });
         }
@@ -278,7 +263,7 @@ const ChatWidget = () => {
         setActiveTrip({
           id: String(itineraryId),
           tripId: String(itineraryId),
-          name: tripName || 'Nhóm chuyến đi',
+          name: tripName || t('Nhóm chuyến đi', "Trip group"),
           memberCount: 2
         });
       }
@@ -286,7 +271,7 @@ const ChatWidget = () => {
 
     window.addEventListener('open-trip-chat', handleOpenTripChat);
     return () => window.removeEventListener('open-trip-chat', handleOpenTripChat);
-  }, []);
+  }, [t]);
 
   // Load friends, recent chats, and trip groups periodically
   useEffect(() => {
@@ -314,13 +299,7 @@ const ChatWidget = () => {
           lastMessageAt > previousAt &&
           !isActiveConversation
         ) {
-          pushNotificationRef.current({
-            id: `message_${friendId}_${lastMessageAt}`,
-            type: 'message',
-            title: `Tin nhắn mới từ ${chat.friendName || 'Bạn bè'}`,
-            message: chat.lastMessage || 'Bạn có một tin nhắn mới.',
-            createdAt: chat.lastMessageAt || new Date().toISOString()
-          });
+          notifyIncomingMessage(chat, friendId, lastMessageAt);
         }
       });
 
@@ -435,7 +414,7 @@ const ChatWidget = () => {
     }
   };
 
-  const askAssistant = async (question = assistantQuestion, requestIdOverride = null, contextOverride = null, existingAssistantMessageId = null) => {
+  const askAssistant = async (question = assistantQuestion, requestIdOverride = null, contextOverride = null, existingAssistantMessageId = null, displayQuestion = question) => {
     const value = question.trim();
     if (!value || assistantLoading) return;
     if (chatPlan && /^(từ|xuất phát|khởi hành)\b/i.test(value)) {
@@ -445,7 +424,7 @@ const ChatWidget = () => {
       const departure = value.replace(/^(từ|xuất phát|khởi hành)\s*/i, '').trim();
       updateChatPlan({ departure });
       setAssistantQuestion('');
-      setAssistantMessages(previous => [...previous, { id: userMessageId, role: 'user', text: value }, { id: replyId, role: 'assistant', text: `Đã ghi nhận nơi xuất phát: ${departure}. Bạn có thể bấm “Tạo lịch trình” để tiếp tục.` }]);
+      setAssistantMessages(previous => [...previous, { id: userMessageId, role: 'user', text: value }, { id: replyId, role: 'assistant', text: t(`Đã ghi nhận nơi xuất phát: ${departure}. Bạn có thể bấm “Tạo lịch trình” để tiếp tục.`, `Starting point set to ${departure}. Select “Create itinerary” to continue.`) }]);
       requestAnimationFrame(() => assistantInputRef.current?.focus());
       return;
     }
@@ -458,8 +437,8 @@ const ChatWidget = () => {
     assistantScrollRequestedRef.current = true;
     assistantScrollTargetRef.current = assistantMessageId;
     setAssistantMessages(previous => existingAssistantMessageId
-      ? previous.map(message => message.id === assistantMessageId ? { ...message, text: 'Đang tìm thông tin du lịch…', pending: true, error: false } : message)
-      : [...previous, { id: userMessageId, role: 'user', text: value }, { id: assistantMessageId, role: 'assistant', text: 'Đang tìm thông tin du lịch…', pending: true, question: value, requestId }]);
+      ? previous.map(message => message.id === assistantMessageId ? { ...message, text: t('Đang tìm thông tin du lịch…', "Looking up travel information…"), pending: true, error: false } : message)
+      : [...previous, { id: userMessageId, role: 'user', text: displayQuestion.trim() }, { id: assistantMessageId, role: 'assistant', text: t('Đang tìm thông tin du lịch…', "Looking up travel information…"), pending: true, question: value, requestId }]);
     setAssistantLoading(true);
     try {
       let context = contextOverride || assistantContext;
@@ -484,7 +463,7 @@ const ChatWidget = () => {
       if (requestGeneration !== assistantRequestGenerationRef.current || requestSessionKey !== assistantSessionRef.current) return;
       assistantScrollRequestedRef.current = true;
       setAssistantMessages(previous => previous.map(message => message.id === assistantMessageId
-        ? { ...message, text: error.response?.data?.message || 'Trợ lý hiện chưa phản hồi. Vui lòng thử lại sau.', pending: false, error: true, retryable: true }
+        ? { ...message, text: error.response?.data?.message || t('Trợ lý hiện chưa phản hồi. Vui lòng thử lại sau.', "The travel assistant is unavailable. Try again later."), pending: false, error: true, retryable: true }
         : message));
     } finally {
       if (requestGeneration === assistantRequestGenerationRef.current && requestSessionKey === assistantSessionRef.current) {
@@ -499,7 +478,7 @@ const ChatWidget = () => {
   useEffect(() => {
     if (!assistantScrollRequestedRef.current) return;
     const target = assistantMessageRefs.current.get(assistantScrollTargetRef.current);
-    target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    target?.scrollIntoView({ block: 'start' });
     assistantScrollRequestedRef.current = false;
   }, [assistantMessages]);
 
@@ -514,7 +493,7 @@ const ChatWidget = () => {
       setAddDate('');
     } catch (_error) {
       setAssistantTrips([]);
-      setAddStatus('Không tải được danh sách chuyến đi. Bạn có thể thử lại.');
+      setAddStatus(t('Không tải được danh sách chuyến đi. Bạn có thể thử lại.', "Could not load your trips. Try again."));
     }
   };
 
@@ -547,39 +526,44 @@ const ChatWidget = () => {
       startLocation: defaults.startLocation || null
     });
     setChatPlanStatus('');
+    requestAnimationFrame(() => {
+      const heading = planHeadingRef.current;
+      heading?.closest('form')?.scrollIntoView({ block: 'start' });
+      heading?.focus({ preventScroll: true });
+    });
   };
 
   const updateChatPlan = changes => setChatPlan(previous => ({ ...previous, ...changes }));
   const getCurrentLocation = () => new Promise((resolve, reject) => {
-    if (!navigator.geolocation) return reject(new Error('Thiết bị không hỗ trợ lấy vị trí.'));
-    navigator.geolocation.getCurrentPosition(position => resolve({ latitude: position.coords.latitude, longitude: position.coords.longitude, name: 'Vị trí hiện tại' }), () => reject(new Error('Không lấy được vị trí. Hãy cho biết thành phố hoặc khu vực xuất phát.')), { enableHighAccuracy: false, timeout: 5000, maximumAge: 300000 });
+    if (!navigator.geolocation) return reject(new Error(t('Thiết bị không hỗ trợ lấy vị trí.', "Location is unavailable on this device.")));
+    navigator.geolocation.getCurrentPosition(position => resolve({ latitude: position.coords.latitude, longitude: position.coords.longitude, name: t('Vị trí hiện tại', "Current location") }), () => reject(new Error(t('Không lấy được vị trí. Hãy cho biết thành phố hoặc khu vực xuất phát.', "Could not find your location. Enter your starting city or area."))), { enableHighAccuracy: false, timeout: 5000, maximumAge: 300000 });
   });
   const submitChatPlan = async event => {
     event.preventDefault();
-    if (!chatPlan || assistantLoading || planningNavigationRef.current || chatPlanStatus === 'Đang mở trang lập kế hoạch…') return;
+    if (!chatPlan || assistantLoading || planningNavigationRef.current || chatPlanStatus === OPENING_PLANNER) return;
     const totalDays = Number(chatPlan.totalDays);
     const travelerCount = Number(chatPlan.travelerCount);
     const budget = chatPlan.budget === '' ? null : Number(chatPlan.budget);
     const today = new Date();
     const todayIso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
     if (!chatPlan.destination?.trim() || !chatPlan.startDate || chatPlan.startDate < todayIso || !Number.isInteger(totalDays) || totalDays < 1 || totalDays > 30 || !Number.isInteger(travelerCount) || travelerCount < 1 || !Number.isFinite(budget ?? 0) || (budget != null && budget < 0)) {
-      setChatPlanStatus('Hãy điền điểm đến, ngày đi, thời lượng và số người.');
+      setChatPlanStatus(t('Hãy điền điểm đến, ngày đi, thời lượng và số người.', "Enter your destination, departure date, trip length, and group size."));
       return;
     }
-    setChatPlanStatus('Đang mở trang lập kế hoạch…');
+    setChatPlanStatus(OPENING_PLANNER);
     try {
       let startLocation = chatPlan.startLocation;
-      if (!startLocation && /vị trí hiện tại|địa điểm hiện tại/i.test(chatPlan.departure || '')) startLocation = await getCurrentLocation();
+      if (!startLocation && /vị trí hiện tại|địa điểm hiện tại|^current location$/i.test(chatPlan.departure?.trim() || '')) startLocation = await getCurrentLocation();
       if (!startLocation) {
         const found = await locationService.searchLocations(chatPlan.departure, 1);
         const candidate = (found?.locations || found || [])[0];
         if (candidate) startLocation = { latitude: candidate.latitude ?? candidate.lat, longitude: candidate.longitude ?? candidate.lng, name: candidate.name, address: candidate.address };
       }
-      if (!startLocation || !Number.isFinite(Number(startLocation.latitude)) || !Number.isFinite(Number(startLocation.longitude))) throw new Error('Bạn xuất phát từ đâu? Hãy nhập thành phố/khu vực hoặc chọn vị trí hiện tại khi đã cấp quyền.');
+      if (!startLocation || !Number.isFinite(Number(startLocation.latitude)) || !Number.isFinite(Number(startLocation.longitude))) throw new Error(t('Bạn xuất phát từ đâu? Hãy nhập thành phố/khu vực hoặc chọn vị trí hiện tại khi đã cấp quyền.', "Where are you traveling from? Enter a city or area, or allow location access to use your current location."));
       const end = new Date(`${chatPlan.startDate}T00:00:00`);
       end.setDate(end.getDate() + totalDays - 1);
       const endDate = `${end.getFullYear()}-${String(end.getMonth() + 1).padStart(2, '0')}-${String(end.getDate()).padStart(2, '0')}`;
-      const params = new URLSearchParams({ destination: chatPlan.destination.trim(), totalDays: String(totalDays), travelerCount: String(travelerCount), startDate: chatPlan.startDate, endDate, autoRun: '1', autoRunToken: `${Date.now()}-${Math.random().toString(36).slice(2)}`, startLat: String(startLocation.latitude), startLng: String(startLocation.longitude), startName: startLocation.name || startLocation.address || chatPlan.departure || 'Nơi xuất phát' });
+      const params = new URLSearchParams({ destination: chatPlan.destination.trim(), totalDays: String(totalDays), travelerCount: String(travelerCount), startDate: chatPlan.startDate, endDate, autoRun: '1', autoRunToken: `${Date.now()}-${Math.random().toString(36).slice(2)}`, startLat: String(startLocation.latitude), startLng: String(startLocation.longitude), startName: startLocation.name || startLocation.address || chatPlan.departure || t('Nơi xuất phát', "Starting point") });
       if (budget != null) params.set('budget', String(budget));
       if (chatPlan.departure) params.set('departure', chatPlan.departure);
       const selectedIds = [...new Set(chatPlan.places.map(place => String(place.id)).filter(id => /^\d+$/.test(id)))];
@@ -588,19 +572,19 @@ const ChatWidget = () => {
       navigate(`/planner?${params.toString()}`);
     } catch (error) {
       planningNavigationRef.current = false;
-      setChatPlanStatus(error.response?.data?.message || error.message || 'Chưa mở được trang lập kế hoạch. Bạn có thể thử lại.');
+      setChatPlanStatus(error.response?.data?.message || error.message || t('Chưa mở được trang lập kế hoạch. Bạn có thể thử lại.', "Could not open the trip planner. Try again."));
     }
   };
 
   const confirmAddPlace = async (event) => {
     event.preventDefault();
     if (!addPlace?.id || !addTripId) return;
-    setAddStatus('Đang lưu…');
+    setAddStatus(SAVING_PLACE);
     try {
       await itineraryService.addItem(addTripId, { locationId: addPlace.id, day: addDate ? Number(addDate) : undefined, assistantSuggestion: true });
-      setAddStatus('Đã thêm vào lịch trình.');
+      setAddStatus(PLACE_ADDED);
     } catch (error) {
-      setAddStatus(error.response?.data?.message || 'Lưu thất bại. Bạn có thể thử lại.');
+      setAddStatus(error.response?.data?.message || t('Lưu thất bại. Bạn có thể thử lại.', "Could not save. Try again."));
     }
   };
 
@@ -628,9 +612,11 @@ const ChatWidget = () => {
   const closeAssistant = () => {
     assistantDialogRef.current?.close();
     setAssistantOpen(false);
+    requestAnimationFrame(() => assistantLauncherRef.current?.focus());
   };
 
   const openAssistant = () => {
+    setAssistantSize(current => clampAssistantSize(current));
     assistantDialogRef.current?.show();
     setAssistantOpen(true);
   };
@@ -668,77 +654,122 @@ const ChatWidget = () => {
   const addDayCount = Math.min(365, Math.max(1, Number(selectedAssistantTrip?.totalDays) || derivedTripDays));
 
   return (
-    <div className={`chat-widget-container${isOpen && (assistantOpen || assistantDialogRef.current?.open) ? ' has-both-open' : ''}`}>
-      <dialog ref={assistantDialogRef} onClose={() => setAssistantOpen(false)} className={`chat-assistant-dialog${isOpen && (assistantOpen || assistantDialogRef.current?.open) ? ' assistant-open-with-chat' : ''}${assistantExpanded ? ' is-expanded' : ''}${hasAssistantConversation ? ' has-conversation' : ''}${chatPlan ? ' has-plan-form' : ''}${assistantSize.height < 500 ? ' is-density-compact' : ''}`} aria-labelledby="assistant-dialog-title" style={{ width: `${assistantSize.width}px`, height: `${assistantSize.height}px` }}>
-        <div className="chat-assistant-header">
-          <h2 id="assistant-dialog-title">Trợ lý PlanTravel</h2>
+    <div className="chat-widget-container">
+      <dialog ref={assistantDialogRef} onClose={() => setAssistantOpen(false)}
+        onKeyDown={event => {
+          if (event.key !== 'Escape' || event.defaultPrevented || event.target.closest('.ai-start-map-modal')) return;
+          event.preventDefault();
+          event.stopPropagation();
+          closeAssistant();
+        }}
+        className={`chat-assistant-dialog${isOpen ? ' assistant-open-with-chat' : ''}`}
+        aria-labelledby="assistant-dialog-title"
+        style={{ '--assistant-width': `${assistantSize.width}px`, height: `${assistantSize.height}px` }}>
+        <header className="chat-assistant-header">
+          <span className="assistant-identity-mark" aria-hidden="true"><BrandMascot /></span>
+          <h2 id="assistant-dialog-title">{t('Trợ lý PlanTravel', 'PlanTravel assistant')}</h2>
           <div className="chat-assistant-header-actions">
-            <button type="button" onClick={() => setAssistantPreset(assistantExpanded ? 'compact' : 'expanded')} aria-label={assistantExpanded ? 'Thu gọn khung trợ lý' : 'Mở rộng khung trợ lý'}>
-              {assistantExpanded ? <Minimize2 size={18} /> : <Maximize2 size={18} />}
+            <button type="button" onClick={() => setAssistantPreset(assistantExpanded ? 'compact' : 'expanded')} aria-label={assistantExpanded ? t('Thu gọn khung trợ lý', "Minimize travel assistant") : t('Mở rộng khung trợ lý', "Expand travel assistant")}>
+              {assistantExpanded ? <Minimize2 size={17} aria-hidden="true" /> : <Maximize2 size={17} aria-hidden="true" />}
             </button>
-            <button type="button" onClick={closeAssistant} aria-label="Đóng trợ lý"><X size={20} /></button>
+            <button type="button" onClick={closeAssistant} aria-label={t('Đóng trợ lý', 'Close travel assistant')}><X size={20} aria-hidden="true" /></button>
           </div>
-        </div>
-        <div className="chat-assistant-body">
-          <BrandMascot />
-          <p>Xin chào! Mình là trợ lý du lịch PlanTravel.</p>
-          {assistantMessages.length === 0 && <div className="assistant-prompts">
-            {ASSISTANT_PROMPTS.map(prompt => <button key={prompt} type="button" onClick={() => askAssistant(prompt)}>{prompt}</button>)}
-          </div>}
-          <div className="assistant-messages" aria-live="polite">
+        </header>
+        <div className="assistant-scroll">
+          {assistantMessages.length === 0 && !chatPlan && <section className="assistant-welcome" aria-labelledby="assistant-welcome-title">
+            <div className="assistant-welcome-heading">
+              <Compass size={26} strokeWidth={1.6} aria-hidden="true" />
+              <h3 id="assistant-welcome-title">{t('Bạn muốn đi đâu?', 'Where would you like to go?')}</h3>
+              <p>{t('Hỏi về điểm đến, quán ăn, thời tiết hoặc lên lịch cho chuyến đi của bạn.', 'Find places to visit and eat, check the weather, or plan your trip.')}</p>
+            </div>
+            <h4>{t('Gợi ý câu hỏi', 'Suggested questions')}</h4>
+            <ul className="assistant-prompts">
+              {ASSISTANT_PROMPTS.map((prompt, index) => {
+                const [Icon, english] = ASSISTANT_PROMPT_DETAILS[index];
+                const label = t(prompt, english);
+                return <li key={prompt}><button type="button" onClick={() => askAssistant(prompt, null, null, null, label)}>
+                  <Icon size={18} aria-hidden="true" /><span>{label}</span><ArrowRight size={15} aria-hidden="true" />
+                </button></li>;
+              })}
+            </ul>
+          </section>}
+          <div className="assistant-messages" role="log" aria-label={t('Cuộc trò chuyện với trợ lý', 'Conversation with the assistant')}>
             {assistantMessages.map((message, index) => (
               <div key={message.id || `${message.role}-${index}`} ref={message.id ? node => { if (node) assistantMessageRefs.current.set(message.id, node); else assistantMessageRefs.current.delete(message.id); } : undefined} className={`assistant-message-wrap ${message.role}`}>
-                <p className={`assistant-message ${message.role}`}>{message.text}</p>
-                {message.retryable && !message.pending && message.question && <button type="button" className="assistant-retry" onClick={() => retryAssistant(message)} disabled={assistantLoading}>Thử lại</button>}
-                {message.sources?.length > 0 && <div className="assistant-sources">
-                  {message.sources.map(source => <a key={`${source.type}-${source.id || source.title}`} href={source.url || '#'} target={source.url?.startsWith('http') ? '_blank' : undefined} rel="noreferrer"><ExternalLink size={13} /> {source.title} <small>· {source.kind}</small></a>)}
-                </div>}
-                {message.places?.filter(place => place.id).map(place => <div key={place.id} className="assistant-place-actions"><button type="button" className="assistant-add-place" onClick={() => openAddPlace(place)}><CalendarPlus size={14} /> Thêm “{place.name}” vào chuyến đi</button></div>)}
-                {message.plans?.filter(plan => plan.destination).map(plan => <div key={plan.id} className="assistant-plan-card"><strong>{plan.title}</strong><span>{plan.destination}</span></div>)}
-                {(message.places?.some(place => place.id) || message.plans?.some(plan => plan.destination)) && <button type="button" className="assistant-plan-all" onClick={() => openAiPlanner({ ...(message.planningDefaults || {}), destination: message.planningDefaults?.destination || message.plans?.[0]?.destination || assistantContext.place }, message.places || [], message.plans || [])}>Lập kế hoạch bằng AI</button>}
+                {message.role === 'assistant' && <span className="assistant-message-author"><Compass size={15} aria-hidden="true" />PlanTravel</span>}
+                <p className={`assistant-message${message.pending ? ' is-pending' : ''}${message.error ? ' is-error' : ''}`}>
+                  {message.pending && <Loader2 size={15} className="animate-spin" aria-hidden="true" />}{message.text}
+                </p>
+                {message.retryable && !message.pending && message.question && <button type="button" className="assistant-retry" onClick={() => retryAssistant(message)} disabled={assistantLoading}>{t("Thử lại", "Retry")}</button>}
+                {message.sources?.length > 0 && <details className="assistant-sources">
+                  <summary>{t('Nguồn tham khảo', 'Sources')} <span>{message.sources.length}</span></summary>
+                  <ul>{message.sources.map(source => <li key={`${source.type}-${source.id || source.title}`}>
+                    {source.url ? <a href={source.url} target={source.url.startsWith('http') ? '_blank' : undefined} rel="noreferrer"><ExternalLink size={13} aria-hidden="true" />{source.title}</a> : <span>{source.title}</span>}
+                    {source.kind && <small>{source.kind}</small>}
+                  </li>)}</ul>
+                </details>}
+                {message.places?.filter(place => place.id).map(place => <div key={place.id} className="assistant-result">
+                  <MapPin size={17} aria-hidden="true" /><div><strong>{place.name}</strong>{place.address && <small>{place.address}</small>}</div>
+                  <button type="button" onClick={() => openAddPlace(place)} aria-label={t(`Thêm “${place.name}” vào chuyến đi`, `Add “${place.name}” to a trip`)}>
+                    <CalendarPlus size={16} aria-hidden="true" />{t('Thêm', 'Add')}
+                  </button>
+                </div>)}
+                {message.plans?.filter(plan => plan.destination).map(plan => <div key={plan.id} className="assistant-result"><Route size={17} aria-hidden="true" /><div><strong>{plan.title}</strong><small>{plan.destination}</small></div></div>)}
+                {(message.places?.some(place => place.id) || message.plans?.some(plan => plan.destination)) && <button type="button" className="assistant-plan-all btn btn-outline" onClick={() => openAiPlanner({ ...(message.planningDefaults || {}), destination: message.planningDefaults?.destination || message.plans?.[0]?.destination || assistantContext.place }, message.places || [], message.plans || [])}><Route size={16} aria-hidden="true" />{t('Lập kế hoạch bằng AI', 'Plan with AI')}</button>}
               </div>
             ))}
           </div>
           {chatPlan && <form className="assistant-plan-form" onSubmit={submitChatPlan}>
-            <div className="assistant-plan-form-heading"><strong>Lập kế hoạch trong chat</strong><button type="button" onClick={() => setChatPlan(null)} aria-label="Đóng lập kế hoạch"><X size={16} /></button></div>
-            {chatPlan.destinations.length > 1 ? <label>Chọn điểm đến<select required value={chatPlan.destination} onChange={event => updateChatPlan({ destination: event.target.value })}>{chatPlan.destinations.map(destination => <option key={destination} value={destination}>{destination}</option>)}</select></label> : <label>Điểm đến<input required value={chatPlan.destination} onChange={event => updateChatPlan({ destination: event.target.value })} /></label>}
-            <div className="assistant-plan-departure">
-              <label>Nơi xuất phát<input required value={chatPlan.departure} onChange={event => updateChatPlan({ departure: event.target.value, startLocation: null })} placeholder="Thành phố hoặc ‘Vị trí hiện tại’" /></label>
-              <StartLocationPicker value={chatPlan.startLocation} onConfirm={point => updateChatPlan({ departure: point.address || point.name || 'Vị trí đã ghim', startLocation: point })} />
+            <div className="assistant-plan-form-heading">
+              <button type="button" onClick={() => { setChatPlan(null); assistantInputRef.current?.focus({ preventScroll: true }); }} aria-label={t('Đóng lập kế hoạch', 'Close trip planning')}><ArrowLeft size={18} aria-hidden="true" /></button>
+              <h3 ref={planHeadingRef} tabIndex={-1}>{t('Thông tin chuyến đi', 'Trip details')}</h3>
             </div>
-            <div className="assistant-plan-form-row"><label>Ngày đi<input required type="date" value={chatPlan.startDate} onChange={event => updateChatPlan({ startDate: event.target.value })} /></label><label>Số ngày<input required type="number" min="1" max="30" value={chatPlan.totalDays} onChange={event => updateChatPlan({ totalDays: event.target.value })} /></label></div>
-            <div className="assistant-plan-form-row"><label>Số người<input required type="number" min="1" max="100" value={chatPlan.travelerCount} onChange={event => updateChatPlan({ travelerCount: event.target.value })} /></label><label>Ngân sách dự kiến<input type="number" min="0" value={chatPlan.budget} onChange={event => updateChatPlan({ budget: event.target.value })} placeholder="VNĐ" /></label></div>
-            {chatPlan.places.length > 0 && <p className="assistant-plan-selected">Đang giữ {chatPlan.places.length} điểm đã gợi ý: {chatPlan.places.map(place => place.name).join(', ')}</p>}
-            {chatPlanStatus && <p role="status" className="assistant-plan-status">{chatPlanStatus}</p>}
-            <button type="submit" className="btn btn-primary" disabled={chatPlanStatus === 'Đang mở trang lập kế hoạch…'}>Tạo lịch trình</button>
+            {chatPlan.destinations.length > 1 ? <label>{t("Chọn điểm đến", "Pick a destination")}<select required value={chatPlan.destination} onChange={event => updateChatPlan({ destination: event.target.value })}>{chatPlan.destinations.map(destination => <option key={destination} value={destination}>{destination}</option>)}</select></label> : <label>{t("Điểm đến", "Destination")}<input required value={chatPlan.destination} onChange={event => updateChatPlan({ destination: event.target.value })} /></label>}
+            <div className="assistant-plan-departure">
+              <label>{t("Nơi xuất phát", "Starting point")}<input required value={chatPlan.departure} onChange={event => updateChatPlan({ departure: event.target.value, startLocation: null })} placeholder={t("Thành phố hoặc ‘Vị trí hiện tại’", "City or current location")} /></label>
+              <StartLocationPicker value={chatPlan.startLocation} onConfirm={point => updateChatPlan({ departure: point.address || point.name || t('Vị trí đã ghim', "Pinned location"), startLocation: point })} />
+            </div>
+            <div className="assistant-plan-form-row"><label>{t("Ngày đi", "Departure date")}<input required type="date" value={chatPlan.startDate} onChange={event => updateChatPlan({ startDate: event.target.value })} /></label><label>{t("Số ngày", "Days")}<input required type="number" min="1" max="30" value={chatPlan.totalDays} onChange={event => updateChatPlan({ totalDays: event.target.value })} /></label></div>
+            <div className="assistant-plan-form-row"><label>{t("Số người", "Travelers")}<input required type="number" min="1" max="100" value={chatPlan.travelerCount} onChange={event => updateChatPlan({ travelerCount: event.target.value })} /></label><label>{t("Ngân sách dự kiến", "Estimated budget")}<input type="number" min="0" value={chatPlan.budget} onChange={event => updateChatPlan({ budget: event.target.value })} placeholder={t("VNĐ", "VND")} /></label></div>
+            {chatPlan.places.length > 0 && <p className="assistant-plan-selected">{t("Đang giữ ", "Keeping ")}{chatPlan.places.length}{t(" điểm đã gợi ý: ", " suggested places: ")}{chatPlan.places.map(place => place.name).join(', ')}</p>}
+            {chatPlanStatus && <p role="status" className="assistant-plan-status">{chatPlanStatus === OPENING_PLANNER ? t('Đang mở trang lập kế hoạch…', 'Opening the trip planner…') : chatPlanStatus}</p>}
+            <button type="submit" className="btn btn-primary" disabled={chatPlanStatus === OPENING_PLANNER}>{t("Tạo lịch trình", "Create itinerary")}</button>
           </form>}
-          <form className="assistant-input" onSubmit={event => { event.preventDefault(); askAssistant(); }}>
-            <input ref={assistantInputRef} value={assistantQuestion} onChange={event => setAssistantQuestion(event.target.value)} maxLength={1000} placeholder="Hỏi về địa điểm, lịch trình hoặc thời tiết…" />
-            <button type="submit" disabled={!assistantQuestion.trim() || assistantLoading} aria-label="Gửi câu hỏi trợ lý"><Send size={16} /></button>
-          </form>
         </div>
-        <button type="button" className="chat-assistant-resize-handle" aria-label="Thay đổi kích thước khung trợ lý" title="Kéo để thay đổi kích thước; dùng phím mũi tên khi đang chọn" onPointerDown={handleAssistantResizeStart} onPointerMove={handleAssistantResizeMove} onPointerUp={handleAssistantResizeEnd} onPointerCancel={handleAssistantResizeEnd} onLostPointerCapture={handleAssistantResizeEnd} onKeyDown={handleAssistantResizeKeyDown}>
-          <span aria-hidden="true" />
+        <form className="assistant-input" onSubmit={event => { event.preventDefault(); askAssistant(); }}>
+          <div className="assistant-composer">
+            <textarea ref={assistantInputRef} value={assistantQuestion} onChange={event => setAssistantQuestion(event.target.value)} maxLength={1000} rows={1}
+              aria-label={t('Câu hỏi cho trợ lý', 'Question for the assistant')} placeholder={t('Hỏi về chuyến đi của bạn…', 'Ask about your trip…')}
+              onKeyDown={event => {
+                if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
+                event.preventDefault();
+                event.currentTarget.form?.requestSubmit();
+              }} />
+            <button type="submit" disabled={!assistantQuestion.trim() || assistantLoading} aria-label={t('Gửi câu hỏi trợ lý', 'Send question to assistant')}><ArrowUp size={20} aria-hidden="true" /></button>
+          </div>
+        </form>
+        <button type="button" className="chat-assistant-resize-handle" aria-label={t("Thay đổi kích thước khung trợ lý", "Resize travel assistant")} title={t("Kéo để thay đổi kích thước; dùng phím mũi tên khi đang chọn", "Drag to resize or focus and use the arrow keys")} onPointerDown={handleAssistantResizeStart} onPointerMove={handleAssistantResizeMove} onPointerUp={handleAssistantResizeEnd} onPointerCancel={handleAssistantResizeEnd} onLostPointerCapture={handleAssistantResizeEnd} onKeyDown={handleAssistantResizeKeyDown}>
+          <Grip size={14} aria-hidden="true" />
         </button>
       </dialog>
-      {addPlace && <PlanDialog title="Thêm địa điểm vào chuyến đi" onClose={closeAddPlace} className="assistant-add-dialog">
+      {addPlace && <PlanDialog title={t("Thêm địa điểm vào chuyến đi", "Add a place to a trip")} onClose={closeAddPlace} className="assistant-add-dialog">
         <form onSubmit={confirmAddPlace}>
-          <p className="assistant-add-intro">Địa điểm đang thêm: <strong>{addPlace.name}</strong></p>
-          <label>Chọn chuyến đi
+          <p className="assistant-add-intro">{t("Địa điểm đang thêm: ", "Place to add: ")}<strong>{addPlace.name}</strong></p>
+          <label>{t("Chọn chuyến đi", "Choose a trip")}
             <select value={addTripId} onChange={event => setAddTripId(event.target.value)} required>
-              <option value="">Chọn chuyến đi</option>
-              {assistantTrips.map(trip => <option key={trip.id} value={trip.id}>{trip.name || trip.title || `Chuyến đi #${trip.id}`}</option>)}
+              <option value="">{t("Chọn chuyến đi", "Choose a trip")}</option>
+              {assistantTrips.map(trip => <option key={trip.id} value={trip.id}>{trip.name || trip.title || t(`Chuyến đi #${trip.id}`, `Trip #${trip.id}`)}</option>)}
             </select>
           </label>
-          <label>Ngày trong chuyến đi
+          <label>{t("Ngày trong chuyến đi", "Day of trip")}
             <select value={addDate} onChange={event => setAddDate(event.target.value)} required>
-              <option value="">Chọn ngày</option>
-              {Array.from({ length: addDayCount }, (_, index) => <option key={index + 1} value={index + 1}>Ngày {index + 1}</option>)}
+              <option value="">{t("Chọn ngày", "Choose a day")}</option>
+              {Array.from({ length: addDayCount }, (_, index) => <option key={index + 1} value={index + 1}>{t("Ngày ", "Day ")}{index + 1}</option>)}
             </select>
           </label>
-          {addStatus && <p role="status">{addStatus}</p>}
-          <div className="assistant-add-actions"><button type="button" className="btn btn-secondary" onClick={closeAddPlace}>Huỷ</button><button type="submit" className="btn btn-primary" disabled={!addTripId || !addDate || addStatus === 'Đang lưu…'}>Xác nhận thêm</button></div>
-          {addStatus === 'Đã thêm vào lịch trình.' && <a className="assistant-open-trip" href={`/trip/${addTripId}`}>Mở lịch trình đã cập nhật</a>}
+          {addStatus && <p role="status">{addStatus === SAVING_PLACE ? t('Đang lưu…', 'Saving…') : addStatus === PLACE_ADDED ? t('Đã thêm vào lịch trình.', 'Added to your itinerary.') : addStatus}</p>}
+          <div className="assistant-add-actions"><button type="button" className="btn btn-secondary" onClick={closeAddPlace}>{t("Huỷ", "Cancel")}</button><button type="submit" className="btn btn-primary" disabled={!addTripId || !addDate || addStatus === SAVING_PLACE}>{t("Xác nhận thêm", "Confirm and add")}</button></div>
+          {addStatus === PLACE_ADDED && <a className="assistant-open-trip" href={`/trip/${addTripId}`}>{t("Mở lịch trình đã cập nhật", "Open updated itinerary")}</a>}
         </form>
       </PlanDialog>}
       <AnimatePresence>
@@ -758,22 +789,22 @@ const ChatWidget = () => {
                     type="button"
                     onClick={handleBackToList}
                     style={{ background: 'transparent', border: 'none', color: 'white', cursor: 'pointer', padding: 0, display: 'flex' }}
-                    aria-label="Quay lại"
+                    aria-label={t("Quay lại", "Back")}
                   >
                     <ChevronLeft size={22} />
                   </button>
                   <div className="chat-header-title-box">
                     <h3>{activeTrip ? activeTrip.name : activeFriend.name}</h3>
                     <span className="chat-header-subtitle">
-                      {activeTrip ? `${activeTrip.memberCount || 2} thành viên trong nhóm` : 'Đang trò chuyện trực tiếp'}
+                      {activeTrip ? t(`${activeTrip.memberCount || 2} thành viên trong nhóm`, `${activeTrip.memberCount || 2} group members`) : t('Đang trò chuyện trực tiếp', "Direct message")}
                     </span>
                   </div>
                 </div>
               ) : (
-                <h3><MessageCircle size={20} /> Tin nhắn & Nhóm lập kế hoạch</h3>
+                <h3><MessageCircle size={20} />{t(" Tin nhắn & Nhóm lập kế hoạch", " Messages & trip groups")}</h3>
               )}
               <div className="chat-header-actions">
-                <button type="button" onClick={handleClose} aria-label="Đóng tin nhắn"><X size={18} /></button>
+                <button type="button" onClick={handleClose} aria-label={t("Đóng tin nhắn", "Close messages")}><X size={18} /></button>
               </div>
             </div>
 
@@ -785,7 +816,7 @@ const ChatWidget = () => {
                   className={`chat-tab-btn ${activeTab === 'groups' ? 'active' : ''}`}
                   onClick={() => setActiveTab('groups')}
                 >
-                  <Users size={16} /> Nhóm chuyến đi
+                  <Users size={16} />{t(" Nhóm chuyến đi", " Trip groups")}
                   <span className="chat-tab-badge">{tripGroups.length}</span>
                 </button>
                 <button
@@ -793,7 +824,7 @@ const ChatWidget = () => {
                   className={`chat-tab-btn ${activeTab === 'friends' ? 'active' : ''}`}
                   onClick={() => setActiveTab('friends')}
                 >
-                  <User size={16} /> Bạn bè
+                  <User size={16} />{t(" Bạn bè", " Friends")}
                   {totalUnread > 0 && <span className="chat-tab-badge">{totalUnread}</span>}
                 </button>
               </div>
@@ -819,7 +850,7 @@ const ChatWidget = () => {
                           <p className="chat-trip-name">{trip.name}</p>
                           <div className="chat-trip-meta">
                             <span className="chat-trip-members-badge">
-                              {trip.memberCount || 2} thành viên
+                              {trip.memberCount || 2}{t(" thành viên", " members")}
                             </span>
                             {trip.destination && (
                               <span style={{ fontSize: 11, color: '#94a3b8' }}>• {trip.destination}</span>
@@ -836,7 +867,7 @@ const ChatWidget = () => {
                   ) : (
                     <div className="chat-empty-state">
                       <Users size={44} opacity={0.4} />
-                      <p>Chưa có nhóm chuyến đi nào.<br />Khi bạn tạo kế hoạch và thêm bạn bè, nhóm chat sẽ tự động xuất hiện tại đây!</p>
+                      <p>{t("Chưa có nhóm chuyến đi nào.", "No trip groups yet.")}<br />{t("Khi bạn tạo kế hoạch và thêm bạn bè, nhóm chat sẽ tự động xuất hiện tại đây!", "Create a trip and add friends to start a group chat.")}</p>
                     </div>
                   )}
                 </div>
@@ -866,7 +897,7 @@ const ChatWidget = () => {
                   ) : (
                     <div className="chat-empty-state">
                       <User size={44} opacity={0.4} />
-                      <p>Bạn chưa có bạn bè nào.<br />Hãy kết bạn để cùng trò chuyện và lên kế hoạch!</p>
+                      <p>{t("Bạn chưa có bạn bè nào.", "You haven’t added any friends yet.")}<br />{t("Hãy kết bạn để cùng trò chuyện và lên kế hoạch!", "Add friends to chat and plan a trip together.")}</p>
                     </div>
                   )}
                 </div>
@@ -878,12 +909,12 @@ const ChatWidget = () => {
                   {messages.length > 0 ? (
                     messages.map((msg, idx) => {
                       const isSent = msg.senderId === String(user.id);
-                      const isSystem = msg.content?.startsWith('[Hệ thống]');
+                      const isSystem = msg.content?.startsWith(t('[Hệ thống]', "[System]"));
 
                       if (isSystem) {
                         return (
                           <div key={msg.id || idx} className="chat-system-message">
-                            {msg.content.replace('[Hệ thống]', '').trim()}
+                            {msg.content.replace(t('[Hệ thống]', "[System]"), '').trim()}
                           </div>
                         );
                       }
@@ -896,7 +927,7 @@ const ChatWidget = () => {
                           {!isSent && (
                             <img
                               src={msg.senderAvatar || '/avatars/traveler.svg'}
-                              alt={msg.senderName || 'Thành viên'}
+                              alt={msg.senderName || t('Thành viên', "Member")}
                               className="chat-message-avatar"
                             />
                           )}
@@ -918,8 +949,8 @@ const ChatWidget = () => {
                     <div className="chat-empty-state" style={{ padding: '24px' }}>
                       <p>
                         {activeTrip
-                          ? 'Chưa có tin nhắn trong nhóm. Hãy cùng bạn bè thảo luận kế hoạch chuyến đi nào!'
-                          : `Hãy gửi lời chào đến ${activeFriend?.name}!`}
+                          ? t('Chưa có tin nhắn trong nhóm. Hãy cùng bạn bè thảo luận kế hoạch chuyến đi nào!', "No group messages yet. Start the conversation about your trip!")
+                          : t(`Hãy gửi lời chào đến ${activeFriend?.name}!`, `Say hello to ${activeFriend?.name}!`)}
                       </p>
                     </div>
                   )}
@@ -929,11 +960,11 @@ const ChatWidget = () => {
                 <form className="chat-input-area" onSubmit={handleSendMessage}>
                   <input
                     type="text"
-                    placeholder={activeTrip ? "Nhắn cho cả nhóm chuyến đi..." : "Nhập tin nhắn..."}
+                    placeholder={activeTrip ? t("Nhắn cho cả nhóm chuyến đi...", "Message the trip group…") : t("Nhập tin nhắn...", "Type a message…")}
                     value={newMessage}
                     onChange={e => setNewMessage(e.target.value)}
                   />
-                  <button type="submit" disabled={!newMessage.trim()} aria-label="Gửi tin nhắn">
+                  <button type="submit" disabled={!newMessage.trim()} aria-label={t("Gửi tin nhắn", "Send message")}>
                     <Send size={16} />
                   </button>
                 </form>
@@ -944,7 +975,7 @@ const ChatWidget = () => {
       </AnimatePresence>
 
       {!assistantOpen && !assistantDialogRef.current?.open && (
-        <button type="button" className="chat-assistant-mascot" aria-label="Mở trợ lý PlanTravel" aria-haspopup="dialog" onClick={openAssistant}>
+        <button ref={assistantLauncherRef} type="button" className="chat-assistant-mascot" aria-label={t("Mở trợ lý PlanTravel", "Open PlanTravel assistant")} aria-haspopup="dialog" onClick={openAssistant}>
           <BrandMascot />
         </button>
       )}
@@ -953,7 +984,7 @@ const ChatWidget = () => {
           type="button"
           className="chat-widget-button"
           onClick={() => setIsOpen(true)}
-          aria-label="Mở tin nhắn"
+          aria-label={t("Mở tin nhắn", "Open messages")}
         >
           <MessageCircle size={26} />
           {totalUnread > 0 && (

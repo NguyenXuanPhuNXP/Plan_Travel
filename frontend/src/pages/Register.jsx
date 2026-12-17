@@ -1,15 +1,18 @@
+import { usePreferences } from '../context/PreferencesContext';
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { User, Mail, Lock, Eye, EyeOff, Loader2, ArrowRight, Compass } from 'lucide-react';
 import { motion } from 'framer-motion';
 import GoogleOneTap from '../Components/Auth/GoogleOneTap';
+import PreferenceControls from '../Components/Common/PreferenceControls';
 import { authRedirect } from '../utils/authRedirect';
 import './Auth.css';
 
 const HERO_BG = 'https://images.unsplash.com/photo-1559592443-7f87a79f6528?auto=format&fit=crop&q=80&w=1600';
 
 const Register = () => {
+  const { t } = usePreferences();
   const [formData, setFormData] = useState({
     name: '',
     email: '',
@@ -33,12 +36,12 @@ const Register = () => {
     setError('');
 
     if (formData.password !== formData.confirmPassword) {
-      setError('Mật khẩu xác nhận không khớp');
+      setError(t('Mật khẩu xác nhận không khớp', "Your passwords do not match."));
       return;
     }
 
     if (formData.password.length < 6) {
-      setError('Mật khẩu phải có ít nhất 6 ký tự');
+      setError(t('Mật khẩu phải có ít nhất 6 ký tự', "Your password must be at least 6 characters."));
       return;
     }
 
@@ -48,7 +51,7 @@ const Register = () => {
       const user = await register(formData);
       navigate(authRedirect(user, state?.from), { replace: true });
     } catch (err) {
-      setError(err.message || 'Đăng ký không thành công');
+      setError(err.message || t('Đăng ký không thành công', "Could not create your account."));
     } finally {
       setIsSubmitting(false);
     }
@@ -61,7 +64,7 @@ const Register = () => {
       const user = await loginWithGoogle(account);
       navigate(authRedirect(user, state?.from), { replace: true });
     } catch (err) {
-      setError(err.message || 'Lỗi đăng ký Google');
+      setError(err.message || t('Lỗi đăng ký Google', "Could not sign up with Google."));
     } finally {
       setIsSubmitting(false);
     }
@@ -86,10 +89,10 @@ const Register = () => {
 
           <div className="auth-hero-middle">
             <h2 className="auth-hero-heading">
-              Khám phá và kết nối những điểm đến mơ ước
+              {t("Khám phá và kết nối những điểm đến mơ ước", "Discover the places you’ve dreamed of visiting")}
             </h2>
             <p className="auth-hero-desc">
-              Tạo tài khoản miễn phí để lưu trữ và quản lý tất cả chuyến đi của bạn.
+              {t("Tạo tài khoản miễn phí để lưu trữ và quản lý tất cả chuyến đi của bạn.", "Create a free account to save and manage all your trips.")}
             </p>
           </div>
 
@@ -101,6 +104,7 @@ const Register = () => {
 
       {/* Right Column: Register Form */}
       <div className="auth-form-panel">
+        <PreferenceControls />
         <motion.div
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
@@ -108,8 +112,8 @@ const Register = () => {
           className="auth-card-box"
         >
           <div className="auth-header">
-            <h1 className="auth-title">Đăng ký tài khoản</h1>
-            <p className="auth-subtitle">Bắt đầu lên lịch trình cho chuyến đi của bạn</p>
+            <h1 className="auth-title">{t("Đăng ký tài khoản", "Create an account")}</h1>
+            <p className="auth-subtitle">{t("Bắt đầu lên lịch trình cho chuyến đi của bạn", "Start planning your trip")}</p>
           </div>
 
           {error && (
@@ -122,12 +126,12 @@ const Register = () => {
           <div className="auth-social-wrap"><GoogleOneTap onCredential={handleGoogleSuccess} onError={setError} disabled={isSubmitting} /></div>
 
           <div className="auth-divider">
-            <span>hoặc điền thông tin bên dưới</span>
+            <span>{t("hoặc điền thông tin bên dưới", "or fill in your details below")}</span>
           </div>
 
           <form onSubmit={handleSubmit} className="auth-form">
             <div className="auth-field">
-              <label className="auth-label">Họ và tên</label>
+              <label className="auth-label">{t("Họ và tên", "Full name")}</label>
               <div className="auth-input-wrapper">
                 <User size={18} className="auth-field-icon" />
                 <input
@@ -135,7 +139,7 @@ const Register = () => {
                   name="name"
                   required
                   className="auth-input"
-                  placeholder="Nguyễn Văn A"
+                  placeholder={t("Nguyễn Văn A", "Alex Nguyen")}
                   value={formData.name}
                   onChange={handleChange}
                 />
@@ -159,7 +163,7 @@ const Register = () => {
             </div>
 
             <div className="auth-field">
-              <label className="auth-label">Mật khẩu (tối thiểu 6 ký tự)</label>
+              <label className="auth-label">{t("Mật khẩu (tối thiểu 6 ký tự)", "Password (at least 6 characters)")}</label>
               <div className="auth-input-wrapper">
                 <Lock size={18} className="auth-field-icon" />
                 <input
@@ -183,7 +187,7 @@ const Register = () => {
             </div>
 
             <div className="auth-field">
-              <label className="auth-label">Xác nhận mật khẩu</label>
+              <label className="auth-label">{t("Xác nhận mật khẩu", "Confirm password")}</label>
               <div className="auth-input-wrapper">
                 <Lock size={18} className="auth-field-icon" />
                 <input
@@ -207,7 +211,7 @@ const Register = () => {
                 <Loader2 className="animate-spin" size={18} />
               ) : (
                 <>
-                  <span>Đăng ký</span>
+                  <span>{t("Đăng ký", "Sign up")}</span>
                   <ArrowRight size={17} />
                 </>
               )}
@@ -215,9 +219,9 @@ const Register = () => {
           </form>
 
           <div className="auth-footer">
-            Đã có tài khoản?
+            {t("Đã có tài khoản?", "Already have an account?")}
             <Link to="/login" state={state} className="auth-footer-link">
-              Đăng nhập
+              {t("Đăng nhập", "Sign in")}
             </Link>
           </div>
         </motion.div>

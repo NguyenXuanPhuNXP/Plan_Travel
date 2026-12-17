@@ -11,8 +11,8 @@
 .wizard-setup-heading h1 { font-size: 28px; }
 .wizard-setup-heading p { color: var(--text-muted); }
 .wizard-setup-footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; margin-top: 24px; }
-.wizard-container .wizard-step-circle { background: #e7eee8; color: var(--forest); border-color: transparent; box-shadow: none; }
-.wizard-container .wizard-step-indicator.current .wizard-step-circle { background: var(--forest); color: white; border-color: var(--forest); box-shadow: none; }
+.wizard-container .wizard-step-circle { background: light-dark(#e7eee8, var(--bg-subtle)); color: var(--forest); border-color: transparent; box-shadow: none; }
+.wizard-container .wizard-step-indicator.current .wizard-step-circle { background: var(--forest-fill); color: white; border-color: var(--forest); box-shadow: none; }
 .wizard-result-heading { margin-bottom: 28px; color: var(--forest); }
 .wizard-result-heading h1 { font-size: clamp(32px,3vw,46px); font-weight: 600; color: inherit; }
 .wizard-trip-advice { margin-bottom: 24px; }
@@ -28,10 +28,10 @@
   margin-top: 1.25rem;
   padding: 1.25rem 1.5rem;
   background: var(--forest-soft);
-  border-color: #cbdacf;
+  border-color: light-dark(#cbdacf, var(--border-color));
   box-shadow: none;
 }
-.planner-revision-panel:hover { border-color: #b8ccbe; box-shadow: var(--shadow-sm); }
+.planner-revision-panel:hover { border-color: light-dark(#b8ccbe, var(--border-color)); box-shadow: var(--shadow-sm); }
 .planner-revision-panel-copy { min-width: 0; }
 .planner-section-kicker { display: block; margin-bottom: .2rem; color: var(--forest); font-size: .72rem; font-weight: 700; letter-spacing: .04em; }
 .planner-revision-panel h3 { margin: 0; color: var(--forest); font-size: 1.05rem; }
@@ -84,7 +84,7 @@
 .planner-revision-map-legend { display: flex; flex-wrap: wrap; gap: .75rem; padding: 0 .25rem .55rem; color: var(--text-muted); font-size: .75rem; }
 .planner-revision-map-legend span { display: inline-flex; align-items: center; gap: .35rem; }
 .legend-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
-.legend-dot-preview { background: var(--primary); }
+.legend-dot-preview { background: var(--primary-fill); }
 .legend-dot-current { background: var(--bg-subtle); border: 2px solid var(--text-muted); }
 .planner-revision-map-canvas { position: relative; flex: 1 1 auto; min-height: 300px; overflow: hidden; border-radius: var(--radius-sm); background: var(--bg-subtle); }
 .planner-revision-map-canvas .trip-map { min-height: 300px; }
@@ -127,7 +127,7 @@
 }
 
 .wizard-step-indicator.current .wizard-step-circle {
-  background: var(--primary);
+  background: var(--primary-fill);
   color: white;
   box-shadow: none;
   transform: scale(1.1);
@@ -181,7 +181,7 @@
   width: 48px;
   height: 48px;
   border-radius: 12px;
-  background: var(--forest);
+  background: var(--forest-fill);
   color: white;
   display: flex;
   align-items: center;
@@ -232,7 +232,7 @@
 }
 
 .wizard-required {
-  color: #ef4444;
+  color: light-dark(#ef4444, var(--accent-danger));
 }
 
 .wizard-input {
@@ -295,7 +295,7 @@
 }
 
 .wizard-pref-tag.active {
-  background: linear-gradient(135deg, var(--primary), #8b5cf6);
+  background: linear-gradient(135deg, var(--primary-fill), #8b5cf6);
   color: white;
   border-color: transparent;
   box-shadow: 0 2px 8px rgba(99, 102, 241, 0.3);
@@ -326,11 +326,11 @@
   align-items: center;
   gap: 0.5rem;
   font-weight: 600;
-  background: var(--forest);
+  background: var(--forest-fill);
 }
 
 .wizard-save-btn:hover {
-  background: var(--forest-hover);
+  background: var(--forest-fill-hover);
 }
 
 /* Navigation Buttons */
@@ -403,8 +403,8 @@
 .budget-progress-card {
   margin-top: 1.5rem;
   padding: 1.25rem;
-  background: rgba(255, 255, 255, 0.5);
-  border: 1px solid var(--border);
+  background: light-dark(rgba(255, 255, 255, 0.5), var(--bg-card));
+  border: 1px solid var(--border-color);
 }
 
 .budget-progress-header {
@@ -438,7 +438,7 @@
 
 .budget-progress-bar-fill {
   height: 100%;
-  background: var(--forest);
+  background: var(--forest-fill);
   border-radius: 999px;
   transition: width 0.5s cubic-bezier(0.4, 0, 0.2, 1);
 }
@@ -450,6 +450,6 @@
 .budget-warning {
   margin-top: 0.5rem;
   font-size: 0.8rem;
-  color: #ef4444;
+  color: light-dark(#ef4444, var(--accent-danger));
   font-weight: 600;
 }

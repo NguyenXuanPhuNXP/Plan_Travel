@@ -1,3 +1,4 @@
+import { usePreferences } from '../context/PreferencesContext';
 import React, { useState } from 'react';
 import { useClearDraft, useDraft } from '../hooks/useDraft';
 import { useNavigate } from 'react-router-dom';
@@ -24,6 +25,7 @@ const emptyForm = {
 };
 
 const AdminPlaceCreate = () => {
+  const { t } = usePreferences();
   const navigate = useNavigate();
   const clearDraft = useClearDraft('admin:place:create');
   const [formData, setFormData] = useDraft('admin:place:create', 'form', emptyForm);
@@ -46,13 +48,13 @@ const AdminPlaceCreate = () => {
       const uploaded = await adminService.uploadLocationImage(imageDataUrl);
       setFormData((prev) => ({ ...prev, imageUrl: uploaded.imageUrl }));
     } catch (error) {
-      setErrorMessage(error.response?.data?.message || 'Không thể tải ảnh lên.');
+      setErrorMessage(error.response?.data?.message || t('Không thể tải ảnh lên.', "Could not upload the image."));
     }
   };
 
   const handleSave = async () => {
     if (!formData.name || formData.latitude === '' || formData.longitude === '') {
-      setErrorMessage('Vui lòng nhập name, latitude, longitude.');
+      setErrorMessage(t('Vui lòng nhập name, latitude, longitude.', "Enter a name, latitude, and longitude."));
       return;
     }
 
@@ -75,7 +77,7 @@ const AdminPlaceCreate = () => {
       clearDraft();
       navigate('/admin/places');
     } catch (error) {
-      setErrorMessage(error.response?.data?.message || 'Không thể tạo location.');
+      setErrorMessage(error.response?.data?.message || t('Không thể tạo location.', "Could not create the place."));
     } finally {
       setSaving(false);
     }
@@ -86,20 +88,20 @@ const AdminPlaceCreate = () => {
       <div className="admin-container">
         <div className="admin-header">
           <div>
-            <h1 className="admin-title">Thêm địa điểm</h1>
-            <p className="admin-subtitle">Tạo location mới.</p>
+            <h1 className="admin-title">{t("Thêm địa điểm", "Add a place")}</h1>
+            <p className="admin-subtitle">{t("Tạo location mới.", "Create a new place listing.")}</p>
           </div>
           <button className="btn btn-outline" onClick={() => navigate('/admin/places')}>
-            <ArrowLeft size={16} /> Quay lại danh sách
+            <ArrowLeft size={16} />{t(" Quay lại danh sách", " Back to places")}
           </button>
         </div>
 
         {errorMessage && <div className="admin-error-message">{errorMessage}</div>}
 
         <div className="card admin-panel" style={{ display: 'grid', gap: '0.5rem' }}>
-          <input className="admin-input" placeholder="Tên" value={formData.name} onChange={(e) => setFormData((p) => ({ ...p, name: e.target.value }))} />
-          <input className="admin-input" placeholder="Địa chỉ" value={formData.address} onChange={(e) => setFormData((p) => ({ ...p, address: e.target.value }))} />
-          <textarea className="admin-textarea" placeholder="Mô tả" value={formData.description} onChange={(e) => setFormData((p) => ({ ...p, description: e.target.value }))} />
+          <input className="admin-input" placeholder={t("Tên", "Name")} value={formData.name} onChange={(e) => setFormData((p) => ({ ...p, name: e.target.value }))} />
+          <input className="admin-input" placeholder={t("Địa chỉ", "Address")} value={formData.address} onChange={(e) => setFormData((p) => ({ ...p, address: e.target.value }))} />
+          <textarea className="admin-textarea" placeholder={t("Mô tả", "Description")} value={formData.description} onChange={(e) => setFormData((p) => ({ ...p, description: e.target.value }))} />
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
             <input className="admin-input" placeholder="Category" value={formData.category} onChange={(e) => setFormData((p) => ({ ...p, category: e.target.value }))} />
             <input className="admin-input" placeholder="Subcategory" value={formData.subcategory} onChange={(e) => setFormData((p) => ({ ...p, subcategory: e.target.value }))} />
@@ -119,7 +121,7 @@ const AdminPlaceCreate = () => {
           </div>
           <input className="admin-input" placeholder="Image URL" value={formData.imageUrl} onChange={(e) => setFormData((p) => ({ ...p, imageUrl: e.target.value }))} />
           <label className="admin-file-picker">
-            <span>Tải ảnh location</span>
+            <span>{t("Tải ảnh location", "Upload place photo")}</span>
             <input type="file" accept="image/*" onChange={(e) => handleImageUpload(e.target.files)} />
           </label>
           {formData.imageUrl && (
@@ -128,9 +130,9 @@ const AdminPlaceCreate = () => {
           <input className="admin-input" placeholder="Tags (comma separated)" value={formData.tags} onChange={(e) => setFormData((p) => ({ ...p, tags: e.target.value }))} />
 
           <div className="admin-actions" style={{ justifyContent: 'flex-end', marginTop: '0.5rem' }}>
-            <button className="btn btn-outline" onClick={() => { clearDraft(); navigate('/admin/places'); }}>Hủy</button>
+            <button className="btn btn-outline" onClick={() => { clearDraft(); navigate('/admin/places'); }}>{t("Hủy", "Cancel")}</button>
             <button className="btn btn-primary" onClick={handleSave} disabled={saving}>
-              <Save size={16} /> {saving ? 'Đang lưu...' : 'Lưu'}
+              <Save size={16} /> {saving ? t('Đang lưu...', "Saving…") : t('Lưu', "Save")}
             </button>
           </div>
         </div>

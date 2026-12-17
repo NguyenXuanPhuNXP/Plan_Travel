@@ -54,7 +54,7 @@
   width: 38px;
   height: 38px;
   border-radius: var(--radius-sm);
-  background: var(--primary);
+  background: var(--primary-fill);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -95,6 +95,7 @@
 
 /* --- Right Form Panel --- */
 .auth-form-panel {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -149,10 +150,10 @@
   gap: 0.75rem;
   width: 100%;
   height: 46px;
-  background: #FFFFFF;
+  background: light-dark(#FFFFFF, var(--bg-card));
   border: 1px solid var(--border-color);
   border-radius: var(--radius-sm);
-  color: #1F2937;
+  color: light-dark(#1F2937, var(--text-main));
   font-weight: 600;
   font-size: 0.925rem;
   box-shadow: 0 1px 3px rgba(20, 52, 43, 0.04);
@@ -160,8 +161,8 @@
 }
 
 .auth-google-btn:hover {
-  background: #FAF7F2;
-  border-color: #D3CAB8;
+  background: light-dark(#FAF7F2, var(--bg-subtle));
+  border-color: light-dark(#D3CAB8, var(--border-color));
 }
 
 .auth-divider {
@@ -221,7 +222,7 @@
   width: 100%;
   height: 45px;
   padding: 0 1rem 0 2.5rem;
-  background: #FFFFFF;
+  background: light-dark(#FFFFFF, var(--bg-card));
   border: 1.5px solid var(--border-color);
   border-radius: var(--radius-sm);
   color: var(--text-main);
@@ -327,7 +328,7 @@
 .google-modal-container {
   width: 100%;
   max-width: 420px;
-  background: #FFFFFF;
+  background: light-dark(#FFFFFF, var(--bg-card));
   border-radius: 14px;
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.2);
   border: 1px solid rgba(0, 0, 0, 0.08);
@@ -339,7 +340,7 @@
   justify-content: space-between;
   align-items: center;
   padding: 1.25rem 1.5rem;
-  border-bottom: 1px solid #ECECEC;
+  border-bottom: 1px solid light-dark(#ECECEC, var(--border-color));
 }
 
 .google-modal-brand {
@@ -356,23 +357,23 @@
 .google-modal-title {
   font-weight: 700;
   font-size: 1rem;
-  color: #1F2937;
+  color: light-dark(#1F2937, var(--text-main));
 }
 
 .google-modal-subtitle {
   font-size: 0.75rem;
-  color: #6B7280;
+  color: light-dark(#6B7280, var(--text-muted));
 }
 
 .google-modal-close {
-  color: #9CA3AF;
+  color: light-dark(#9CA3AF, var(--text-muted));
   padding: 4px;
   border-radius: 50%;
 }
 
 .google-modal-close:hover {
-  color: #111827;
-  background: #F3F4F6;
+  color: light-dark(#111827, var(--text-main));
+  background: light-dark(#F3F4F6, var(--bg-subtle));
 }
 
 .google-modal-body {
@@ -381,7 +382,7 @@
 
 .google-modal-desc {
   font-size: 0.85rem;
-  color: #374151;
+  color: light-dark(#374151, var(--text-main));
   margin-bottom: 0.85rem;
 }
 
@@ -397,15 +398,15 @@
   gap: 0.75rem;
   width: 100%;
   padding: 0.65rem 0.85rem;
-  border: 1px solid #E5E7EB;
+  border: 1px solid light-dark(#E5E7EB, var(--border-color));
   border-radius: 8px;
-  background: #FFFFFF;
+  background: light-dark(#FFFFFF, var(--bg-card));
   text-align: left;
   transition: all 0.15s ease;
 }
 
 .google-account-item:hover {
-  background: #F9FAFB;
+  background: light-dark(#F9FAFB, var(--bg-card));
   border-color: #4285F4;
 }
 
@@ -420,11 +421,11 @@
   width: 36px;
   height: 36px;
   border-radius: 50%;
-  background: #E5E7EB;
+  background: light-dark(#E5E7EB, var(--bg-subtle));
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #4B5563;
+  color: light-dark(#4B5563, var(--text-muted));
 }
 
 .google-account-info {
@@ -435,19 +436,19 @@
 .google-account-name {
   font-weight: 600;
   font-size: 0.875rem;
-  color: #111827;
+  color: light-dark(#111827, var(--text-main));
 }
 
 .google-account-email {
   font-size: 0.75rem;
-  color: #6B7280;
+  color: light-dark(#6B7280, var(--text-muted));
 }
 
 .google-custom-form {
   padding: 0.75rem;
-  background: #F9FAFB;
+  background: light-dark(#F9FAFB, var(--bg-card));
   border-radius: 8px;
-  border: 1px solid #E5E7EB;
+  border: 1px solid light-dark(#E5E7EB, var(--border-color));
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
@@ -456,7 +457,7 @@
 .google-custom-input {
   width: 100%;
   padding: 0.55rem 0.75rem;
-  border: 1px solid #D1D5DB;
+  border: 1px solid light-dark(#D1D5DB, var(--border-color));
   border-radius: 6px;
   font-size: 0.85rem;
 }
@@ -470,7 +471,7 @@
 .google-btn-cancel {
   padding: 0.35rem 0.75rem;
   font-size: 0.8rem;
-  color: #4B5563;
+  color: light-dark(#4B5563, var(--text-muted));
 }
 
 .google-btn-confirm {
@@ -485,9 +486,9 @@
 .google-modal-footer {
   margin-top: 1rem;
   padding-top: 0.85rem;
-  border-top: 1px solid #F3F4F6;
+  border-top: 1px solid light-dark(#F3F4F6, var(--border-color));
   font-size: 0.725rem;
-  color: #9CA3AF;
+  color: light-dark(#9CA3AF, var(--text-muted));
   text-align: center;
 }
 
