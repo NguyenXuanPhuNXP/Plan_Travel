@@ -66,9 +66,10 @@ export function validateProfile(input, options = {}) {
   if (clean.minAge != null && clean.minAge > 120) fail(400, 'Giới hạn tuổi không hợp lệ.');
   if (clean.suggestedMinutes != null && clean.suggestedMinutes > 10080) fail(400, 'Thời lượng gợi ý không hợp lệ.');
   for (const key of ['checkIn', 'checkOut']) if (clean[key] && !/^([01]\d|2[0-3]):[0-5]\d$/.test(clean[key])) fail(400, 'Giờ nhận/trả phòng cần định dạng HH:mm.');
-  const openingHours = str(input.openingHours, 5);
+  const openingHours = str(input.openingHours, 11);
   const closingHours = str(input.closingHours, 5);
-  for (const value of [openingHours, closingHours]) if (value && !/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) fail(400, 'Giờ mở cửa cần định dạng HH:mm.');
+  if (openingHours && !/^([01]\d|2[0-3]):[0-5]\d(?:-([01]\d|2[0-3]):[0-5]\d)?$/.test(openingHours)) fail(400, 'Giờ mở cửa cần định dạng HH:mm hoặc HH:mm-HH:mm.');
+  if (closingHours && !/^([01]\d|2[0-3]):[0-5]\d$/.test(closingHours)) fail(400, 'Giờ đóng cửa cần định dạng HH:mm.');
   const taxCode = locationOnly ? null : str(input.taxCode, 30, true);
   if (!locationOnly && !/^\d{10}(?:-\d{3})?$/.test(taxCode) && taxCode !== 'Đã duyệt') fail(400, 'Mã số thuế cần 10 chữ số hoặc mã chi nhánh 10-3 chữ số.');
   return {

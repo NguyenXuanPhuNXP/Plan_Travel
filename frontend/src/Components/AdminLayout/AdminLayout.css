@@ -186,3 +186,11 @@
     display: none;
   }
 }
+
+@media (max-width: 480px) {
+  .admin-shell-sidebar { padding: .75rem; gap: .9rem; }
+  .admin-shell-nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .35rem; }
+  .admin-shell-link { min-height: 44px; padding: .65rem .55rem; font-size: .82rem; }
+  .admin-shell-content { padding: .75rem; }
+  .admin-shell-topbar-title { font-size: 1rem; }
+}
