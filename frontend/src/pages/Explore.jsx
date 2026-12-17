@@ -1,15 +1,10 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useDraft } from '../hooks/useDraft';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import Layout from '../Components/Layout/Layout';
 import { TRENDING_DESTINATIONS, PREFERENCE_TAGS } from '../utils/mockData';
 import { locationService } from '../services/locationService';
-import { motion } from 'framer-motion';
-import { 
-  Search, DollarSign, Clock, 
-  Sparkles, TrendingUp, Users, Sun, Compass,
-  Thermometer, X, MapPin
-} from 'lucide-react';
+import { ArrowUpRight, Clock, DollarSign, LoaderCircle, MapPin, Search, Sparkles, Sun, Users, X } from 'lucide-react';
 import './Explore.css';
 import { destinationImage, handleImageError } from '../utils/destinationImages';
 import { destinationHighlights } from '../utils/destinationHighlights';
@@ -64,33 +59,19 @@ const normalizeDestinationName = (value = '') => String(value)
   .toLowerCase()
   .trim();
 
+const matchesDestination = (dest, query) => normalizeDestinationName([
+  dest.name, dest.region, dest.city, dest.province
+].filter(Boolean).join(' ')).includes(query);
+
 const getDestinationTemplate = (name) => TRENDING_DESTINATIONS.find((dest) => (
   normalizeDestinationName(dest.name) === normalizeDestinationName(name)
 ));
-
-const normalizeGallerySlides = (loc) => {
-  const slides = Array.isArray(loc.gallerySlides) && loc.gallerySlides.length
-    ? loc.gallerySlides
-    : (loc.galleryImages || []);
-
-  return slides.map((slide) => {
-    if (typeof slide === 'string') {
-      return { image: slide, name: loc.name };
-    }
-
-    return {
-      image: slide?.image || slide?.imageUrl || slide?.url || '',
-      name: slide?.name || loc.name
-    };
-  }).filter((slide) => slide.image);
-};
 
 const normalizeExploreDestination = (loc, fallbackPlanCount = 0) => {
   const template = getDestinationTemplate(loc.name);
   const tags = normalizeVibeTags(loc.tags?.length ? loc.tags : template?.tags, loc.category);
   const planCount = Number(loc.planCount ?? loc.trips ?? fallbackPlanCount) || 0;
   const locationCost = Number(loc.estimatedCost ?? loc.estimated_cost ?? loc.avgCost ?? 0) || 0;
-  const gallerySlides = normalizeGallerySlides(loc);
   return {
     ...template,
     ...loc,
@@ -103,7 +84,6 @@ const normalizeExploreDestination = (loc, fallbackPlanCount = 0) => {
     bestSeason: loc.bestSeason || template?.bestSeason || 'Quanh năm',
     avgCost: locationCost || template?.avgCost || 0,
     idealDays: loc.suggestedDuration || loc.suggested_duration || loc.idealDays || template?.idealDays || '2-4 giờ',
-    landmarkSlides: gallerySlides.filter(slide => !slide.image.includes('images.unsplash.com')),
     tags: tags.length ? tags : ['culture'],
     description: loc.description || template?.description || loc.address || 'Địa điểm đang được đồng bộ từ khu vực quản trị.'
   };
@@ -117,23 +97,34 @@ const Explore = () => {
   const scope = `explore:${queryParam}`;
   const [searchQuery, setSearchQuery] = useDraft(scope, 'query', queryParam);
   const [activeTag, setActiveTag] = useDraft(scope, 'tag', 'all');
-  const [weatherCache] = useState({});
-  const [hoveredCardId, setHoveredCardId] = useState(null);
-  const [landmarkSlideIndex, setLandmarkSlideIndex] = useState(0);
-  const [searchResults, setSearchResults] = useState([]);
-  const [isSearching, setIsSearching] = useState(false);
-  const [hotDestinations, setHotDestinations] = useState([]);
+  const [searchResponse, setSearchResponse] = useState(null);
+  const [hotDestinations, setHotDestinations] = useState(null);
   const [selectedDestination, setSelectedDestination] = useState(null);
   const [detailLoadingId, setDetailLoadingId] = useState(null);
-  const baseDestinations = hotDestinations;
+  const dialogRef = useRef(null);
+  const searchInputRef = useRef(null);
+  const keyword = searchQuery.trim();
+  const hasFilters = Boolean(keyword || activeTag !== 'all');
+  const hasDestination = Boolean(selectedDestination);
   const highlights = selectedDestination ? destinationHighlights(selectedDestination.name) : null;
 
   useEffect(() => {
+    let cancelled = false;
     locationService.getHotLocations(12).then((locations) => {
+      if (cancelled) return;
       const destinations = locationService.mergeDestinationLocations(locations || []);
       setHotDestinations(destinations.map((loc) => normalizeExploreDestination(loc)));
-    }).catch(() => {});
+    }).catch(() => {
+      if (!cancelled) setHotDestinations([]);
+    });
+    return () => { cancelled = true; };
   }, []);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (hasDestination && !dialog.open) dialog.showModal();
+    if (!hasDestination && dialog.open) dialog.close();
+  }, [hasDestination]);
 
   useEffect(() => {
     if (!locationIdParam) return undefined;
@@ -168,52 +159,36 @@ const Explore = () => {
     };
   }, [locationIdParam, queryParam]);
 
-  const getPlanCount = (dest) => {
-    return Number(dest.planCount ?? dest.trips ?? 0) || 0;
-  };
-
   useEffect(() => {
-    const delayDebounceFn = setTimeout(async () => {
-      if (searchQuery.trim().length > 2) {
-        setIsSearching(true);
-        try {
-          const results = await locationService.searchDestinations(searchQuery);
-          setSearchResults((results || []).map((loc) => normalizeExploreDestination(loc)));
-        } catch (err) {
-          console.error("Destination search error:", err);
-          setSearchResults([]);
-        } finally {
-          setIsSearching(false);
-        }
-      } else {
-        setSearchResults([]);
+    if (keyword.length < 3) return undefined;
+    let cancelled = false;
+    const timeout = setTimeout(async () => {
+      try {
+        const results = await locationService.searchDestinations(keyword);
+        if (!cancelled) setSearchResponse({ keyword, items: results.map((loc) => normalizeExploreDestination(loc)) });
+      } catch (err) {
+        console.error('Destination search error:', err);
+        if (!cancelled) setSearchResponse({ keyword, items: [] });
       }
     }, 500);
 
-    return () => clearTimeout(delayDebounceFn);
-  }, [searchQuery]);
+    return () => {
+      cancelled = true;
+      clearTimeout(timeout);
+    };
+  }, [keyword]);
 
-  const displayItems = useMemo(() => {
-    if (searchQuery.trim().length > 2 && (searchResults.length > 0 || isSearching)) {
-      return searchResults;
-    }
-
-    return baseDestinations.filter(dest => {
-      const searchableDestination = [
-        dest.name,
-        dest.region,
-        dest.city,
-        dest.province
-      ].filter(Boolean).join(' ').toLowerCase();
-      const matchSearch = !searchQuery || 
-        searchableDestination.includes(searchQuery.toLowerCase());
-      
-      const matchTag = activeTag === 'all' || 
-        dest.tags?.includes(activeTag);
-
-      return matchSearch && matchTag;
-    });
-  }, [searchQuery, activeTag, searchResults, isSearching, baseDestinations]);
+  const activeSearch = keyword.length >= 3;
+  const searchResults = activeSearch && searchResponse?.keyword === keyword ? searchResponse.items : null;
+  const isSearching = activeSearch && searchResults === null;
+  const normalizedKeyword = normalizeDestinationName(keyword);
+  const matchingDestinations = searchResults?.length ? searchResults : (hotDestinations || []).filter(
+    (dest) => matchesDestination(dest, normalizedKeyword)
+  );
+  const displayItems = matchingDestinations.filter(dest => (
+    activeTag === 'all' || dest.tags.includes(activeTag)
+  ));
+  const isLoading = isSearching || (!hotDestinations && !searchResults?.length);
 
   const openDestinationDetail = async (dest) => {
     setSelectedDestination(dest);
@@ -240,7 +215,6 @@ const Explore = () => {
 
   const handlePlanWithAI = (dest) => {
     if (!dest) return;
-    // Nếu là kết quả từ hybrid search (có id là number) hoặc từ mock data
     const destName = dest.name;
     const destId = dest.primaryLocationId || dest.locationId || dest.id;
     const destRegion = dest.region || dest.city || dest.province || dest.name || '';
@@ -249,8 +223,7 @@ const Explore = () => {
       destination: destName,
       locationId: destId,
       region: destRegion,
-      preferences: (dest.tags || []).join(','),
-      // ... các params khác nếu cần
+      preferences: dest.tags.join(',')
     });
     
     navigate(`/planner?${params.toString()}`);
@@ -258,257 +231,108 @@ const Explore = () => {
 
   const allTags = Object.entries(PREFERENCE_TAGS);
 
-  const totalPlans = baseDestinations.reduce((sum, d) => sum + getPlanCount(d), 0);
-
-  const getWeatherDisplay = (destId) => {
-    const w = weatherCache[destId];
-    if (!w) return null;
-    const temp = typeof w.temp === 'string' ? w.temp : `${w.temp}°C`;
-    return { temp, condition: w.condition || 'Clear' };
-  };
-
-  const formatCost = (cost) => {
-    if (!cost) return 'N/A';
-    if (cost >= 1000000) return `${(cost / 1000000).toFixed(1)}tr`;
-    return `${(cost / 1000).toFixed(0)}K`;
-  };
-
-  const getLandmarkImage = (dest) => {
-    const slides = dest.landmarkSlides || [];
-    if (!slides.length || hoveredCardId !== dest.id) return { image: dest.image, name: dest.name };
-    const slide = slides[landmarkSlideIndex % slides.length];
-    return { image: slide.image || dest.image, name: slide.name || dest.name };
+  const clearSearch = () => {
+    setSearchQuery('');
+    searchInputRef.current?.focus();
   };
 
   return (
-    <Layout>
+    <Layout className="explore-page">
       <div className="explore-container">
-        {/* Hero Section */}
-        <motion.div 
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="explore-hero"
-        >
-          <h1 className="explore-hero-title">
-            <Compass size={28} style={{ verticalAlign: 'middle', marginRight: 8 }} />
-            Khám phá điểm đến
-          </h1>
-          <p className="explore-hero-subtitle">
-            Tìm cảm hứng cho chuyến đi tiếp theo. AI sẽ giúp bạn lên kế hoạch hoàn hảo cho mọi điểm đến.
-          </p>
-
-          {/* Stats */}
-          <div className="explore-stats-row">
-            <div className="explore-stat">
-              <div className="explore-stat-value">{baseDestinations.length}</div>
-              <div className="explore-stat-label">Điểm đến</div>
-            </div>
-            <div className="explore-stat">
-              <div className="explore-stat-value">{totalPlans.toLocaleString('vi-VN')}</div>
-              <div className="explore-stat-label">Lượt dùng điểm đến trong kế hoạch</div>
-            </div>
-            <div className="explore-stat">
-              <div className="explore-stat-value">{allTags.length}</div>
-              <div className="explore-stat-label">Thể loại</div>
+        <header className="explore-hero">
+          <figure className="explore-hero-scene">
+            <img src="/images/destinations/ha-long.jpg" alt="" fetchPriority="high" />
+            <figcaption><MapPin size={15} aria-hidden="true" /> Vịnh Hạ Long, Quảng Ninh</figcaption>
+          </figure>
+          <div className="explore-hero-content">
+            <h1>Khám phá<br />điểm đến</h1>
+            <p>Tìm cảm hứng cho chuyến đi tiếp theo.</p>
+            <div className="explore-search-bar" role="search">
+              <span className="explore-search-icon"><Search size={20} aria-hidden="true" /></span>
+              <input
+                ref={searchInputRef}
+                type="search"
+                aria-label="Tìm điểm đến"
+                placeholder="Thử Đà Nẵng, Hội An…"
+                value={searchQuery}
+                onChange={(event) => setSearchQuery(event.target.value)}
+              />
+              {searchQuery && (
+                <button type="button" className="explore-search-clear" onClick={clearSearch} aria-label="Xóa từ khóa">
+                  <X size={18} aria-hidden="true" />
+                </button>
+              )}
             </div>
           </div>
+        </header>
 
-          {/* Search Bar */}
-          <div className="explore-search-bar">
-            <Search size={18} />
-            <input
-              type="text"
-              aria-label="Tìm điểm đến để khám phá"
-              className="explore-search-input"
-              placeholder="Tìm kiếm điểm đến, ví dụ: Đà Nẵng, biển, núi..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            />
-          </div>
-
-          {/* Tag Filters */}
-          <div className="explore-tags-wrap">
-            <button 
-              className={`explore-tag-btn ${activeTag === 'all' ? 'active' : ''}`}
-              onClick={() => setActiveTag('all')}
-            >
+        <section className="explore-results" aria-labelledby="explore-results-title">
+          <div className="explore-filters" role="group" aria-label="Lọc theo sở thích">
+            <button type="button" aria-pressed={activeTag === 'all'} onClick={() => setActiveTag('all')}>
               Tất cả
             </button>
             {allTags.map(([key, tag]) => (
-              <button
-                key={key}
-                className={`explore-tag-btn ${activeTag === key ? 'active' : ''}`}
-                onClick={() => setActiveTag(key)}
-              >
-                {tag.label}
+              <button key={key} type="button" aria-pressed={activeTag === key} onClick={() => setActiveTag(key)}>
+                {tag.label.slice(tag.label.indexOf(' ') + 1)}
               </button>
             ))}
           </div>
-        </motion.div>
 
-        {/* Destinations Grid */}
-        <div className="explore-grid">
-          {isSearching && (
-            <div className="explore-searching-indicator">
-              <Sparkles className="animate-spin" />
-              <span>Đang tìm kiếm thông minh...</span>
+          <div className="explore-results-heading">
+            <h2 id="explore-results-title">{hasFilters ? 'Kết quả khám phá' : 'Điểm đến nổi bật'}</h2>
+            {!isLoading && <span>{displayItems.length.toLocaleString('vi-VN')} điểm đến</span>}
+          </div>
+
+          {isLoading ? (
+            <div className="explore-status" role="status">
+              <LoaderCircle size={21} className="explore-spinner" aria-hidden="true" />
+              {isSearching ? 'Đang tìm điểm đến…' : 'Đang tải điểm đến…'}
             </div>
-          )}
-          {displayItems.map((dest, idx) => {
-            const weather = getWeatherDisplay(dest.id);
-            const planCount = getPlanCount(dest);
-            const landmarkVisual = getLandmarkImage(dest);
-
-            return (
-              <motion.div
-                key={dest.id}
-                initial={{ opacity: 0, y: 30 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: idx * 0.06 }}
-                className="explore-card"
-                role="button" tabIndex={0} aria-label={`Xem ${dest.name}`}
-                onKeyDown={event => { if (event.target === event.currentTarget && ['Enter', ' '].includes(event.key)) { event.preventDefault(); openDestinationDetail(dest); } }}
-                onClick={() => openDestinationDetail(dest)}
-                onMouseEnter={() => {
-                  setHoveredCardId(dest.id);
-                  setLandmarkSlideIndex(0);
-                }}
-                onMouseLeave={() => setHoveredCardId(null)}
-              >
-                {/* Image Section */}
-                <div className="explore-card-img-wrap">
-                  <img
-                    src={landmarkVisual.image}
-                    alt={dest.name}
-                    className="explore-card-img"
-                    onError={handleImageError} loading="lazy"
-                  />
-                  <div className="explore-card-overlay">
-                    <h3 className="explore-card-name">{dest.name}</h3>
-                  </div>
-
-                  {hoveredCardId === dest.id && (
-                    <div className="explore-card-landmark-label">
-                      <Sparkles size={12} />
-                      {landmarkVisual.name}
-                    </div>
-                  )}
-
-                  {/* Weather Badge */}
-                  {weather && (
-                    <div className="explore-card-weather">
-                      <Thermometer size={12} />
-                      {weather.temp} · {weather.condition}
-                    </div>
-                  )}
-
-                  {/* Plans Badge */}
-                  <div className="explore-card-plans-badge">
-                    <Users size={11} />
-                    {planCount.toLocaleString('vi-VN')} kế hoạch
-                  </div>
-                </div>
-
-                {/* Card Body */}
-                <div className="explore-card-body">
-                  <p className="explore-card-desc">{dest.description}</p>
-
-                  {/* Info Grid */}
-                  <div className="explore-card-info-grid">
-                    <div className="explore-card-info-item">
-                      <Sun size={14} />
-                      <div>
-                        <div className="explore-card-info-label">Mùa đẹp</div>
-                        <div className="explore-card-info-value">{dest.bestSeason}</div>
-                      </div>
-                    </div>
-                    <div className="explore-card-info-item">
-                      <DollarSign size={14} />
-                      <div>
-                        <div className="explore-card-info-label">Chi phí TB</div>
-                        <div className="explore-card-info-value">{formatCost(dest.avgCost)} VNĐ</div>
-                      </div>
-                    </div>
-                    <div className="explore-card-info-item">
-                      <Clock size={14} />
-                      <div>
-                        <div className="explore-card-info-label">Thời gian</div>
-                        <div className="explore-card-info-value">{dest.idealDays}</div>
-                      </div>
-                    </div>
-                    <div className="explore-card-info-item">
-                      <TrendingUp size={14} />
-                      <div>
-                        <div className="explore-card-info-label">Hợp sở thích AI</div>
-                        <div className="explore-card-info-value">
-                          {(dest.tags || []).slice(0, 2).map((tag) => PREFERENCE_TAGS[tag]?.label || tag).join(', ') || 'Tổng hợp'}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Tags */}
-                  <div className="explore-card-tags">
-                    {(dest.tags || []).slice(0, 3).map(tag => {
-                      const tagInfo = PREFERENCE_TAGS[tag];
-                      if (!tagInfo) return null;
-                      return (
-                        <span
-                          key={tag}
-                          className="explore-card-tag"
-                          style={{
-                            background: `${tagInfo.color}15`,
-                            color: tagInfo.color
-                          }}
-                        >
-                          {tagInfo.label}
-                        </span>
-                      );
-                    })}
-                    {(dest.tags || []).length > 3 && (
-                      <span className="explore-card-tag explore-card-tag-more">
-                        +{dest.tags.length - 3}
+          ) : displayItems.length ? (
+            <div className="explore-grid">
+              {displayItems.map((dest, index) => (
+                <article className="explore-card" key={dest.id}>
+                  <h3 className="explore-card-heading">
+                    <button type="button" className="explore-card-cover" onClick={() => openDestinationDetail(dest)} aria-label={`Xem ${dest.name}`}>
+                      <img src={dest.image} alt="" loading={index < 2 ? 'eager' : 'lazy'} onError={handleImageError} />
+                      <span className="explore-card-caption">
+                        <span className="explore-card-name">{dest.name}</span>
+                        <span className="explore-card-arrow"><ArrowUpRight size={21} aria-hidden="true" /></span>
                       </span>
-                    )}
+                    </button>
+                  </h3>
+                  <div className="explore-card-body">
+                    <p>{dest.description}</p>
+                    <div className="explore-card-footer">
+                      <span><Clock size={16} aria-hidden="true" /> {dest.idealDays}</span>
+                      <button type="button" className="explore-card-action" onClick={() => handlePlanWithAI(dest)} aria-label={`Lên kế hoạch AI cho ${dest.name}`}>
+                        <Sparkles size={16} aria-hidden="true" /> Lên kế hoạch AI
+                      </button>
+                    </div>
                   </div>
-
-                  {/* Plan with AI Button */}
-                  <button 
-                    className="explore-card-action"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handlePlanWithAI(dest);
-                    }}
-                  >
-                    <Sparkles size={16} />
-                    Lên kế hoạch AI
-                  </button>
-                </div>
-
-              </motion.div>
-            );
-          })}
-
-          {displayItems.length === 0 && !isSearching && (
-            <div className="explore-empty">
-              <Search size={64} className="explore-empty-icon" />
-              <h3>Không tìm thấy điểm đến</h3>
-              <p>Thử tìm kiếm với từ khóa khác như "biển", "núi", hoặc "phượt Hà Nội"...</p>
+                </article>
+              ))}
+            </div>
+          ) : (
+            <div className="explore-status explore-empty">
+              <Search size={26} aria-hidden="true" />
+              <h3>{hasFilters ? 'Không tìm thấy điểm đến phù hợp' : 'Chưa có điểm đến để hiển thị'}</h3>
+              {hasFilters && (
+                <button type="button" onClick={() => { setActiveTag('all'); clearSearch(); }}>Xóa bộ lọc</button>
+              )}
             </div>
           )}
-        </div>
+        </section>
 
-        {selectedDestination && (
-          <div
-            className="explore-modal-overlay"
-            onClick={() => setSelectedDestination(null)}
-          >
-            <motion.div
-              initial={{ opacity: 0, y: 24, scale: 0.98 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              className="explore-modal-card"
-              onClick={(e) => e.stopPropagation()}
-            >
+        <dialog
+          ref={dialogRef}
+          className="explore-modal-card"
+          aria-labelledby="explore-modal-title"
+          onClose={() => setSelectedDestination(null)}
+          onClick={(event) => { if (event.target === event.currentTarget) event.currentTarget.close(); }}
+        >
+          {selectedDestination && (
+            <div className="explore-modal-content">
               <div className="explore-modal-hero">
                 <img
                   src={selectedDestination.image}
@@ -519,13 +343,13 @@ const Explore = () => {
                 <button
                   type="button"
                   className="explore-modal-close"
-                  onClick={() => setSelectedDestination(null)}
-                  aria-label="Đóng"
+                  onClick={() => dialogRef.current.close()}
+                  aria-label="Đóng chi tiết điểm đến"
                 >
                   <X size={18} />
                 </button>
                 <div className="explore-modal-title">
-                  <h2>{selectedDestination.name}</h2>
+                  <h2 id="explore-modal-title">{selectedDestination.name}</h2>
                   {(selectedDestination.region || selectedDestination.city || selectedDestination.province || selectedDestination.address) && (
                     <div className="explore-modal-location">
                       <MapPin size={15} />
@@ -539,7 +363,27 @@ const Explore = () => {
 
               <div className="explore-modal-body">
                 <p className="explore-modal-desc">{selectedDestination.description}</p>
-                {highlights && <section className="explore-highlights"><h3>Những nơi không nên bỏ lỡ</h3><p>Gợi ý nổi bật để bạn khám phá {highlights.destination} trọn vẹn hơn.</p><ul>{highlights.places.map(([name, description]) => <li key={name}><div><strong>{name}</strong><p>{description}</p></div><a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${name}, ${highlights.destination}, Việt Nam`)}`} target="_blank" rel="noreferrer" aria-label={`Xem ${name} trên bản đồ`}><MapPin size={19} /></a></li>)}</ul><a className="explore-highlight-source" href={highlights.source} target="_blank" rel="noreferrer">Tham khảo thông tin du lịch</a></section>}
+                {highlights && (
+                  <section className="explore-highlights">
+                    <h3>Những nơi không nên bỏ lỡ</h3>
+                    <ul>
+                      {highlights.places.map(([name, description]) => (
+                        <li key={name}>
+                          <div><strong>{name}</strong><p>{description}</p></div>
+                          <a
+                            href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${name}, ${highlights.destination}, Việt Nam`)}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            aria-label={`Xem ${name} trên bản đồ`}
+                          >
+                            <MapPin size={19} aria-hidden="true" />
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                    <a className="explore-highlight-source" href={highlights.source} target="_blank" rel="noreferrer">Tham khảo thông tin du lịch</a>
+                  </section>
+                )}
 
                 {selectedDestination.address && (
                   <div className="explore-modal-address">
@@ -560,7 +404,7 @@ const Explore = () => {
                     <DollarSign size={17} />
                     <div>
                       <span>Chi phí TB</span>
-                      <strong>{formatCost(selectedDestination.avgCost)} VNĐ</strong>
+                      <strong>{selectedDestination.avgCost ? `${selectedDestination.avgCost.toLocaleString('vi-VN')} ₫` : 'Chưa có dữ liệu'}</strong>
                     </div>
                   </div>
                   <div className="explore-modal-meta-item">
@@ -574,27 +418,15 @@ const Explore = () => {
                     <Users size={17} />
                     <div>
                       <span>Kế hoạch</span>
-                      <strong>{getPlanCount(selectedDestination).toLocaleString()}</strong>
+                      <strong>{selectedDestination.planCount.toLocaleString('vi-VN')}</strong>
                     </div>
                   </div>
                 </div>
 
                 <div className="explore-modal-tags">
-                  {(selectedDestination.tags || []).map((tag) => {
-                    const tagInfo = PREFERENCE_TAGS[tag];
-                    return (
-                      <span
-                        key={tag}
-                        className="explore-card-tag"
-                        style={{
-                          background: `${tagInfo?.color || '#6366f1'}15`,
-                          color: tagInfo?.color || '#6366f1'
-                        }}
-                      >
-                        {tagInfo?.label || tag}
-                      </span>
-                    );
-                  })}
+                  {selectedDestination.tags.map((tag) => (
+                    <span key={tag}>{PREFERENCE_TAGS[tag].label}</span>
+                  ))}
                 </div>
 
                 {(selectedDestination.category || selectedDestination.subcategory) && (
@@ -609,12 +441,15 @@ const Explore = () => {
                   onClick={() => handlePlanWithAI(selectedDestination)}
                 >
                   <Sparkles size={17} />
-                  {detailLoadingId === String(selectedDestination.id) ? 'Đang tải thông tin...' : 'Lên kế hoạch bằng AI'}
+                  Lên kế hoạch bằng AI
                 </button>
+                {detailLoadingId === String(selectedDestination.primaryLocationId || selectedDestination.locationId || selectedDestination.id) && (
+                  <p className="explore-modal-loading" role="status">Đang cập nhật thông tin…</p>
+                )}
               </div>
-            </motion.div>
-          </div>
-        )}
+            </div>
+          )}
+        </dialog>
       </div>
     </Layout>
   );
