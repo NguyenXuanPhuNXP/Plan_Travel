@@ -5,6 +5,9 @@ import { useAuth } from './AuthContext';
 import { friendService } from '../services/friendService';
 import '../pages/Notifications.css';
 
+/* Preference hydration intentionally resets account-scoped state in this effect. */
+/* eslint-disable react-hooks/set-state-in-effect */
+
 const NotificationContext = createContext();
 
 const readStored = (key) => {
@@ -46,6 +49,8 @@ export const NotificationProvider = ({ children }) => {
   useEffect(() => {
     const storedInApp = localStorage.getItem(ENABLED_KEY);
     const storedByEmail = localStorage.getItem(EMAIL_ENABLED_KEY);
+    // Hydrate account-scoped preferences after the authenticated user changes.
+    // This is an intentional synchronous state reset, not a render loop.
     setEnabled(storedInApp === null ? user?.notifyInApp !== false : storedInApp !== 'false');
     setEmailEnabled(storedByEmail === null ? user?.notifyByEmail === true : storedByEmail !== 'false');
     setNotifications(user?.id ? readStored(STORAGE_KEY) : []);

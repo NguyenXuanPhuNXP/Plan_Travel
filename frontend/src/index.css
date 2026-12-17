@@ -147,6 +147,13 @@
   padding: 0;
 }
 
+html, body, #root { min-width: 0; }
+body { overflow-x: clip; }
+img, svg, video, canvas { max-width: 100%; }
+button, input, select, textarea { max-width: 100%; }
+.layout-main, .wizard-container, .business-page, .admin-shell-main { min-width: 0; }
+.business-table-wrap, .admin-table-wrap { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+
 body {
   font-family: var(--font-sans);
   background-color: var(--bg-main);
@@ -206,6 +213,17 @@ button {
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
+
+@media (max-width: 600px) {
+  .card { padding: 1rem; }
+  .btn { min-height: 44px; white-space: normal; text-align: center; }
+}
+
+@media (max-width: 360px) {
+  h1 { font-size: 1.65rem; }
+  h2 { font-size: 1.3rem; }
+  .layout-main { padding-left: .75rem; padding-right: .75rem; }
 }
 
 input, textarea, select {

@@ -175,7 +175,7 @@ export async function generateAutoPlan({ region, days, budget, preferences, sele
             const options = { days, travelerCount, departureTime, startLocation, maxStopsPerDay, transportMode: effectiveTransportMode, budget, focusLocationId, selectedLocationOrder };
             const routeDraft = schedulePlan(mapped, options);
             const routeEstimates = await buildRouteEstimates(routeDraft, { startLocation, transportMode: effectiveTransportMode });
-            return { ...schedulePlan(mapped, { ...options, routeEstimates }), generationMethod: response.data.generationMethod || 'ai' };
+            return { ...schedulePlan(mapped, { ...options, routeEstimates }), region, generationMethod: response.data.generationMethod || 'ai' };
         }
     } catch (err) {
         const status = err?.response?.status;
@@ -200,7 +200,7 @@ export async function generateAutoPlan({ region, days, budget, preferences, sele
     const options = { days, travelerCount, departureTime, startLocation, maxStopsPerDay, transportMode: effectiveTransportMode, budget, focusLocationId, selectedLocationOrder };
     const routeDraft = schedulePlan(fallbackPlan, options);
     const routeEstimates = await buildRouteEstimates(routeDraft, { startLocation, transportMode: effectiveTransportMode });
-    return { ...schedulePlan(fallbackPlan, { ...options, routeEstimates }), generationMethod: 'rule-based' };
+    return { ...schedulePlan(fallbackPlan, { ...options, routeEstimates }), region, generationMethod: 'rule-based' };
 }
 
 export async function recalculateGeneratedPlan({ plan, action, dayNumber, locationId, locationName, travelerCount = 1, departureTime = '08:00', startLocation = null, maxStopsPerDay = 8, transportMode = 'other', budget = null }) {

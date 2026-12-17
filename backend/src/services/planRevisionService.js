@@ -79,6 +79,10 @@ export async function createRevisionDraft({ body, userId }) {
         kept.push({ ...item, _state: state, _key: key });
     }
     const region = String(body.region || '').trim();
+    // A destination change is a new planning context: retaining stops from the
+    // previous destination would produce a misleading hybrid itinerary.
+    const destinationChanged = Boolean(normalize(plan.region) && normalize(region) && normalize(plan.region) !== normalize(region));
+    const effectiveKept = destinationChanged ? [] : kept;
     const addedLocationIds = [...new Set((Array.isArray(body.addedLocationIds) ? body.addedLocationIds : [])
         .map(value => String(value).trim()).filter(value => /^\d+$/.test(value)))];
     const addedRows = addedLocationIds.length ? await prisma.locations.findMany({
@@ -92,15 +96,16 @@ export async function createRevisionDraft({ body, userId }) {
         AND (region LIKE ${pattern} OR city LIKE ${pattern} OR province LIKE ${pattern})
         ORDER BY updated_at DESC, id DESC LIMIT 300
     ` : [];
-    const existingIds = new Set(kept.map(item => String(item.locationId || item.location?.id || '')));
+    const previousPlanIds = currentItems.map(item => String(item.locationId || item.location?.id || '')).filter(Boolean);
+    const existingIds = new Set((destinationChanged ? previousPlanIds : effectiveKept.map(item => String(item.locationId || item.location?.id || ''))).filter(Boolean));
     const blockedGroups = new Set(instructions.blockedGroups);
     const requestedAdditions = addedRows.map(serializeLocation);
     const additions = [...requestedAdditions, ...candidates.map(serializeLocation)]
         .filter((location, index, list) => list.findIndex(candidate => String(candidate.id) === String(location.id)) === index)
         .filter(location => !existingIds.has(String(location.id)) && ![...blockedGroups].some(group => groupMatches(location, group)))
         .sort((a, b) => scoreCandidate(b, preferredCategories, description) - scoreCandidate(a, preferredCategories, description) || String(a.id).localeCompare(String(b.id)))
-        .slice(0, Math.max(0, Math.min(6, Number(plan.days.length) * 2 - kept.length)));
-    const nextItems = [...kept.filter(item => !item._state || item._state !== 'drop').map(item => { const { _state, _key, ...clean } = item; return clean; }), ...additions.map((location, index) => ({ locationId: location.id, location, locationName: location.name, startTime: null, endTime: null, durationMinutes: null, travelMinutesToNext: null, note: '', dayNumber: (index % plan.days.length) + 1 }))];
+        .slice(0, Math.max(0, Math.min(6, Number(plan.days.length) * 2 - effectiveKept.length)));
+    const nextItems = [...effectiveKept.filter(item => !item._state || item._state !== 'drop').map(item => { const { _state, _key, ...clean } = item; return clean; }), ...additions.map((location, index) => ({ locationId: location.id, location, locationName: location.name, startTime: null, endTime: null, durationMinutes: null, travelMinutesToNext: null, note: '', dayNumber: (index % plan.days.length) + 1 }))];
     if (!nextItems.length) throw { status: 422, code: 'REVISION_UNSCHEDULABLE', message: 'Không còn điểm dừng phù hợp với các ràng buộc. Hãy giữ hoặc đổi lựa chọn.' };
     const revisedDates = requestedDate ? (() => {
         const start = new Date(`${requestedDate}T00:00:00`);
@@ -112,5 +117,14 @@ export async function createRevisionDraft({ body, userId }) {
     const oldKeys = new Set(currentItems.map(item => visitKey(item, item.dayNumber)));
     const newKeys = new Set(newPlan.days.flatMap(day => (day.items || []).map(item => visitKey(item, day.dayNumber))));
     const diff = { kept: [...newKeys].filter(key => oldKeys.has(key)), added: [...newKeys].filter(key => !oldKeys.has(key)), removed: [...oldKeys].filter(key => !newKeys.has(key)), requestedDate };
-    return { oldPlan: plan, newPlan: { ...newPlan, generationMethod: 'rule-based', revision: { description, diff, expectedUpdatedAt: body.expectedUpdatedAt || null, generatedFor: String(userId) } }, diff, expectedUpdatedAt: body.expectedUpdatedAt || null };
+    const nextRegion = region || plan.region || null;
+    const nextPlan = {
+        ...newPlan,
+        region: nextRegion,
+        planName: nextRegion ? `Kế hoạch ${nextRegion} ${plan.days.length} ngày` : newPlan.planName,
+        description: description || newPlan.description || plan.description || '',
+        generationMethod: 'rule-based',
+        revision: { description, diff, expectedUpdatedAt: body.expectedUpdatedAt || null, generatedFor: String(userId), destinationChanged }
+    };
+    return { oldPlan: plan, newPlan: nextPlan, diff, expectedUpdatedAt: body.expectedUpdatedAt || null };
 }

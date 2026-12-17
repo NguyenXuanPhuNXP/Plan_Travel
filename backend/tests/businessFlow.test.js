@@ -48,6 +48,7 @@ test('Business application, approval, per-place rights, GPS visit and verified r
       assert.equal((await request('POST', `/admin/business/applications/${appId}/analyze`, admin)).status, 503);
       assert.equal((await prisma.business_applications.findUnique({ where: { id: BigInt(appId) } })).status, 'pending');
     }
+    assert.equal((await request('GET', '/admin/business/applications', owner)).status, 403);
     assert.equal((await request('POST', `/admin/business/applications/${appId}/decision`, owner, { action: 'approve' })).status, 403);
     const needs = await request('POST', `/admin/business/applications/${appId}/decision`, admin, { action: 'needs_info', reason: 'Cần xác minh thêm' });
     assert.equal(needs.status, 200, JSON.stringify(needs.data));
@@ -57,6 +58,20 @@ test('Business application, approval, per-place rights, GPS visit and verified r
     assert.equal((await request('POST', `/admin/business/applications/${appId}/decision`, admin, { action: 'approve' })).status, 200);
     assert.equal((await prisma.business_managers.count({ where: { business_id: BigInt(businessId), user_id: users[0].id } })), 1);
     assert.equal((await prisma.users.findUnique({ where: { id: users[0].id } })).role, 'business');
+    assert.equal((await request('GET', '/admin/business/applications', owner)).status, 403);
+    await prisma.business_application_events.createMany({ data: [
+      { application_id: BigInt(appId), actor_id: users[2].id, action: 'legacy_empty_reason', reason: null },
+      { application_id: BigInt(appId), actor_id: users[2].id, action: 'legacy_plain_reason', reason: 'Ghi chú cũ' },
+      { application_id: BigInt(appId), actor_id: users[2].id, action: 'legacy_json_reason', reason: JSON.stringify({ address: 'Tây Ninh · Nguyễn Chí Thanh' }) }
+    ] });
+    const adminApplications = await request('GET', '/admin/business/applications', admin);
+    assert.equal(adminApplications.status, 200);
+    const adminApplication = adminApplications.data.find(item => item.id === appId);
+    assert.equal(adminApplication.payload.address, 'Hà Nội');
+    assert.equal(adminApplication.businessAddress, 'Hà Nội');
+    assert.ok(adminApplication.events.some(event => event.action === 'legacy_empty_reason' && event.reason == null));
+    assert.ok(adminApplication.events.some(event => event.action === 'legacy_plain_reason' && event.reason === 'Ghi chú cũ'));
+    assert.ok(adminApplication.events.some(event => event.action === 'legacy_json_reason' && event.reason.includes('Tây Ninh · Nguyễn Chí Thanh')));
     assert.equal((await request('PATCH', `/business/${businessId}`, outsider, { description: 'Hacked' })).status, 403);
     assert.equal((await request('GET', `/business/${businessId}/dashboard`, outsider)).status, 403);
     assert.equal((await request('PATCH', `/business/${businessId}`, owner, { name: 'Rename without approval' })).status, 409);
