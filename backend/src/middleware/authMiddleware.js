@@ -41,7 +41,7 @@ export const businessOnly = requireRoles('business');
  * Optional auth - nếu có token hợp lệ thì decode, không có thì bỏ qua
  * Dùng cho routes public nhưng cần biết user nếu đã đăng nhập
  */
-export function optionalAuth(req, res, next) {
+export async function optionalAuth(req, res, next) {
     const authHeader = req.headers.authorization;
     if (!authHeader || !authHeader.startsWith("Bearer ")) {
         req.user = null;
@@ -52,11 +52,13 @@ export function optionalAuth(req, res, next) {
 
     try {
         const decoded = verifyAccessToken(token);
-        req.user = {
-            id: decoded.sub,
-            email: decoded.email,
-            role: decoded.role
-        };
+        const user = await prisma.users.findUnique({
+            where: { id: BigInt(decoded.sub) },
+            select: { id: true, email: true, role: true, is_active: true }
+        });
+        req.user = user?.is_active
+            ? { id: String(user.id), email: user.email, role: user.role }
+            : null;
     } catch (err) {
         req.user = null;
     }
