@@ -399,6 +399,23 @@
   .planner-revision-map-canvas, .planner-revision-map-canvas .trip-map { min-height: 190px; }
 }
 
+@media (max-width: 480px) {
+  .wizard-container { padding: 0 .25rem 1.5rem; }
+  .wizard-progress { overflow-x: auto; justify-content: flex-start; padding-bottom: .35rem; }
+  .wizard-step-indicator { flex: 0 0 auto; }
+  .wizard-step-label { display: none; }
+  .wizard-step-circle { width: 36px; height: 36px; }
+  .wizard-setup-heading h1 { font-size: 1.65rem; }
+  .wizard-setup-footer, .wizard-nav-buttons { display: grid; grid-template-columns: 1fr; }
+  .wizard-setup-footer .btn, .wizard-nav-buttons .btn { width: 100%; }
+  .planner-revision-overlay { padding: .5rem; }
+  .planner-revision-modal, .planner-revision-overlay .planner-revision-modal { width: calc(100vw - 1rem); height: calc(100dvh - 1rem); max-height: calc(100dvh - 1rem); gap: .75rem; }
+  .planner-revision-overlay .trip-details-modal-header, .planner-revision-overlay .trip-details-modal-body, .planner-revision-overlay .trip-details-modal-footer { padding-left: .85rem; padding-right: .85rem; }
+  .planner-revision-overlay .trip-details-modal-footer { display: grid; grid-template-columns: 1fr; }
+  .planner-revision-overlay .trip-details-modal-footer .btn { width: 100%; }
+  .planner-revision-map-column { min-height: 300px; }
+}
+
 /* Budget Progress */
 .budget-progress-card {
   margin-top: 1.5rem;

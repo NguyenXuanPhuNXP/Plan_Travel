@@ -22,7 +22,9 @@ test('Trip setup suggests destinations before typing, filters unaccented names a
   const previous = globalThis.IS_REACT_ACT_ENVIRONMENT;
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   const destinationUrl = await component('../../frontend/src/Components/Map/DestinationInput.jsx');
-  const setupUrl = await component('../../frontend/src/Components/Layout/TripSetupForm.jsx', source => source.replace("from '../Map/DestinationInput'", `from '${destinationUrl}'`));
+  const setupUrl = await component('../../frontend/src/Components/Layout/TripSetupForm.jsx', source => source
+    .replace("from '../Map/DestinationInput'", `from '${destinationUrl}'`)
+    .replace(/import AiPlannerDetails from '[^']+';/, "const AiPlannerDetails = () => null;"));
   const { default: TripSetupForm } = await import(setupUrl);
   function Form() {
     const [info, setInfo] = React.useState({ name: '', destination: '', startDate: '', endDate: '', travelerCount: 1, transportMode: '', preferences: [] });

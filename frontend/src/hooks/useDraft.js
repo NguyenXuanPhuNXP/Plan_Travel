@@ -29,9 +29,11 @@ export function createDraftStore() {
   };
 }
 
+const fallbackDraftStore = createDraftStore();
+
 export function useDraft(scope, field, initialValue) {
-  const store = useContext(DraftContext);
-  const value = useSyncExternalStore(store.subscribe, () => store.read(scope, field));
+  const store = useContext(DraftContext) || fallbackDraftStore;
+  const value = useSyncExternalStore(store.subscribe, () => store.read(scope, field), () => store.read(scope, field));
   const setValue = useCallback(next => {
     store.write(scope, field, next, initialValue);
   }, [store, scope, field, initialValue]);
@@ -39,6 +41,6 @@ export function useDraft(scope, field, initialValue) {
 }
 
 export function useClearDraft(scope) {
-  const store = useContext(DraftContext);
+  const store = useContext(DraftContext) || fallbackDraftStore;
   return () => store.clear(scope);
 }
