@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, useState } from 'react';
 import { Routes, Route, Navigate, useLocation, useParams } from 'react-router-dom';
 import { useAuth } from './context/AuthContext';
+import { usePreferences } from './context/PreferencesContext';
 import { createDraftStore, DraftContext } from './hooks/useDraft';
 import ErrorBoundary from './Components/Common/ErrorBoundary';
 import PageLoader from './Components/Common/PageLoader';
@@ -71,8 +72,9 @@ const ProtectedRoute = ({ children, adminOnly = false, roles }) => {
 };
 
 function AppRoutes() {
+  const { t } = usePreferences();
   return (
-    <ErrorBoundary>
+    <ErrorBoundary t={t}>
       <Suspense fallback={<PageLoader />}>
         <Routes>
           <Route path="/login" element={<Login />} />

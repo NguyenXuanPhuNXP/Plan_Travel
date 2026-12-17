@@ -4,6 +4,7 @@ import { BrowserRouter } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { TripProvider } from './context/TripContext';
 import { NotificationProvider } from './context/NotificationContext';
+import { PreferencesProvider } from './context/PreferencesContext';
 import './index.css';
 import './dropdowns.css';
 import App from './App.jsx';
@@ -11,6 +12,7 @@ import App from './App.jsx';
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
+    <PreferencesProvider>
       <BrowserRouter>
         <AuthProvider>
           <TripProvider>
@@ -20,5 +22,6 @@ createRoot(document.getElementById('root')).render(
           </TripProvider>
         </AuthProvider>
       </BrowserRouter>
+    </PreferencesProvider>
   </StrictMode>,
 );

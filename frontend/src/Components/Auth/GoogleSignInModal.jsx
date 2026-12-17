@@ -1,3 +1,4 @@
+import { usePreferences } from '../../context/PreferencesContext';
 import GoogleOneTap from './GoogleOneTap';
 export const GoogleLogo = () => (
   <svg className="btn-google-icon" viewBox="0 0 24 24">
@@ -22,10 +23,11 @@ export const GoogleLogo = () => (
 
 
 export const GoogleSignInModal = ({ isOpen, onClose, onSelectAccount }) => {
+  const { t } = usePreferences();
   if (!isOpen) return null;
   return <div className="google-modal-backdrop" onClick={onClose}>
-    <div className="google-modal-container" role="dialog" aria-modal="true" aria-label="Đăng nhập Google" onClick={e => e.stopPropagation()}>
-      <button type="button" onClick={onClose} aria-label="Đóng">×</button>
+    <div className="google-modal-container" role="dialog" aria-modal="true" aria-label={t("Đăng nhập Google", "Sign in with Google")} onClick={e => e.stopPropagation()}>
+      <button type="button" onClick={onClose} aria-label={t("Đóng", "Close")}>×</button>
       <GoogleOneTap onCredential={async data => { await onSelectAccount(data); onClose(); }} />
     </div>
   </div>;

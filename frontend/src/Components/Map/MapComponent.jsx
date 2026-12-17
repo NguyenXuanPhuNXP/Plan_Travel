@@ -1,3 +1,4 @@
+import { usePreferences } from '../../context/PreferencesContext';
 import React, { useState, useEffect, useRef } from 'react';
 import { 
   MapContainer, 
@@ -79,7 +80,9 @@ function MapViewport({ coordinates, departureLocation, focusedLocation, destinat
   return null;
 }
 
-const MapComponent = ({ selectedLocations = [], comparisonLocations = [], suggestionLocations = [], suggestionPreview, onSuggestionSelect, startLocation = null, onLocationAdd, onSuggestionAdd = onLocationAdd, onLocationRemove, addedLocationIds = [], existingLocationIds = [], showRoute = true, focusedLocation, numberMarkers = false, searchContext = '', comparisonLabel = 'Kế hoạch hiện tại' }) => {
+const MapComponent = ({ selectedLocations = [], comparisonLocations = [], suggestionLocations = [], suggestionPreview, onSuggestionSelect, startLocation = null, onLocationAdd, onSuggestionAdd = onLocationAdd, onLocationRemove, addedLocationIds = [], existingLocationIds = [], showRoute = true, focusedLocation, numberMarkers = false, searchContext = '', comparisonLabel: providedComparisonLabel }) => {
+  const { t } = usePreferences();
+  const comparisonLabel = providedComparisonLabel ?? t('Kế hoạch hiện tại', 'Current itinerary');
   const [weatherData, setWeatherData] = useState({});
   const [controlsElement, setControlsElement] = useState(null);
   const [destinationResult, setDestinationResult] = useState(null);
@@ -126,7 +129,7 @@ const MapComponent = ({ selectedLocations = [], comparisonLocations = [], sugges
     const id = String(loc.id);
     const alreadyExists = existingIds.has(id);
     const alreadyAdded = addedIds.has(id);
-    return <button type="button" className="btn btn-primary map-popup-add-button" disabled={alreadyExists || alreadyAdded} onClick={event => { event.stopPropagation(); if (!alreadyExists && !alreadyAdded) onAdd(loc); }}>{alreadyExists ? 'Đã có trong kế hoạch' : alreadyAdded ? 'Đã thêm' : 'Thêm vào kế hoạch'}</button>;
+    return <button type="button" className="btn btn-primary map-popup-add-button" disabled={alreadyExists || alreadyAdded} onClick={event => { event.stopPropagation(); if (!alreadyExists && !alreadyAdded) onAdd(loc); }}>{alreadyExists ? t('Đã có trong kế hoạch', "Already on the itinerary") : alreadyAdded ? t('Đã thêm', "Added") : t('Thêm vào kế hoạch', "Add to itinerary")}</button>;
   };
   const departureLocation = startLocation && Number.isFinite(Number(startLocation.latitude ?? startLocation.lat)) && Number.isFinite(Number(startLocation.longitude ?? startLocation.lng))
     ? { ...startLocation, lat: Number(startLocation.latitude ?? startLocation.lat), lng: Number(startLocation.longitude ?? startLocation.lng) }
@@ -173,7 +176,7 @@ const MapComponent = ({ selectedLocations = [], comparisonLocations = [], sugges
     return () => controller.abort();
   }, [routeCoordinates, showRoute]);
 
-  const mapMessage = !geoapifyKey ? 'Chưa cấu hình khóa bản đồ Geoapify.' : mapError || (destinationResult?.query === searchContext && destinationResult.error) || (showRoute && routeGeometry.coordinates === routeCoordinates ? routeGeometry.error : '');
+  const mapMessage = !geoapifyKey ? t('Chưa cấu hình khóa bản đồ Geoapify.', "The Geoapify map key is missing.") : mapError || (destinationResult?.query === searchContext && destinationResult.error) || (showRoute && routeGeometry.coordinates === routeCoordinates ? routeGeometry.error : '');
   const cameraKey = suggestionPreview ? `suggestion:${previewId}:${suggestionPreview.lat},${suggestionPreview.lng}` :
     searchedLocation ? `search:${searchedLocation.latitude},${searchedLocation.longitude}` :
     focusedLocation?.hasRealCoords ? `focus:${focusedLocation.lat},${focusedLocation.lng}` : routeCoordinates || (destinationLocation ? `destination:${destinationLocation.lat},${destinationLocation.lng}` : '');
@@ -181,7 +184,7 @@ const MapComponent = ({ selectedLocations = [], comparisonLocations = [], sugges
 
   return (
     <div className="trip-map">
-      <div className="trip-map-search"><PlaceSearch searchPlaces={searchMapPlaces} placeholder="Tìm địa điểm trên bản đồ…" onSelect={place => {
+      <div className="trip-map-search"><PlaceSearch searchPlaces={searchMapPlaces} placeholder={t("Tìm địa điểm trên bản đồ…", "Search for a place on the map…")} onSelect={place => {
         onSuggestionSelect?.(null);
         setSearchResult({ context: searchContext, place });
       }} /></div>
@@ -198,13 +201,13 @@ const MapComponent = ({ selectedLocations = [], comparisonLocations = [], sugges
           attribution={geoapifyAttribution}
           url={geoapifyTileUrl}
           maxZoom={20}
-          eventHandlers={{ tileerror: () => setMapError('Không tải được bản đồ Geoapify. Kiểm tra kết nối, khóa API và hạn mức.') }}
+          eventHandlers={{ tileerror: () => setMapError(t('Không tải được bản đồ Geoapify. Kiểm tra kết nối, khóa API và hạn mức.', "Could not load the Geoapify map. Check your connection, API key, and usage limit.")) }}
         />
         
         <ZoomControl position="bottomright" />
         <MapViewport coordinates={viewportCoordinates} departureLocation={departureLocation} focusedLocation={focusedLocation} destinationLocation={destinationLocation} searchedLocation={searchedLocation} suggestionPreview={suggestionPreview} />
         {departureLocation && <Marker position={[departureLocation.lat, departureLocation.lng]}>
-          <Popup><strong>Điểm khởi hành</strong><p>{departureLocation.address || departureLocation.name || `${departureLocation.lat}, ${departureLocation.lng}`}</p></Popup>
+          <Popup><strong>{t("Điểm khởi hành", "Starting point")}</strong><p>{departureLocation.address || departureLocation.name || `${departureLocation.lat}, ${departureLocation.lng}`}</p></Popup>
         </Marker>}
         {validComparisonLocations.map((loc, idx) => (
           <Marker
@@ -213,7 +216,7 @@ const MapComponent = ({ selectedLocations = [], comparisonLocations = [], sugges
             title={`${comparisonLabel}: ${loc.name || ''}`}
             icon={L.divIcon({ className: 'trip-map-comparison-marker', html: `<span>${Number(loc.stopNumber) || idx + 1}</span>`, iconSize: [38, 38], iconAnchor: [19, 19] })}
           >
-            <Popup><strong>{comparisonLabel}</strong><p>{Number(loc.day) > 0 ? `Ngày ${loc.day} · ` : ''}{loc.name || 'Điểm dừng'}</p></Popup>
+            <Popup><strong>{comparisonLabel}</strong><p>{Number(loc.day) > 0 ? t(`Ngày ${loc.day} · `, `Day ${loc.day} ·`) : ''}{loc.name || t('Điểm dừng', "Stop")}</p></Popup>
           </Marker>
         ))}
         <NearbyPlaces selectedLocations={[...validLocations, ...visibleSuggestions]} onLocationAdd={onLocationAdd} controlsElement={controlsElement} viewportKey={viewportKey} />
@@ -230,7 +233,7 @@ const MapComponent = ({ selectedLocations = [], comparisonLocations = [], sugges
             icon={L.divIcon({ className: `trip-map-suggestion-marker${highlighted ? ' trip-map-marker-highlighted' : ''}`, html: '<span>+</span>', iconSize: [30, 30], iconAnchor: [15, 15] })}
             eventHandlers={{ click: () => onSuggestionSelect?.(loc) }}
           >
-            <Popup closeOnClick={false} autoPan={!onSuggestionSelect}><strong>{loc.name}</strong><p>{loc.address}</p><p>Đánh giá: {ratingMarkerStyle(loc.rating).label}</p>{renderAddAction(loc, onSuggestionAdd)}</Popup>
+            <Popup closeOnClick={false} autoPan={!onSuggestionSelect}><strong>{loc.name}</strong><p>{loc.address}</p><p>{t("Đánh giá: ", "Rating: ")}{ratingMarkerStyle(loc.rating).label}</p>{renderAddAction(loc, onSuggestionAdd)}</Popup>
           </Marker>;
         })}
 
@@ -239,7 +242,7 @@ const MapComponent = ({ selectedLocations = [], comparisonLocations = [], sugges
             key={`${loc.id || 'stop'}_${idx}`}
             position={idx === routePreviewIndex ? [suggestionPreview.lat, suggestionPreview.lng] : [loc.lat, loc.lng]}
             zIndexOffset={idx === routePreviewIndex ? 1000 : 0}
-            title={`${Number(loc.day) > 0 ? `Ngày ${Number(loc.day)} · ` : ''}Điểm ${Number(loc.stopNumber) || idx + 1}: ${loc.name || ''}`}
+            title={`${Number(loc.day) > 0 ? t(`Ngày ${Number(loc.day)} · `, `Day ${Number(loc.day)} · `) : ''}${t('Điểm', 'Stop')} ${Number(loc.stopNumber) || idx + 1}: ${loc.name || ''}`}
             icon={numberMarkers ? L.divIcon({
               className: `trip-map-number${idx === routePreviewIndex ? ' trip-map-marker-highlighted' : ''}`,
               html: `<div class="trip-stop-pin" style="--pin-color:${itineraryPinColor(loc.day)}">${Number(loc.stopNumber) || idx + 1}</div>`,
@@ -264,9 +267,9 @@ const MapComponent = ({ selectedLocations = [], comparisonLocations = [], sugges
             <Popup closeOnClick={false} autoPan={!suggestionMarkers.has(String(loc.placeId))}>
               <div style={{ padding: '0.5rem' }}>
                 <img src={loc.image || DESTINATION_PLACEHOLDER} onError={handleImageError} alt={loc.name} style={{ width: '100%', height: '100px', objectFit: 'cover', borderRadius: '4px', marginBottom: '0.5rem' }} />
-                {Number(loc.day) > 0 && <p><strong>Ngày {Number(loc.day)} · Điểm {loc.stopNumber}</strong></p>}
+                {Number(loc.day) > 0 && <p><strong>{t("Ngày ", "Day ")}{Number(loc.day)}{t(" · Điểm ", " · Stop ")}{loc.stopNumber}</strong></p>}
                 <h4 style={{ margin: '0 0 0.25rem 0' }}>{loc.name}</h4>
-                <p style={{ fontSize: '0.75rem', fontWeight: 700, color: ratingMarkerStyle(loc.rating).border, margin: '0 0 0.5rem' }}>Đánh giá: {ratingMarkerStyle(loc.rating).label}</p>
+                <p style={{ fontSize: '0.75rem', fontWeight: 700, color: ratingMarkerStyle(loc.rating).border, margin: '0 0 0.5rem' }}>{t("Đánh giá: ", "Rating: ")}{ratingMarkerStyle(loc.rating).label}</p>
                 <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', margin: '0 0 0.5rem 0' }}>{loc.address}</p>
                 {renderAddAction(suggestionMarkers.get(String(loc.placeId)) || loc)}
                 
@@ -305,7 +308,7 @@ const MapComponent = ({ selectedLocations = [], comparisonLocations = [], sugges
                       borderRadius: '4px' 
                     }}
                   >
-                    Xóa khỏi lịch trình
+                    {t("Xóa khỏi lịch trình", "Remove from itinerary")}
                   </button>
                 )}
               </div>

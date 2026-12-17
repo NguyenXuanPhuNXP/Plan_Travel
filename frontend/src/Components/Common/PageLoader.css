@@ -6,8 +6,8 @@
   justify-items: center;
   gap: 18px;
   padding: 24px;
-  background: #faf8f2;
-  color: #14342b;
+  background: light-dark(#faf8f2, var(--bg-subtle));
+  color: light-dark(#14342b, var(--forest));
 }
 
 .page-loader-art { display: grid; justify-items: center; gap: 16px; }

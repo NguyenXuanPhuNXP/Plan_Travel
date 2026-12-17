@@ -1,11 +1,12 @@
 .explore-page {
-  --explore-ink: #103b3b;
-  --explore-deep: #0a3031;
-  --explore-accent: #d9f287;
-  --explore-paper: #fafbf6;
-  --explore-muted: #486460;
-  --explore-line: #d9e4d9;
-  background: #eef4ee;
+  --explore-ink: light-dark(#103b3b, var(--text-main));
+  --explore-on-accent: #103b3b;
+  --explore-deep: light-dark(#0a3031, #19252c);
+  --explore-accent: light-dark(#d9f287, #efc19f);
+  --explore-paper: light-dark(#fafbf6, var(--bg-card));
+  --explore-muted: light-dark(#486460, var(--text-muted));
+  --explore-line: light-dark(#d9e4d9, var(--border-color));
+  background: light-dark(#eef4ee, var(--bg-main));
 }
 
 .explore-container {
@@ -23,7 +24,7 @@
   overflow: hidden;
   border-radius: 28px;
   background: var(--explore-deep);
-  color: var(--explore-paper);
+  color: #fafbf6;
 }
 
 .explore-hero-scene {
@@ -126,7 +127,7 @@
 }
 
 .explore-search-icon { background: var(--explore-accent); }
-.explore-search-clear:hover { background: #e7efe3; }
+.explore-search-clear:hover { background: light-dark(#e7efe3, var(--bg-subtle)); }
 
 .explore-search-bar input {
   flex: 1;
@@ -179,7 +180,7 @@
   gap: 4px 16px;
   margin: 23px 0 15px;
   padding-top: 18px;
-  border-top: 1px solid #ceddce;
+  border-top: 1px solid var(--explore-line);
 }
 
 .explore-results-heading h2 {
@@ -213,7 +214,7 @@
   width: 100%;
   height: clamp(145px, 16.5cqw, 200px);
   overflow: hidden;
-  background: var(--explore-ink);
+  background: light-dark(#103b3b, var(--explore-deep));
   text-align: left;
   color: white;
 }
@@ -272,7 +273,7 @@
 
 .explore-card-cover:is(:hover, :focus-visible) .explore-card-arrow {
   background: var(--explore-accent);
-  color: var(--explore-ink);
+  color: var(--explore-on-accent);
 }
 
 @media (hover: hover) {
@@ -350,7 +351,7 @@
   padding: 0 16px;
   border-radius: 10px;
   background: var(--explore-accent);
-  color: var(--explore-ink);
+  color: var(--explore-on-accent);
   font-size: 0.95rem;
   font-weight: 700;
 }
@@ -402,7 +403,7 @@ body:has(.explore-modal-card[open]) { overflow: hidden; }
   color: var(--explore-ink);
 }
 
-.explore-modal-close:hover { background: var(--explore-accent); }
+.explore-modal-close:hover { background: var(--explore-accent); color: var(--explore-on-accent); }
 
 .explore-modal-title {
   position: absolute;
@@ -449,7 +450,7 @@ body:has(.explore-modal-card[open]) { overflow: hidden; }
 .explore-modal-meta-item strong { display: block; line-height: 1.35; }
 
 .explore-modal-tags { display: flex; flex-wrap: wrap; gap: 6px; }
-.explore-modal-tags span { padding: 3px 10px; border-radius: 999px; background: #e8f1de; font-size: 0.88rem; }
+.explore-modal-tags span { padding: 3px 10px; border-radius: 999px; background: light-dark(#e8f1de, var(--forest-soft)); font-size: 0.88rem; }
 .explore-modal-type, .explore-modal-loading { margin-top: 10px; color: var(--explore-muted); font-size: 0.9rem; }
 
 .explore-modal-action {
@@ -468,14 +469,14 @@ body:has(.explore-modal-card[open]) { overflow: hidden; }
   font-weight: 700;
 }
 
-.explore-modal-action:hover { background: var(--explore-deep); }
+.explore-modal-action:hover { background: var(--explore-deep); color: #fafbf6; }
 
-.explore-highlights { margin: 18px 0; padding: clamp(14px, 3vw, 22px); border-radius: 14px; background: #e8f1de; }
+.explore-highlights { margin: 18px 0; padding: clamp(14px, 3vw, 22px); border-radius: 14px; background: light-dark(#e8f1de, var(--forest-soft)); }
 .explore-highlights h3 { color: inherit; }
 .explore-highlights ul { list-style: none; margin: 14px 0; display: grid; gap: 12px; }
 .explore-highlights li { display: flex; justify-content: space-between; align-items: start; gap: 12px; }
 .explore-highlights li a { display: grid; place-items: center; flex: 0 0 44px; height: 44px; border-radius: 10px; background: var(--explore-paper); }
-.explore-highlights li a:hover { background: var(--explore-accent); }
+.explore-highlights li a:hover { background: var(--explore-accent); color: var(--explore-on-accent); }
 .explore-highlight-source { font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 
 @container (max-width: 900px) {

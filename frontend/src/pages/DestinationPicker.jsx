@@ -1,3 +1,4 @@
+import { usePreferences } from '../context/PreferencesContext';
 import React, { useState, useMemo } from 'react';
 import { motion } from 'framer-motion';
 import {
@@ -9,15 +10,16 @@ import { DESTINATION_PLACEHOLDER, handleImageError } from '../utils/destinationI
 import './DestinationPicker.css';
 
 const CATEGORY_FILTERS = [
-  { value: 'all', label: 'Tất cả' },
-  { value: 'tourism', label: 'Du lịch' },
-  { value: 'catering', label: 'Ăn uống' },
-  { value: 'entertainment', label: 'Giải trí' },
-  { value: 'accommodation', label: 'Lưu trú' },
-  { value: 'natural', label: 'Tự nhiên' },
+  { value: 'all', label: 'Tất cả', english: 'All' },
+  { value: 'tourism', label: 'Du lịch', english: 'Sightseeing' },
+  { value: 'catering', label: 'Ăn uống', english: 'Food & drink' },
+  { value: 'entertainment', label: 'Giải trí', english: 'Entertainment' },
+  { value: 'accommodation', label: 'Lưu trú', english: 'Lodging' },
+  { value: 'natural', label: 'Tự nhiên', english: 'Nature' },
 ];
 
 const DestinationPicker = ({ suggestions = [], selectedLocations = [], onSelect, onDeselect, destination }) => {
+  const { t } = usePreferences();
   const [searchFilter, setSearchFilter] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [showMap, _setShowMap] = useState(true);
@@ -59,8 +61,8 @@ const DestinationPicker = ({ suggestions = [], selectedLocations = [], onSelect,
   };
 
   const getCostLabel = (cost) => {
-    if (!cost || cost === 0) return 'Miễn phí';
-    return `${Number(cost).toLocaleString()}đ`;
+    if (!cost || cost === 0) return t('Miễn phí', "Free");
+    return t(`${Number(cost).toLocaleString()}đ`, `${Number(cost).toLocaleString()} VND`);
   };
 
   return (
@@ -70,11 +72,10 @@ const DestinationPicker = ({ suggestions = [], selectedLocations = [], onSelect,
         <div className="picker-header-left">
           <h2 className="picker-title">
             <Sparkles size={22} className="picker-title-icon" />
-            Gợi ý cho <span className="picker-destination">{destination}</span>
+            {t("Gợi ý cho ", "Suggestions for ")}<span className="picker-destination">{destination}</span>
           </h2>
           <p className="picker-subtitle">
-            AI đã tìm thấy <strong>{suggestions.length}</strong> địa điểm.
-            Đã chọn <strong>{selectedLocations.length}</strong>.
+            {t("AI đã tìm thấy ", "AI found ")}<strong>{suggestions.length}</strong>{t(" địa điểm. Đã chọn ", " places. Selected ")}<strong>{selectedLocations.length}</strong>.
           </p>
         </div>
       </div>
@@ -85,7 +86,7 @@ const DestinationPicker = ({ suggestions = [], selectedLocations = [], onSelect,
           <Search size={16} />
           <input
             type="text"
-            placeholder="Lọc theo tên..."
+            placeholder={t("Lọc theo tên...", "Filter by name…")}
             className="picker-search-input"
             value={searchFilter}
             onChange={(e) => setSearchFilter(e.target.value)}
@@ -98,14 +99,14 @@ const DestinationPicker = ({ suggestions = [], selectedLocations = [], onSelect,
               className={`picker-cat-btn ${categoryFilter === cat.value ? 'active' : ''}`}
               onClick={() => setCategoryFilter(cat.value)}
             >
-              {cat.label}
+              {t(cat.label, cat.english)}
             </button>
           ))}
         </div>
       </div>
       {selectedLocations.length > 0 && (
         <div className="card" style={{ marginBottom: '1rem' }}>
-          <strong>Đã chọn ({selectedLocations.length}): </strong>
+          <strong>{t("Đã chọn (", "Selected (")}{selectedLocations.length}): </strong>
           {selectedLocations.map((loc) => loc.name).join(', ')}
         </div>
       )}
@@ -176,7 +177,7 @@ const DestinationPicker = ({ suggestions = [], selectedLocations = [], onSelect,
                   {loc.aiReason && (
                     <div className="picker-card-reason-box">
                       <div className="picker-card-reason-header">
-                        <Sparkles size={10} /> <span>Gợi ý từ AI</span>
+                        <Sparkles size={10} /> <span>{t("Gợi ý từ AI", "AI suggestions")}</span>
                       </div>
                       <p className="picker-card-reason-text">
                         {loc.aiReason}
@@ -190,7 +191,7 @@ const DestinationPicker = ({ suggestions = [], selectedLocations = [], onSelect,
             {filteredSuggestions.length === 0 && (
               <div className="picker-empty">
                 <Search size={48} className="picker-empty-icon" />
-                <p>Không tìm thấy địa điểm phù hợp</p>
+                <p>{t("Không tìm thấy địa điểm phù hợp", "No matching places")}</p>
               </div>
             )}
           </div>

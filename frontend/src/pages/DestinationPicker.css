@@ -95,7 +95,7 @@
 }
 
 .picker-cat-btn.active {
-  background: var(--primary);
+  background: var(--primary-fill);
   color: white;
   border-color: var(--primary);
 }
@@ -169,7 +169,7 @@
 }
 
 .picker-card-check.checked {
-  background: var(--primary);
+  background: var(--primary-fill);
   border-color: white;
   color: white;
 }
@@ -182,7 +182,7 @@
   border-radius: 999px;
   font-size: 0.7rem;
   font-weight: 700;
-  background: var(--forest);
+  background: var(--forest-fill);
   color: white;
   display: flex;
   align-items: center;
@@ -265,7 +265,7 @@
 
 .picker-card-tag-rating {
   background: rgba(245, 158, 11, 0.1);
-  color: #d97706;
+  color: light-dark(#d97706, var(--accent-gold));
 }
 
 .picker-card-reason-box {
@@ -277,7 +277,7 @@
 }
 
 .picker-card.selected .picker-card-reason-box {
-  background: rgba(255, 255, 255, 0.5);
+  background: light-dark(rgba(255, 255, 255, 0.5), var(--bg-card));
 }
 
 .picker-card-reason-header {

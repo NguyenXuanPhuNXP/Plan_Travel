@@ -1,3 +1,4 @@
+import { usePreferences } from '../../context/PreferencesContext';
 import React, { useEffect, useRef, useState } from 'react';
 import { MapContainer, Marker, TileLayer, useMap, useMapEvents } from 'react-leaflet';
 import { LocateFixed, MapPin } from 'lucide-react';
@@ -22,7 +23,8 @@ function validPoint(point) {
     && Number.isFinite(Number(point.longitude)) && Number(point.longitude) >= -180 && Number(point.longitude) <= 180;
 }
 
-export default function StartLocationPicker({ value = null, onConfirm, buttonLabel = 'Chọn trên bản đồ' }) {
+export default function StartLocationPicker({ value = null, onConfirm, buttonLabel }) {
+  const { t } = usePreferences();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(null);
   const [manualLatitude, setManualLatitude] = useState('');
@@ -33,7 +35,7 @@ export default function StartLocationPicker({ value = null, onConfirm, buttonLab
 
   const selectPoint = async point => {
     if (!validPoint(point)) {
-      setMapError('Tọa độ vị trí không hợp lệ.');
+      setMapError(t('Tọa độ vị trí không hợp lệ.', "Enter valid coordinates."));
       return;
     }
     const latitude = Number(point.latitude);
@@ -50,10 +52,10 @@ export default function StartLocationPicker({ value = null, onConfirm, buttonLab
         const data = await fetchGeoapify('geocode/reverse', { lat: latitude, lon: longitude, format: 'json', lang: 'vi', limit: 1 });
         address = data.results?.[0]?.formatted || fallback;
       } catch {
-        setMapError('Không lấy được địa chỉ; bạn vẫn có thể xác nhận bằng tọa độ.');
+        setMapError(t('Không lấy được địa chỉ; bạn vẫn có thể xác nhận bằng tọa độ.', "Address unavailable. You can confirm using the coordinates."));
       }
     } else {
-      setMapError('Chưa cấu hình dịch vụ địa chỉ; bạn vẫn có thể xác nhận bằng tọa độ.');
+      setMapError(t('Chưa cấu hình dịch vụ địa chỉ; bạn vẫn có thể xác nhận bằng tọa độ.', "Address lookup is unavailable. You can confirm using the coordinates."));
     }
     if (requestId === requestRef.current) setDraft({ latitude, longitude, name: address, address });
   };
@@ -79,18 +81,18 @@ export default function StartLocationPicker({ value = null, onConfirm, buttonLab
 
   return <>
     <button type="button" className="btn btn-outline ai-start-location-button" onClick={openPicker}>
-      <MapPin size={15} /> {value?.address || value?.name || buttonLabel}
+      <MapPin size={15} /> {value?.address || value?.name || buttonLabel || t('Chọn trên bản đồ', 'Choose on the map')}
     </button>
-    {open && <div className="ai-start-map-modal" role="dialog" aria-modal="true" aria-label="Chọn vị trí khởi hành">
+    {open && <div className="ai-start-map-modal" role="dialog" aria-modal="true" aria-label={t("Chọn vị trí khởi hành", "Choose a starting location")}>
       <div className="ai-start-map-toolbar">
-        <strong>Chọn vị trí khởi hành</strong>
+        <strong>{t("Chọn vị trí khởi hành", "Choose a starting location")}</strong>
         <div className="ai-start-map-actions">
-          <button type="button" className="btn btn-outline" onClick={useCurrentLocation} disabled={gpsLoading}><LocateFixed size={15} /> {gpsLoading ? 'Đang lấy vị trí…' : 'Lấy vị trí hiện tại'}</button>
-          <label>Vĩ độ <input type="number" min="-90" max="90" step="any" value={manualLatitude} onChange={event => setManualLatitude(event.target.value)} /></label>
-          <label>Kinh độ <input type="number" min="-180" max="180" step="any" value={manualLongitude} onChange={event => setManualLongitude(event.target.value)} /></label>
-          <button type="button" className="btn btn-outline" onClick={() => selectPoint({ latitude: Number(manualLatitude), longitude: Number(manualLongitude) })} disabled={!manualLatitude || !manualLongitude}>Đặt ghim</button>
-          <button type="button" className="btn btn-outline" onClick={closePicker}>Hủy</button>
-          <button type="button" className="btn btn-primary" disabled={!draft} onClick={() => { onConfirm(draft); setOpen(false); }}>Xác nhận vị trí</button>
+          <button type="button" className="btn btn-outline" onClick={useCurrentLocation} disabled={gpsLoading}><LocateFixed size={15} /> {gpsLoading ? t('Đang lấy vị trí…', "Finding your location…") : t('Lấy vị trí hiện tại', "Use current location")}</button>
+          <label>{t("Vĩ độ ", "Latitude ")}<input type="number" min="-90" max="90" step="any" value={manualLatitude} onChange={event => setManualLatitude(event.target.value)} /></label>
+          <label>{t("Kinh độ ", "Longitude ")}<input type="number" min="-180" max="180" step="any" value={manualLongitude} onChange={event => setManualLongitude(event.target.value)} /></label>
+          <button type="button" className="btn btn-outline" onClick={() => selectPoint({ latitude: Number(manualLatitude), longitude: Number(manualLongitude) })} disabled={!manualLatitude || !manualLongitude}>{t("Đặt ghim", "Place pin")}</button>
+          <button type="button" className="btn btn-outline" onClick={closePicker}>{t("Hủy", "Cancel")}</button>
+          <button type="button" className="btn btn-primary" disabled={!draft} onClick={() => { onConfirm(draft); setOpen(false); }}>{t("Xác nhận vị trí", "Confirm location")}</button>
         </div>
       </div>
       {(gpsError || mapError) && <p role="alert" className="trip-map-error">{gpsError || mapError}</p>}

@@ -1,3 +1,4 @@
+import { usePreferences } from '../context/PreferencesContext';
 import React, { useState, useEffect, useRef } from 'react';
 import Layout from '../Components/Layout/Layout';
 import { useParams, Link } from 'react-router-dom';
@@ -72,6 +73,7 @@ function formatSuggestionPrice(price) {
 
 
 const TripDetails = () => {
+  const { t, language } = usePreferences();
   const { id } = useParams();
   const editorRef = useRef(null);
   const mapRef = useRef(null);
@@ -154,7 +156,7 @@ const TripDetails = () => {
   const canEditTrip = isTripOwner || currentMember?.permission === 'edit';
   const groupOwner = groupMembers?.owner || trip?.owner || {
     id: trip?.userId,
-    name: 'Trưởng nhóm',
+    name: t('Trưởng nhóm', "Group leader"),
     email: ''
   };
 
@@ -170,7 +172,7 @@ const TripDetails = () => {
     return {
       id: String(source.id || loc.locationId || loc.id || ''),
       tripLocId: loc.key || (loc.location ? loc.id : loc.tripLocId),
-      name: loc.customName || source.name || 'Địa điểm',
+      name: loc.customName || source.name || t('Địa điểm', "Place"),
       address: source.address || '',
       lat: hasValidCoords ? lat : null,
       lng: hasValidCoords ? lng : null,
@@ -203,7 +205,7 @@ const TripDetails = () => {
         if (!item) return;
         const locRaw = item.location || (item.name ? item : {
           id: item.locationId || `item_${idx}`,
-          name: item.customName || `Điểm dừng ${idx + 1}`,
+          name: item.customName || t(`Điểm dừng ${idx + 1}`, `Stop ${idx + 1}`),
           address: item.address || '',
           lat: null,
           lng: null
@@ -231,7 +233,7 @@ const TripDetails = () => {
   })(), liveDraft?.totalDays || trip?.totalDays || 1);
 
   const lastLocation = locations[locations.length - 1];
-  const displayEndLocation = trip?.endLocation || lastLocation?.name || trip?.destination || 'Chưa có điểm đến';
+  const displayEndLocation = trip?.endLocation || lastLocation?.name || trip?.destination || t('Chưa có điểm đến', "No destination");
   const safeFormatDate = (value) => {
     if (!value) return '--/--/----';
     const date = new Date(value);
@@ -242,9 +244,9 @@ const TripDetails = () => {
     try {
       if (!dateStr) return '';
       const diff = differenceInCalendarDays(new Date(dateStr), new Date());
-      if (diff > 0) return `Còn ${diff} ngày nữa`;
-      if (diff === 0) return 'Khởi hành hôm nay!';
-      return 'Đã qua ngày khởi hành';
+      if (diff > 0) return t(`Còn ${diff} ngày nữa`, `${diff} more days`);
+      if (diff === 0) return t('Khởi hành hôm nay!', "Departure is today!");
+      return t('Đã qua ngày khởi hành', "Departure date has passed");
     } catch {
       return '';
     }
@@ -302,7 +304,7 @@ const TripDetails = () => {
       }
     } catch (error) {
       if (requestId === suggestionRequestRef.current) {
-        setSuggestionFeedback({ message: error.response?.data?.message || 'Không thể lấy gợi ý địa điểm. Vui lòng thử lại.' });
+        setSuggestionFeedback({ message: error.response?.data?.message || t('Không thể lấy gợi ý địa điểm. Vui lòng thử lại.', "Could not load place suggestions. Try again.") });
       }
     } finally {
       if (requestId === suggestionRequestRef.current) setSuggestionLoading(false);
@@ -386,7 +388,7 @@ const TripDetails = () => {
     if (!lastLocation) {
       setCompletionResult({
         success: false,
-        message: 'Chuyến đi không có điểm đến để xác thực.'
+        message: t('Chuyến đi không có điểm đến để xác thực.', "This trip has no destination to verify.")
       });
       return;
     }
@@ -398,7 +400,7 @@ const TripDetails = () => {
         if (!destLat || !destLng) {
           setCompletionResult({
             success: false,
-            message: 'Điểm đến không có tọa độ GPS hợp lệ để xác thực.'
+            message: t('Điểm đến không có tọa độ GPS hợp lệ để xác thực.', "The destination has no valid GPS coordinates.")
           });
           return;
         }
@@ -413,19 +415,19 @@ const TripDetails = () => {
         if (dist <= 1.0) {
           setCompletionResult({
             success: true,
-            message: `Xác thực thành công! Bạn đang ở rất gần điểm đến (${dist.toFixed(2)} km).`
+            message: t(`Xác thực thành công! Bạn đang ở rất gần điểm đến (${dist.toFixed(2)} km).`, `Location verified. You’re ${dist.toFixed(2)} km from your destination.`)
           });
         } else {
           setCompletionResult({
             success: false,
-            message: `Bạn đang ở cách điểm đến khoảng ${dist.toFixed(2)} km. Hãy đến gần hơn (dưới 1 km) để hoàn thành.`
+            message: t(`Bạn đang ở cách điểm đến khoảng ${dist.toFixed(2)} km. Hãy đến gần hơn (dưới 1 km) để hoàn thành.`, `You’re about ${dist.toFixed(2)} km away. Get within 1 km to complete the trip.`)
           });
         }
       },
       (_err) => {
         setCompletionResult({
           success: false,
-          message: 'Không thể lấy vị trí hiện tại. Vui lòng bật định vị GPS trên trình duyệt.'
+          message: t('Không thể lấy vị trí hiện tại. Vui lòng bật định vị GPS trên trình duyệt.', "Could not find your location. Enable location access in your browser.")
         });
       }
     );
@@ -435,7 +437,7 @@ const TripDetails = () => {
     setStatusSaving(true);
     try {
       const updated = await editorRef.current?.saveStatus(status);
-      if (!updated) setToast('Chưa đổi được trạng thái. Hãy kiểm tra thông báo trong phần chỉnh sửa.');
+      if (!updated) setToast(t('Chưa đổi được trạng thái. Hãy kiểm tra thông báo trong phần chỉnh sửa.', "Could not change the status. Check the itinerary editor for details."));
       return updated;
     } catch (error) { setToast(error.message); return null; }
     finally { setStatusSaving(false); }
@@ -445,7 +447,7 @@ const TripDetails = () => {
     if (completionResult && completionResult.success) {
       if (!await changeStatus('completed')) return;
       setIsConfirming(false);
-      pushNotification('Chúc mừng bạn đã hoàn thành chuyến đi!', 'success');
+      pushNotification(t('Chúc mừng bạn đã hoàn thành chuyến đi!', "You completed your trip!"), 'success');
     }
   };
 
@@ -478,11 +480,11 @@ const TripDetails = () => {
     try {
       const res = await sharingService.createGroupInvite(trip.id, 'view');
       setInviteLink(res.inviteUrl);
-      setToast('Đã tạo link mời vào nhóm!');
+      setToast(t('Đã tạo link mời vào nhóm!', "Invitation link created."));
       setTimeout(() => setToast(''), 2500);
     } catch (e) {
       console.error(e);
-      setToast('Không thể tạo link mời.');
+      setToast(t('Không thể tạo link mời.', "Could not create an invitation link."));
       setTimeout(() => setToast(''), 2500);
     }
   };
@@ -490,13 +492,13 @@ const TripDetails = () => {
   const handleInviteFriend = async (friend) => {
     try {
       await sharingService.inviteFriendToGroup(trip.id, friend.id, 'edit');
-      setToast(`Đã thêm ${friend.name} vào nhóm!`);
+      setToast(t(`Đã thêm ${friend.name} vào nhóm!`, `Added ${friend.name} to the group.`));
       const data = await sharingService.getTripGroup(trip.id);
       setGroupMembers(data);
       setTimeout(() => setToast(''), 2500);
     } catch (e) {
       console.error(e);
-      setToast('Thêm bạn bè thất bại.');
+      setToast(t('Thêm bạn bè thất bại.', "Could not add this friend."));
       setTimeout(() => setToast(''), 2500);
     }
   };
@@ -513,10 +515,10 @@ const TripDetails = () => {
           )
         };
       });
-      setToast('Đã cập nhật quyền thành viên.');
+      setToast(t('Đã cập nhật quyền thành viên.', "Member permissions updated."));
       setTimeout(() => setToast(''), 2000);
     } catch (_e) {
-      setToast('Không thể cập nhật quyền.');
+      setToast(t('Không thể cập nhật quyền.', "Could not update permissions."));
       setTimeout(() => setToast(''), 2000);
     }
   };
@@ -531,10 +533,10 @@ const TripDetails = () => {
           members: (prev.members || []).filter((m) => m.userId !== targetUserId)
         };
       });
-      setToast('Đã xóa thành viên khỏi nhóm.');
+      setToast(t('Đã xóa thành viên khỏi nhóm.', "Member removed from the group."));
       setTimeout(() => setToast(''), 2000);
     } catch (_e) {
-      setToast('Không thể xóa thành viên.');
+      setToast(t('Không thể xóa thành viên.', "Could not remove the member."));
       setTimeout(() => setToast(''), 2000);
     }
   };
@@ -557,7 +559,7 @@ const TripDetails = () => {
 
   const handleSaveTimeline = async () => {
     if (!canEditTrip) {
-      setToast('Bạn chỉ có quyền xem kế hoạch này.');
+      setToast(t('Bạn chỉ có quyền xem kế hoạch này.', "You have view-only access to this itinerary."));
       setTimeout(() => setToast(''), 2200);
       return;
     }
@@ -575,16 +577,16 @@ const TripDetails = () => {
         order += 1;
         await itineraryService.addItem(trip.id, {
           locationId: loc.id,
-          note: `Điểm dừng ${order}`
+          note: t(`Điểm dừng ${order}`, `Stop ${order}`)
         });
       }
 
       await fetchTrips();
-      setToast('Đã cập nhật lịch trình chi tiết.');
+      setToast(t('Đã cập nhật lịch trình chi tiết.', "Itinerary updated."));
       setTimeout(() => setToast(''), 2200);
     } catch (error) {
       console.error(error);
-      setToast('Không thể lưu lịch trình. Vui lòng thử lại.');
+      setToast(t('Không thể lưu lịch trình. Vui lòng thử lại.', "Could not save the itinerary. Try again."));
       setTimeout(() => setToast(''), 2500);
     }
   };
@@ -595,7 +597,7 @@ const TripDetails = () => {
         <Layout>
           <div style={{ minHeight: '60vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '0.75rem' }}>
             <Loader2 className="animate-spin" size={36} color="var(--primary)" />
-            <span style={{ color: 'var(--text-muted)', fontSize: '0.95rem' }}>Đang nạp chi tiết chuyến đi...</span>
+            <span style={{ color: 'var(--text-muted)', fontSize: '0.95rem' }}>{t("Đang nạp chi tiết chuyến đi...", "Loading trip details…")}</span>
           </div>
         </Layout>
       );
@@ -603,16 +605,16 @@ const TripDetails = () => {
     return (
       <Layout>
         <div className="trip-details-not-found">
-          <h2>Không tìm thấy chuyến đi</h2>
+          <h2>{t("Không tìm thấy chuyến đi", "Trip not found")}</h2>
           <p style={{ color: 'var(--text-muted)', margin: '0.5rem 0 1.25rem' }}>
-            Chuyến đi này có thể đã được lưu ở phiên làm việc khác hoặc liên kết không chính xác.
+            {t("Chuyến đi này có thể đã được lưu ở phiên làm việc khác hoặc liên kết không chính xác.", "This trip may be saved in a different session, or the link may be incorrect.")}
           </p>
           <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'center', flexWrap: 'wrap' }}>
             <Link to="/history" className="btn btn-primary trip-details-not-found-btn">
-              Xem lịch sử chuyến đi
+              {t("Xem lịch sử chuyến đi", "View trip history")}
             </Link>
             <Link to="/" className="btn btn-outline trip-details-not-found-btn">
-              Về trang chủ
+              {t("Về trang chủ", "Back to home")}
             </Link>
           </div>
         </div>
@@ -633,9 +635,9 @@ const TripDetails = () => {
         )}
         {/* Header Navigation */}
         <div className="trip-details-header">
-          <Link to="/history" className="trip-details-header-link"><ArrowLeft size={14} /> Lịch sử chuyến đi</Link>
+          <Link to="/history" className="trip-details-header-link"><ArrowLeft size={14} />{t(" Lịch sử chuyến đi", " Trip history")}</Link>
           <ChevronRight size={14} />
-          <span>Chi tiết kế hoạch</span>
+          <span>{t("Chi tiết kế hoạch", "Itinerary details")}</span>
         </div>
 
         {/* Hero Info - Signature Web Framing */}
@@ -648,7 +650,7 @@ const TripDetails = () => {
           <div className="trip-details-hero-content">
             <div className="trip-details-hero-top">
               <span className={`badge ${trip.status === 'generated' ? 'badge-forest' : 'badge-completed'}`}>
-                {tripStatusLabel(trip.status)}
+                {tripStatusLabel(trip.status, language)}
               </span>
               <div className="trip-details-hero-top-right">
                 {trip.startDate && !['completed', 'cancelled'].includes(trip.status) && (
@@ -663,7 +665,7 @@ const TripDetails = () => {
               <h1 className="trip-details-hero-title">{trip.title || trip.name}</h1>
               <p className="trip-details-hero-route">
                 <MapPin size={16} />
-                <span>{trip.startLocation ? `${trip.startLocation} → ` : ''}{displayEndLocation} · {stopCount} điểm dừng</span>
+                <span>{trip.startLocation ? `${trip.startLocation} → ` : ''}{displayEndLocation} · {stopCount}{t(" điểm dừng", " stops")}</span>
               </p>
 
               <div className="trip-details-hero-meta">
@@ -673,16 +675,16 @@ const TripDetails = () => {
                 </div>
                 <div className="trip-details-hero-meta-item">
                   <DollarSign size={15} />
-                  <span>Ngân sách: {Number(trip.budget ?? trip.totalCost ?? 0).toLocaleString()} VNĐ</span>
+                  <span>{t("Ngân sách: ", "Budget: ")}{Number(trip.budget ?? trip.totalCost ?? 0).toLocaleString()}{t(" VNĐ", " VND")}</span>
                 </div>
                 <div className="trip-details-hero-meta-item">
                   <Users size={15} />
-                  <span>{trip.travelerCount || 1} người tham gia</span>
+                  <span>{trip.travelerCount || 1}{t(" người tham gia", " travelers")}</span>
                 </div>
                 {trip.transportMode && (
                   <div className="trip-details-hero-meta-item">
                     <Car size={15} />
-                    <span>{({ flight: 'Máy bay', coach: 'Xe khách', train: 'Tàu hỏa', motorbike: 'Xe máy', car: 'Ô tô tự lái', walk: 'Đi bộ' })[trip.transportMode] || trip.transportMode}</span>
+                    <span>{({ flight: t('Máy bay', "Flight"), coach: t('Xe khách', "Coach"), train: t('Tàu hỏa', "Train"), motorbike: t('Xe máy', "Motorbike"), car: t('Ô tô tự lái', "Self-drive"), walk: t('Đi bộ', "Walking") })[trip.transportMode] || trip.transportMode}</span>
                   </div>
                 )}
               </div>
@@ -690,21 +692,21 @@ const TripDetails = () => {
               {!canEditTrip && tripPreferences.length > 0 && (
                 <div className="trip-details-hero-prefs">
                   {tripPreferences.map(code => (
-                    <span key={code} className="trip-details-hero-pref-tag">{tripPreferenceLabel(code)}</span>
+                    <span key={code} className="trip-details-hero-pref-tag">{tripPreferenceLabel(code, language)}</span>
                   ))}
                 </div>
               )}
             </div>
 
-            <details className="trip-workspace-actions"><summary>Quản lý chuyến đi <ChevronRight size={14} /></summary><div className="trip-details-hero-actions">
-              {isTripOwner && <Link to={`/community?share=${trip.id}`} className="btn btn-outline trip-details-glass-btn"><MessageCircle size={16} /> Chia sẻ kế hoạch lên bản tin</Link>}
+            <details className="trip-workspace-actions"><summary>{t("Quản lý chuyến đi ", "Manage trip ")}<ChevronRight size={14} /></summary><div className="trip-details-hero-actions">
+              {isTripOwner && <Link to={`/community?share=${trip.id}`} className="btn btn-outline trip-details-glass-btn"><MessageCircle size={16} />{t(" Chia sẻ kế hoạch lên bản tin", " Share itinerary in the trip feed")}</Link>}
               {canEditTrip && (
                 <button
                   type="button"
                   onClick={() => openEditorSection('general')}
                   className="btn btn-outline trip-details-glass-btn"
                 >
-                  <Edit3 size={16} /> Chỉnh sửa kế hoạch
+                  <Edit3 size={16} />{t(" Chỉnh sửa kế hoạch", " Edit itinerary")}
                 </button>
               )}
               {canEditTrip && ['draft', 'generated'].includes(trip.status) && (
@@ -713,16 +715,16 @@ const TripDetails = () => {
                   onClick={() => changeStatus(trip.status === 'draft' ? 'generated' : 'draft')}
                   className="btn btn-outline trip-details-glass-btn"
                 >
-                  {statusSaving ? 'Đang lưu…' : trip.status === 'draft' ? 'Sẵn sàng khởi hành' : 'Chuyển về bản nháp'}
+                  {statusSaving ? t('Đang lưu…', "Saving…") : trip.status === 'draft' ? t('Sẵn sàng khởi hành', "Mark ready to depart") : t('Chuyển về bản nháp', "Move to drafts")}
                 </button>
               )}
               {canEditTrip && ['draft', 'generated'].includes(trip.status) && (
                 <button disabled={statusSaving} onClick={handleVerifyLocation} className="btn trip-details-action-finish">
-                  <CheckCircle size={16} /> Hoàn thành chuyến đi
+                  <CheckCircle size={16} />{t(" Hoàn thành chuyến đi", " Complete trip")}
                 </button>
               )}
               <button onClick={() => canEditTrip ? openEditorSection('members') : openGroupModal()} className="btn btn-outline trip-details-glass-btn">
-                <Users size={16} /> Nhóm kế hoạch
+                <Users size={16} />{t(" Nhóm kế hoạch", " Trip group")}
               </button>
               <button
                 onClick={() => {
@@ -733,7 +735,7 @@ const TripDetails = () => {
                 className="btn btn-primary"
                 style={{ gap: 6 }}
               >
-                <MessageCircle size={16} /> Nhóm chat
+                <MessageCircle size={16} />{t(" Nhóm chat", " Group chat")}
               </button>
             </div></details>
           </div>
@@ -747,10 +749,10 @@ const TripDetails = () => {
               <div className="trip-details-timeline-header">
                 <div>
                   <h2 className="trip-details-timeline-title">
-                    <Clock size={20} color="var(--primary)" /> Lịch trình chi tiết
+                    <Clock size={20} color="var(--primary)" />{t(" Lịch trình chi tiết", " Detailed itinerary")}
                   </h2>
                   <p className="trip-details-timeline-subtitle">
-                    {canEditTrip ? 'Tìm điểm đến cho từng ngày, kéo để sắp xếp thứ tự.' : 'Chọn một điểm dừng để xem vị trí trên bản đồ.'}
+                    {canEditTrip ? t('Tìm điểm đến cho từng ngày, kéo để sắp xếp thứ tự.', "Find places for each day and drag them to reorder.") : t('Chọn một điểm dừng để xem vị trí trên bản đồ.', "Select a stop to see it on the map.")}
                   </p>
                 </div>
                 {groupedLocationsByDay.length > 1 && (
@@ -761,7 +763,7 @@ const TripDetails = () => {
                       aria-pressed={activeDayTab === 'all'}
                       onClick={() => selectDayTab('all')}
                     >
-                      Tất cả ngày ({stopCount})
+                      {t("Tất cả ngày (", "All days (")}{stopCount})
                     </button>
                     {groupedLocationsByDay.map((dg) => (
                       <button
@@ -772,7 +774,7 @@ const TripDetails = () => {
                         aria-pressed={activeDayTab === dg.day}
                         onClick={() => selectDayTab(dg.day)}
                       >
-                        Ngày {dg.day} ({dg.items.length})
+                        {t("Ngày ", "Day ")}{dg.day} ({dg.items.length})
                       </button>
                     ))}
                   </div>
@@ -782,13 +784,13 @@ const TripDetails = () => {
               <div className="trip-details-timeline">
                 {canEditTrip && (
                   <div className="trip-place-suggestion-box">
-                    <div className="trip-place-suggestion-heading"><div><strong>Thêm địa điểm bằng mô tả</strong><p>Nhập nhu cầu tự nhiên, ví dụ “quán cà phê yên tĩnh gần biển”.</p></div><span>Ngày {suggestionDay}</span></div>
+                    <div className="trip-place-suggestion-heading"><div><strong>{t("Thêm địa điểm bằng mô tả", "Describe a place to add")}</strong><p>{t("Nhập nhu cầu tự nhiên, ví dụ “quán cà phê yên tĩnh gần biển”.", "Try a description like “a quiet café near the beach.”")}</p></div><span>{t("Ngày ", "Day ")}{suggestionDay}</span></div>
                     <form onSubmit={event => { event.preventDefault(); requestPlaceSuggestions(); }} className="plan-edit-search">
-                      <label className="sr-only" htmlFor="trip-place-suggestion-query">Mô tả địa điểm muốn đến</label>
-                      <input id="trip-place-suggestion-query" value={suggestionQuery} maxLength={200} onChange={event => { resetPlaceSuggestions(); setSuggestionQuery(event.target.value); }} placeholder="Mô tả địa điểm muốn đến…" aria-describedby="trip-place-suggestion-help" />
-                      <button type="submit" className="btn btn-outline" disabled={suggestionLoading || !suggestionQuery.trim()}>{suggestionLoading ? <><Loader2 size={16} className="animate-spin" /> Đang tìm</> : <><Search size={16} /> Tìm gợi ý</>}</button>
+                      <label className="sr-only" htmlFor="trip-place-suggestion-query">{t("Mô tả địa điểm muốn đến", "Describe the place you want to visit")}</label>
+                      <input id="trip-place-suggestion-query" value={suggestionQuery} maxLength={200} onChange={event => { resetPlaceSuggestions(); setSuggestionQuery(event.target.value); }} placeholder={t("Mô tả địa điểm muốn đến…", "Describe a place you’d like to visit…")} aria-describedby="trip-place-suggestion-help" />
+                      <button type="submit" className="btn btn-outline" disabled={suggestionLoading || !suggestionQuery.trim()}>{suggestionLoading ? <><Loader2 size={16} className="animate-spin" />{t(" Đang tìm", " Searching")}</> : <><Search size={16} />{t(" Tìm gợi ý", " Find suggestions")}</>}</button>
                     </form>
-                    <p id="trip-place-suggestion-help" className="trip-place-suggestion-help">Chọn địa điểm để xem trên bản đồ hoặc bấm “Thêm vào kế hoạch” để thêm vào ngày đang chỉnh.</p>
+                    <p id="trip-place-suggestion-help" className="trip-place-suggestion-help">{t("Chọn địa điểm để xem trên bản đồ hoặc bấm “Thêm vào kế hoạch” để thêm vào ngày đang chỉnh.", "Select a place to see it on the map, or select “Add to itinerary” for the current day.")}</p>
                     <div aria-live="polite">
                       {suggestionFeedback?.message && <p className="trip-workspace-empty">{suggestionFeedback.message}</p>}
                       {suggestionFeedback?.options?.length > 0 && <ul>{suggestionFeedback.options.map((option, index) => <li key={index}>{option}</li>)}</ul>}
@@ -805,13 +807,13 @@ const TripDetails = () => {
                                 <span>
                                   <strong>{place.name}</strong>
                                   <small>{[place.address || place.city, Number.isFinite(place.distanceKm) ? `${place.distanceKm.toFixed(1)} km` : null].filter(Boolean).join(' · ')}</small>
-                                  <small>{formatSuggestionPrice(place.price)} · {place.rating == null ? 'Điểm đánh giá chưa xác minh' : `${place.rating.toFixed(1)}/5`}</small>
+                                  <small>{formatSuggestionPrice(place.price)} · {place.rating == null ? t('Điểm đánh giá chưa xác minh', "Rating unavailable") : `${place.rating.toFixed(1)}/5`}</small>
                                   {place.reason && <small>{place.reason}</small>}
                                 </span>
                               </button>
-                              {selected && !selectedSuggestion.point && <small role="status" className="trip-suggestion-no-position">Địa điểm này chưa có vị trí trên bản đồ</small>}
+                              {selected && !selectedSuggestion.point && <small role="status" className="trip-suggestion-no-position">{t("Địa điểm này chưa có vị trí trên bản đồ", "This place has no map location")}</small>}
                             </div>
-                            <button type="button" className="btn btn-primary" onClick={() => addSuggestedStop(place)}><Plus size={14} /> Thêm vào kế hoạch</button>
+                            <button type="button" className="btn btn-primary" onClick={() => addSuggestedStop(place)}><Plus size={14} />{t(" Thêm vào kế hoạch", " Add to itinerary")}</button>
                           </div>
                         );
                       })}
@@ -821,15 +823,15 @@ const TripDetails = () => {
                 {visibleDayGroups.map((dayGroup) => (
                   <section key={dayGroup.day} className="trip-details-day-group" aria-labelledby={`trip-day-${dayGroup.day}`}>
                     <div className="trip-details-day-heading">
-                      <h3 id={`trip-day-${dayGroup.day}`}>Ngày {dayGroup.day}</h3>
+                      <h3 id={`trip-day-${dayGroup.day}`}>{t("Ngày ", "Day ")}{dayGroup.day}</h3>
                       <span className="trip-details-day-meta">
                         {(liveDraft?.startDate || trip.startDate) && `${safeFormatDate(addDays(new Date(liveDraft?.startDate || trip.startDate), dayGroup.day - 1))} – `}
-                        {dayGroup.items.length} điểm dừng
+                        {dayGroup.items.length}{t(" điểm dừng", " stops")}
                       </span>
                       <button
                         type="button"
                         className="trip-day-toggle"
-                        aria-label={`Danh sách điểm dừng ngày ${dayGroup.day}`}
+                        aria-label={t(`Danh sách điểm dừng ngày ${dayGroup.day}`, `Stops for day ${dayGroup.day}`)}
                         aria-expanded={!collapsedDays.includes(dayGroup.day)}
                         aria-controls={`trip-day-stops-${dayGroup.day}`}
                         onClick={() => setCollapsedDays(days => days.includes(dayGroup.day)
@@ -841,8 +843,8 @@ const TripDetails = () => {
                     </div>
                     {canEditTrip && (
                       <div className="trip-day-actions">
-                        <button type="button" className="btn btn-outline" disabled title="Tính năng demo"><Sparkles size={16} aria-hidden="true" /> Tự động điền</button>
-                        <button type="button" className="btn btn-outline" disabled title="Tính năng demo"><Route size={16} aria-hidden="true" /> Tối ưu lộ trình</button>
+                        <button type="button" className="btn btn-outline" disabled title={t("Tính năng demo", "Demo feature")}><Sparkles size={16} aria-hidden="true" />{t(" Tự động điền", " Autofill")}</button>
+                        <button type="button" className="btn btn-outline" disabled title={t("Tính năng demo", "Demo feature")}><Route size={16} aria-hidden="true" />{t(" Tối ưu lộ trình", " Optimize route")}</button>
                       </div>
                     )}
 
@@ -854,7 +856,7 @@ const TripDetails = () => {
                       onReorder={items => { if (canEditTrip) editorRef.current?.reorderDay(dayGroup.day, items); }}
                       className="trip-details-day-items trip-stop-reorder-list"
                     >
-                      {dayGroup.items.length === 0 && <li className="trip-workspace-empty"><p>Ngày này chưa có điểm dừng.</p></li>}
+                      {dayGroup.items.length === 0 && <li className="trip-workspace-empty"><p>{t("Ngày này chưa có điểm dừng.", "This day has no stops yet.")}</p></li>}
                       {dayGroup.items.map(({ loc, idx, note, rawItem }, itemIndex) => {
                         const isStopActive = String(activeWeatherLoc) === String(loc.id);
                         const stopImage = destinationImage(loc.name, loc.image);
@@ -881,8 +883,8 @@ const TripDetails = () => {
                               <div className="trip-details-timeline-info">
                                 <div className="trip-details-timeline-title-row">
                                   <span className="trip-stop-pin" style={{ '--pin-color': itineraryPinColor(dayGroup.day) }}>{itemIndex + 1}</span>
-                                  {canEditTrip && rawItem ? <button type="button" className="trip-stop-name" aria-label={`Sửa điểm dừng ${rawItem.customName || rawItem.location?.name || ''}`} onClick={event => { event.stopPropagation(); setEditingStopKey(String(rawItem.id || rawItem.key)); }}>{rawItem.customName || rawItem.location?.name || 'Nhập điểm đến'}</button> : <h4 className="trip-details-timeline-name">{rawItem?.customName || loc.name}</h4>}
-                                  {canEditTrip && rawItem && <button type="button" className="trip-stop-delete" aria-label={`Xóa điểm dừng ${rawItem.customName || loc.name}`} title="Xóa điểm dừng" onClick={event => { event.stopPropagation(); editorRef.current?.removeStop(rawItem.id || rawItem.key); }}><Trash2 size={17} /></button>}
+                                  {canEditTrip && rawItem ? <button type="button" className="trip-stop-name" aria-label={t(`Sửa điểm dừng ${rawItem.customName || rawItem.location?.name || ''}`, `Edit stop ${rawItem.customName || rawItem.location?.name || ''}`)} onClick={event => { event.stopPropagation(); setEditingStopKey(String(rawItem.id || rawItem.key)); }}>{rawItem.customName || rawItem.location?.name || t('Nhập điểm đến', "Enter a destination")}</button> : <h4 className="trip-details-timeline-name">{rawItem?.customName || loc.name}</h4>}
+                                  {canEditTrip && rawItem && <button type="button" className="trip-stop-delete" aria-label={t(`Xóa điểm dừng ${rawItem.customName || loc.name}`, `Remove stop ${rawItem.customName || loc.name}`)} title={t("Xóa điểm dừng", "Remove stop")} onClick={event => { event.stopPropagation(); editorRef.current?.removeStop(rawItem.id || rawItem.key); }}><Trash2 size={17} /></button>}
                                   <button
                                     type="button"
                                     className={`trip-details-weather-trigger ${isStopActive ? 'active' : ''}`}
@@ -891,38 +893,38 @@ const TripDetails = () => {
                                       fetchWeather(loc.id, loc.lat, loc.lng);
                                       weatherRef.current?.scrollIntoView({ block: 'nearest' });
                                     }}
-                                    title="Xem thời tiết điểm dừng này"
+                                    title={t("Xem thời tiết điểm dừng này", "View weather for this stop")}
                                   >
-                                    <Thermometer size={13} /> {isStopActive ? 'Đang xem' : 'Thời tiết'}
+                                    <Thermometer size={13} /> {isStopActive ? t('Đang xem', "Viewing") : t('Thời tiết', "Weather")}
                                   </button>
                                 </div>
 
                                 <p className="trip-details-timeline-address">
-                                  <MapPin size={13} /> {loc.address || 'Chưa có địa chỉ chi tiết'}
+                                  <MapPin size={13} /> {loc.address || t('Chưa có địa chỉ chi tiết', "No street address available")}
                                 </p>
-                                {rawItem?.scheduleConflict && <p className="trip-details-schedule-conflict" role="alert">Lịch chưa xếp được: {rawItem.scheduleConflict}. Hãy xác nhận giờ hoặc chỉnh sửa điểm dừng trước chuyến đi.</p>}
-                                {loc.hasRealCoords && <button type="button" className="trip-workspace-locate" onClick={event => { event.stopPropagation(); locateStop(loc, dayGroup.day); }}><Navigation size={13} /> Xem trên bản đồ</button>}
+                                {rawItem?.scheduleConflict && <p className="trip-details-schedule-conflict" role="alert">{t("Lịch chưa xếp được: ", "Scheduling issue: ")}{rawItem.scheduleConflict}{t(". Hãy xác nhận giờ hoặc chỉnh sửa điểm dừng trước chuyến đi.", ". Confirm the time or edit this stop before your trip.")}</p>}
+                                {loc.hasRealCoords && <button type="button" className="trip-workspace-locate" onClick={event => { event.stopPropagation(); locateStop(loc, dayGroup.day); }}><Navigation size={13} />{t(" Xem trên bản đồ", " View on map")}</button>}
 
                                 {(rawItem?.startTime || rawItem?.endTime || loc.startTime || rawItem?.durationMinutes || rawItem?.travelMinutes || rawItem?.travelMinutesFromPrevious) && (
                                   <div className="trip-details-schedule-chips">
                                     {(rawItem?.startTime || loc.startTime) && (
                                       <span className="chip chip-time">
                                         <Clock size={12} />
-                                        Bắt đầu: {rawItem?.startTime ? format(new Date(rawItem.startTime), 'HH:mm') : loc.startTime}
+                                        {t("Bắt đầu: ", "Start: ")}{rawItem?.startTime ? format(new Date(rawItem.startTime), 'HH:mm') : loc.startTime}
                                       </span>
                                     )}
-                                    {rawItem?.endTime && <span className="chip chip-time"><Clock size={12} /> Kết thúc: {format(new Date(rawItem.endTime), 'HH:mm')}</span>}
+                                    {rawItem?.endTime && <span className="chip chip-time"><Clock size={12} />{t(" Kết thúc: ", " End: ")}{format(new Date(rawItem.endTime), 'HH:mm')}</span>}
                                     {rawItem?.durationMinutes ? (
                                       <span className="chip chip-duration">
-                                        Thời lượng: {rawItem.durationMinutes} phút
+                                        {t("Thời lượng: ", "Duration: ")}{rawItem.durationMinutes}{t(" phút", " min")}
                                       </span>
                                     ) : null}
                                     {rawItem?.travelMinutes ? (
                                       <span className="chip chip-travel">
-                                        <Car size={12} /> Di chuyển: {rawItem.travelMinutes} phút
+                                        <Car size={12} />{t(" Di chuyển: ", " Travel: ")}{rawItem.travelMinutes}{t(" phút", " min")}
                                       </span>
                                     ) : null}
-                                    {rawItem?.travelMinutesFromPrevious > 0 ? <span className="chip chip-travel"><Car size={12} /> Từ {Number(rawItem.day) === 1 ? 'điểm khởi hành' : 'nơi lưu trú/điểm trước'}: {rawItem.travelMinutesFromPrevious} phút{rawItem.travelIsEstimatedFromPrevious ? ' (ước tính)' : ''}</span> : null}
+                                    {rawItem?.travelMinutesFromPrevious > 0 ? <span className="chip chip-travel"><Car size={12} />{t(" Từ ", " From ")}{Number(rawItem.day) === 1 ? t('điểm khởi hành', "your starting point") : t('nơi lưu trú/điểm trước', "your lodging or previous stop")}: {rawItem.travelMinutesFromPrevious}{t(" phút", " min")}{rawItem.travelIsEstimatedFromPrevious ? t(' (ước tính)', "(estimated)") : ''}</span> : null}
                                   </div>
                                 )}
 
@@ -935,19 +937,19 @@ const TripDetails = () => {
 
                                 <div className="trip-details-timeline-tags">
                                   <span className="trip-details-tag-duration">
-                                    <Clock size={11} /> {loc.suggestedDuration || 'Chưa có gợi ý thời lượng'}
+                                    <Clock size={11} /> {loc.suggestedDuration || t('Chưa có gợi ý thời lượng', "No suggested duration")}
                                   </span>
                                   <span className="trip-details-tag-cost">
-                                    <DollarSign size={11} /> {loc.estimatedCost ? `Phí dự kiến: ${Number(loc.estimatedCost).toLocaleString()} VNĐ` : 'Chưa có giá tham khảo'}
+                                    <DollarSign size={11} /> {loc.estimatedCost ? t(`Phí dự kiến: ${Number(loc.estimatedCost).toLocaleString()} VNĐ`, `Estimated cost: ${Number(loc.estimatedCost).toLocaleString()} VND`) : t('Chưa có giá tham khảo', "No estimated price")}
                                   </span>
                                 </div>
 
-                                {canEditTrip && rawItem && <button type="button" className="trip-workspace-stop-editor" onClick={event => { event.stopPropagation(); setEditingStopKey(String(rawItem.id || rawItem.key)); }}>Sửa ngày, giờ & ghi chú</button>}
+                                {canEditTrip && rawItem && <button type="button" className="trip-workspace-stop-editor" onClick={event => { event.stopPropagation(); setEditingStopKey(String(rawItem.id || rawItem.key)); }}>{t("Sửa ngày, giờ & ghi chú", "Edit day, time, and notes")}</button>}
                                 {isEditingInfo && (
                                   <div className="trip-details-actions" style={{ marginTop: '0.6rem', gap: '0.4rem' }}>
-                                    <button className="btn btn-outline" style={{ padding: '0.2rem 0.5rem', fontSize: '0.75rem' }} onClick={(e) => { e.stopPropagation(); moveLocation(idx, idx - 1); }}>Lên</button>
-                                    <button className="btn btn-outline" style={{ padding: '0.2rem 0.5rem', fontSize: '0.75rem' }} onClick={(e) => { e.stopPropagation(); moveLocation(idx, idx + 1); }}>Xuống</button>
-                                    <button className="btn btn-outline" style={{ padding: '0.2rem 0.5rem', fontSize: '0.75rem', color: 'var(--accent-danger)' }} onClick={(e) => { e.stopPropagation(); handleRemoveEditLocation(loc.id); }}>Xóa điểm</button>
+                                    <button className="btn btn-outline" style={{ padding: '0.2rem 0.5rem', fontSize: '0.75rem' }} onClick={(e) => { e.stopPropagation(); moveLocation(idx, idx - 1); }}>{t("Lên", "Move up")}</button>
+                                    <button className="btn btn-outline" style={{ padding: '0.2rem 0.5rem', fontSize: '0.75rem' }} onClick={(e) => { e.stopPropagation(); moveLocation(idx, idx + 1); }}>{t("Xuống", "Move down")}</button>
+                                    <button className="btn btn-outline" style={{ padding: '0.2rem 0.5rem', fontSize: '0.75rem', color: 'var(--accent-danger)' }} onClick={(e) => { e.stopPropagation(); handleRemoveEditLocation(loc.id); }}>{t("Xóa điểm", "Remove stop")}</button>
                                   </div>
                                 )}
                               </div>
@@ -956,7 +958,7 @@ const TripDetails = () => {
                         );
                       })}
                     </Reorder.Group>
-                    {canEditTrip && <div className="trip-day-add"><button type="button" className="trip-stop-add" onClick={() => setAddingDay(dayGroup.day)}><Plus size={16} /> Thêm điểm đến</button></div>}
+                    {canEditTrip && <div className="trip-day-add"><button type="button" className="trip-stop-add" onClick={() => setAddingDay(dayGroup.day)}><Plus size={16} />{t(" Thêm điểm đến", " Add a destination")}</button></div>}
                   </section>
                 ))}
               </div>
@@ -965,20 +967,20 @@ const TripDetails = () => {
             {/* Interactive Route Map */}
             <section className="card trip-details-map-card" ref={mapRef} aria-labelledby="trip-map-title">
               <div className="trip-details-map-header">
-                <h2 className="trip-details-map-title" id="trip-map-title"><MapPin size={18} /> Bản đồ lộ trình</h2>
-                <select aria-label="Ngày trên bản đồ" value={activeMapDay} onChange={event => {
+                <h2 className="trip-details-map-title" id="trip-map-title"><MapPin size={18} />{t(" Bản đồ lộ trình", " Route map")}</h2>
+                <select aria-label={t("Ngày trên bản đồ", "Day shown on the map")} value={activeMapDay} onChange={event => {
                   setMapDay(event.target.value === 'all' ? 'all' : Number(event.target.value));
                   setFocusedLocation(null);
                 }}>
-                  <option value="all">Tất cả ngày</option>
-                  {groupedLocationsByDay.map(({ day }) => <option key={day} value={day}>Ngày {day}</option>)}
+                  <option value="all">{t("Tất cả ngày", "All days")}</option>
+                  {groupedLocationsByDay.map(({ day }) => <option key={day} value={day}>{t("Ngày ", "Day ")}{day}</option>)}
                 </select>
               </div>
               {isEditingInfo && <div className="trip-details-map-header">
                 {isEditingInfo && (
                   <div className="trip-details-map-actions">
-                    <button className="btn btn-primary" style={{ padding: '0.35rem 0.75rem', fontSize: '0.825rem' }} onClick={handleSaveTimeline}>Lưu lịch trình</button>
-                    <button className="btn btn-outline" style={{ padding: '0.35rem 0.75rem', fontSize: '0.825rem' }} onClick={() => setEditingLocations(locations.map(normalizeMapLoc))}>Khôi phục</button>
+                    <button className="btn btn-primary" style={{ padding: '0.35rem 0.75rem', fontSize: '0.825rem' }} onClick={handleSaveTimeline}>{t("Lưu lịch trình", "Save itinerary")}</button>
+                    <button className="btn btn-outline" style={{ padding: '0.35rem 0.75rem', fontSize: '0.825rem' }} onClick={() => setEditingLocations(locations.map(normalizeMapLoc))}>{t("Khôi phục", "Restore")}</button>
                   </div>
                 )}
               </div>}
@@ -1012,9 +1014,9 @@ const TripDetails = () => {
               <div className="trip-details-weather-header">
                 <div className="trip-details-weather-title-box">
                   <Thermometer size={18} className="trip-details-weather-icon" />
-                  <h3 className="trip-details-weather-title">Thời tiết hiện tại</h3>
+                  <h3 className="trip-details-weather-title">{t("Thời tiết hiện tại", "Current weather")}</h3>
                 </div>
-                <span className="trip-details-weather-badge">Trực tiếp</span>
+                <span className="trip-details-weather-badge">{t("Trực tiếp", "Live")}</span>
               </div>
 
               <AnimatePresence mode="wait">
@@ -1031,7 +1033,7 @@ const TripDetails = () => {
                       <span>
                         {(() => {
                           const flat = locations.find(l => String(l.id) === String(activeWeatherLoc));
-                          return flat?.name || 'Điểm dừng đã chọn';
+                          return flat?.name || t('Điểm dừng đã chọn', "Selected stop");
                         })()}
                       </span>
                     </div>
@@ -1043,16 +1045,16 @@ const TripDetails = () => {
 
                     <div className="trip-details-weather-grid">
                       <div className="trip-details-weather-stat">
-                        <div className="trip-details-weather-label">Lượng mưa</div>
+                        <div className="trip-details-weather-label">{t("Lượng mưa", "Rainfall")}</div>
                         <div className="trip-details-weather-val">{weatherData[activeWeatherLoc].rain_mm} mm</div>
                       </div>
                       <div className="trip-details-weather-stat">
-                        <div className="trip-details-weather-label">Vị trí điểm dừng</div>
+                        <div className="trip-details-weather-label">{t("Vị trí điểm dừng", "Stop location")}</div>
                         <div className="trip-details-weather-val">
                           {(() => {
                             for (const dg of groupedLocationsByDay) {
                               const found = dg.items.find(({ loc }) => String(loc.id) === String(activeWeatherLoc));
-                              if (found) return `Ngày ${dg.day} · #${dg.items.indexOf(found) + 1}`;
+                              if (found) return t(`Ngày ${dg.day} · #${dg.items.indexOf(found) + 1}`, `Day ${dg.day} · #${dg.items.indexOf(found) + 1}`);
                             }
                             const flatIdx = locations.findIndex(l => String(l.id) === String(activeWeatherLoc));
                             return flatIdx >= 0 ? `#${flatIdx + 1}` : '--';
@@ -1066,11 +1068,11 @@ const TripDetails = () => {
                     {geoLoading ? (
                       <>
                         <Loader2 className="animate-spin" size={24} style={{ margin: '0 auto 0.5rem' }} />
-                        <p style={{ margin: 0, fontSize: '0.85rem' }}>Đang nạp dữ liệu thời tiết...</p>
+                        <p style={{ margin: 0, fontSize: '0.85rem' }}>{t("Đang nạp dữ liệu thời tiết...", "Loading weather…")}</p>
                       </>
                     ) : (
                       <p style={{ fontSize: '0.85rem', margin: 0 }}>
-                        Bấm vào bất kỳ điểm dừng nào trên lịch trình để cập nhật thời tiết.
+                        {t("Bấm vào bất kỳ điểm dừng nào trên lịch trình để cập nhật thời tiết.", "Select a stop on the itinerary to see its weather.")}
                       </p>
                     )}
                   </div>
@@ -1082,7 +1084,7 @@ const TripDetails = () => {
             <div className="card trip-details-packing-card">
               <div className="trip-details-sidebar-card-header">
                 <h3 className="trip-details-sidebar-card-title">
-                  <Briefcase size={18} color="var(--primary)" /> Đồ cần mang theo ({packingItems.filter(p => p.isPacked).length}/{packingItems.length})
+                  <Briefcase size={18} color="var(--primary)" />{t(" Đồ cần mang theo (", " Packing list (")}{packingItems.filter(p => p.isPacked).length}/{packingItems.length})
                 </h3>
                 <button
                   type="button"
@@ -1091,7 +1093,7 @@ const TripDetails = () => {
                   className="btn btn-outline"
                   style={{ padding: '0.25rem 0.55rem', fontSize: '0.8rem', display: 'flex', alignItems: 'center', gap: '0.3rem' }}
                 >
-                  <Plus size={13} /> Thêm đồ
+                  <Plus size={13} />{t(" Thêm đồ", " Add item")}
                 </button>
               </div>
 
@@ -1123,14 +1125,14 @@ const TripDetails = () => {
                           {item.notes && <span className="packing-item-note">({item.notes})</span>}
                         </div>
                         <label className="packing-item-qty" onClick={event => event.stopPropagation()}>
-                          x{canEditTrip ? <input type="number" min={1} max={10000} aria-label={`Số lượng ${item.itemName || item.name}`} value={item.quantity ?? 1} onChange={event => editorRef.current?.setPackingQuantity(item.id || item.key, event.target.value)} /> : (item.quantity || 1)}
+                          x{canEditTrip ? <input type="number" min={1} max={10000} aria-label={t(`Số lượng ${item.itemName || item.name}`, `Quantity for ${item.itemName || item.name}`)} value={item.quantity ?? 1} onChange={event => editorRef.current?.setPackingQuantity(item.id || item.key, event.target.value)} /> : (item.quantity || 1)}
                         </label>
                         <button
                           type="button"
                           onClick={(e) => { e.stopPropagation(); if (canEditTrip) editorRef.current?.removePacking(item.id || item.key); }}
                           disabled={!canEditTrip}
                           className="trip-details-packing-delete-btn"
-                          title="Xóa món đồ này"
+                          title={t("Xóa món đồ này", "Remove this item")}
                         >
                           <Trash2 size={14} />
                         </button>
@@ -1140,7 +1142,7 @@ const TripDetails = () => {
                 </>
               ) : (
                 <div className="trip-details-packing-empty">
-                  <p>Chưa có danh sách đồ chuẩn bị cho chuyến đi này.</p>
+                  <p>{t("Chưa có danh sách đồ chuẩn bị cho chuyến đi này.", "There’s no packing list for this trip yet.")}</p>
                   <button
                     type="button"
                     onClick={() => setShowPackingPicker(true)}
@@ -1148,7 +1150,7 @@ const TripDetails = () => {
                     className="btn btn-outline"
                     style={{ fontSize: '0.8rem', padding: '0.35rem 0.75rem', display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}
                   >
-                    <Plus size={13} /> Chọn từ danh mục mẫu
+                    <Plus size={13} />{t(" Chọn từ danh mục mẫu", " Choose from templates")}
                   </button>
                 </div>
               )}
@@ -1157,7 +1159,7 @@ const TripDetails = () => {
             {/* Notes Card */}
             {tripNotes.trim() && <div className="card trip-details-notes-card">
               <h3 className="trip-details-sidebar-card-title">
-                <StickyNote size={18} color="var(--primary)" /> Ghi chú chuyến đi
+                <StickyNote size={18} color="var(--primary)" />{t(" Ghi chú chuyến đi", " Trip notes")}
               </h3>
               <div className="trip-details-notes-box">
                 <p className="trip-details-notes-content">
@@ -1180,18 +1182,18 @@ const TripDetails = () => {
                 className="card trip-details-modal-card"
               >
                 <div className="trip-details-modal-header">
-                  <h2 className="trip-details-modal-title">Hoàn thành chuyến đi</h2>
+                  <h2 className="trip-details-modal-title">{t("Hoàn thành chuyến đi", "Complete trip")}</h2>
                   <button onClick={() => setIsConfirming(false)} className="trip-details-modal-close"><X size={24} /></button>
                 </div>
 
                 <div className="trip-details-modal-body">
                   <Navigation size={48} color="var(--primary)" className="trip-details-modal-icon" />
-                  <p className="trip-details-modal-text">Chúng tôi cần xác nhận vị trí của bạn để đánh dấu chuyến đi là hoàn thành.</p>
+                  <p className="trip-details-modal-text">{t("Chúng tôi cần xác nhận vị trí của bạn để đánh dấu chuyến đi là hoàn thành.", "Verify your location to mark this trip complete.")}</p>
 
                   {geoLoading ? (
                     <div className="trip-details-modal-loading">
                       <Loader2 className="animate-spin" size={20} />
-                      <span>Đang xác định vị trí...</span>
+                      <span>{t("Đang xác định vị trí...", "Finding your location…")}</span>
                     </div>
                   ) : completionResult ? (
                     <div className={`trip-details-modal-result ${completionResult.success ? 'trip-details-modal-success' : 'trip-details-modal-error-result'}`}>
@@ -1199,7 +1201,7 @@ const TripDetails = () => {
                       {completionResult.message}
                     </div>
                   ) : (
-                    <button onClick={handleVerifyLocation} className="btn btn-primary trip-details-modal-full-btn">Xác nhận vị trí hiện tại</button>
+                    <button onClick={handleVerifyLocation} className="btn btn-primary trip-details-modal-full-btn">{t("Xác nhận vị trí hiện tại", "Verify current location")}</button>
                   )}
 
                   {geoError && (
@@ -1208,13 +1210,13 @@ const TripDetails = () => {
                 </div>
 
                 <div className="trip-details-modal-footer">
-                  <button onClick={() => setIsConfirming(false)} className="btn btn-outline trip-details-modal-btn">Hủy</button>
+                  <button onClick={() => setIsConfirming(false)} className="btn btn-outline trip-details-modal-btn">{t("Hủy", "Cancel")}</button>
                   <button
                     onClick={handleFinishTrip}
                     disabled={!completionResult?.success || statusSaving}
                     className="btn btn-primary trip-details-modal-btn trip-details-modal-btn-confirm"
                   >
-                    Xác nhận hoàn thành
+                    {t("Xác nhận hoàn thành", "Confirm completion")}
                   </button>
                 </div>
               </motion.div>
@@ -1232,7 +1234,7 @@ const TripDetails = () => {
                 className="card trip-details-modal-card trip-details-group-modal"
               >
                 <div className="trip-details-modal-header">
-                  <h2 className="trip-details-modal-title">Nhóm kế hoạch</h2>
+                  <h2 className="trip-details-modal-title">{t("Nhóm kế hoạch", "Trip group")}</h2>
                   <button onClick={() => setShowGroupModal(false)} className="trip-details-modal-close"><X size={24} /></button>
                 </div>
                 <div className="trip-details-modal-body trip-details-group-body">
@@ -1241,16 +1243,16 @@ const TripDetails = () => {
                       {groupOwner?.avatar ? <img src={groupOwner.avatar} alt={groupOwner.name} /> : <Users size={18} />}
                     </div>
                     <div>
-                      <div className="trip-details-member-name">{groupOwner?.name || 'Trưởng nhóm'}</div>
-                      <div className="trip-details-member-email">{groupOwner?.email || 'Chủ kế hoạch'}</div>
+                      <div className="trip-details-member-name">{groupOwner?.name || t('Trưởng nhóm', "Group leader")}</div>
+                      <div className="trip-details-member-email">{groupOwner?.email || t('Chủ kế hoạch', "Itinerary owner")}</div>
                     </div>
-                    <span className="trip-details-member-role">Trưởng nhóm</span>
+                    <span className="trip-details-member-role">{t("Trưởng nhóm", "Group leader")}</span>
                   </div>
 
                   {isTripOwner && (
                     <div className="trip-details-group-invite-link">
                       <button className="btn btn-primary" onClick={handleCreateInviteLink}>
-                        <UserPlus size={18} /> Tạo link mời
+                        <UserPlus size={18} />{t(" Tạo link mời", " Create invitation link")}
                       </button>
                       {inviteLink && (
                         <input
@@ -1265,14 +1267,14 @@ const TripDetails = () => {
 
                   <div className="trip-details-group-list">
                     <div className="trip-details-group-list-title">
-                      Thành viên ({collaborators.length})
+                      {t("Thành viên (", "Members (")}{collaborators.length})
                     </div>
                     {groupLoading ? (
                       <div className="trip-details-group-empty">
-                        <Loader2 className="animate-spin" size={20} /> Đang tải nhóm...
+                        <Loader2 className="animate-spin" size={20} />{t(" Đang tải nhóm...", " Loading group…")}
                       </div>
                     ) : collaborators.length === 0 ? (
-                      <div className="trip-details-group-empty">Chưa có thành viên nào tham gia kế hoạch này.</div>
+                      <div className="trip-details-group-empty">{t("Chưa có thành viên nào tham gia kế hoạch này.", "Nobody has joined this trip yet.")}</div>
                     ) : (
                       collaborators.map((member) => (
                         <div className="trip-details-group-member" key={member.userId}>
@@ -1280,7 +1282,7 @@ const TripDetails = () => {
                             {member.user?.avatar ? <img src={member.user.avatar} alt={member.user.name} /> : <Users size={18} />}
                           </div>
                           <div className="trip-details-member-main">
-                            <div className="trip-details-member-name">{member.user?.name || 'Thành viên'}</div>
+                            <div className="trip-details-member-name">{member.user?.name || t('Thành viên', "Member")}</div>
                             <div className="trip-details-member-email">{member.user?.email}</div>
                           </div>
                           {isTripOwner ? (
@@ -1290,8 +1292,8 @@ const TripDetails = () => {
                                 value={member.permission || 'view'}
                                 onChange={(e) => handleUpdateMemberPermission(member.userId, e.target.value)}
                               >
-                                <option value="view">Chỉ xem</option>
-                                <option value="edit">Chỉnh sửa</option>
+                                <option value="view">{t("Chỉ xem", "Can view")}</option>
+                                <option value="edit">{t("Chỉnh sửa", "Can edit")}</option>
                               </select>
                               <button className="btn btn-outline trip-details-member-remove" onClick={() => handleRemoveMember(member.userId)}>
                                 <Trash2 size={16} />
@@ -1299,7 +1301,7 @@ const TripDetails = () => {
                             </>
                           ) : (
                             <span className="trip-details-member-role">
-                              {member.permission === 'edit' ? 'Chỉnh sửa' : 'Chỉ xem'}
+                              {member.permission === 'edit' ? t('Chỉnh sửa', "Can edit") : t('Chỉ xem', "Can view")}
                             </span>
                           )}
                         </div>
@@ -1309,11 +1311,11 @@ const TripDetails = () => {
 
                   {isTripOwner && (
                     <div className="trip-details-group-list" style={{ marginTop: '1.5rem', borderTop: '1px solid var(--border-color)', paddingTop: '1rem' }}>
-                      <div className="trip-details-group-list-title">Mời bạn bè</div>
+                      <div className="trip-details-group-list-title">{t("Mời bạn bè", "Invite friends")}</div>
                       {loadingFriends ? (
-                        <div className="trip-details-group-empty"><Loader2 className="animate-spin" size={16} /> Đang tải bạn bè...</div>
+                        <div className="trip-details-group-empty"><Loader2 className="animate-spin" size={16} />{t(" Đang tải bạn bè...", " Loading friends…")}</div>
                       ) : friendsList.length === 0 ? (
-                        <div className="trip-details-group-empty">Bạn chưa có bạn bè nào.</div>
+                        <div className="trip-details-group-empty">{t("Bạn chưa có bạn bè nào.", "You haven’t added any friends yet.")}</div>
                       ) : (
                         friendsList.map(friend => {
                           const isAlreadyMember = collaborators.some(c => String(c.userId) === String(friend.id));
@@ -1327,10 +1329,10 @@ const TripDetails = () => {
                                 <div className="trip-details-member-email">{friend.email}</div>
                               </div>
                               {isAlreadyMember ? (
-                                <span className="trip-details-member-role">Đã tham gia</span>
+                                <span className="trip-details-member-role">{t("Đã tham gia", "Already joined")}</span>
                               ) : (
                                 <button className="btn btn-outline" style={{ padding: '0.25rem 0.5rem', fontSize: '0.8rem' }} onClick={() => handleInviteFriend(friend)}>
-                                  <UserPlus size={14} style={{ marginRight: 4 }} /> Thêm
+                                  <UserPlus size={14} style={{ marginRight: 4 }} />{t(" Thêm", " Add")}
                                 </button>
                               )}
                             </div>
@@ -1351,10 +1353,10 @@ const TripDetails = () => {
                     className="btn btn-primary"
                     style={{ gap: 6 }}
                   >
-                    <MessageCircle size={16} /> Mở nhóm chat
+                    <MessageCircle size={16} />{t(" Mở nhóm chat", " Open group chat")}
                   </button>
                   <button onClick={() => setShowGroupModal(false)} className="btn btn-outline trip-details-modal-btn">
-                    Đóng
+                    {t("Đóng", "Close")}
                   </button>
                 </div>
               </motion.div>
@@ -1362,8 +1364,8 @@ const TripDetails = () => {
           )}
         </AnimatePresence>
 
-        {canEditTrip && addingDay !== null && <PlanDialog title={`Thêm điểm đến · Ngày ${addingDay}`} onClose={() => setAddingDay(null)}><PlaceSearch context={trip.destination} onSelect={location => { addDayStop(location, addingDay); setAddingDay(null); }} /><button type="button" className="btn btn-outline trip-stop-add" onClick={() => { const key = addDayStop(null, addingDay); setAddingDay(null); if (key) setEditingStopKey(key); }}><Plus size={15} /> Nhập điểm đến thủ công</button></PlanDialog>}
-        {canEditTrip && editingStop?.rawItem && <PlanDialog title="Sửa điểm dừng" onClose={() => setEditingStopKey(null)}><label>Tên điểm đến<input autoFocus aria-label="Tên điểm dừng" placeholder="Nhập điểm đến" maxLength={255} value={editingStop.rawItem.customName || editingStop.rawItem.location?.name || ''} onChange={event => editorRef.current?.updateStop(editingStopKey, { customName: event.target.value })} /></label><TripStopFields item={editingStop.rawItem} startDate={liveDraft?.startDate || trip.startDate} onChange={changes => editorRef.current?.updateStop(editingStopKey, changes)} onRemove={() => { editorRef.current?.removeStop(editingStopKey); setEditingStopKey(null); }} onMove={direction => {
+        {canEditTrip && addingDay !== null && <PlanDialog title={t(`Thêm điểm đến · Ngày ${addingDay}`, `Add a destination · Day ${addingDay}`)} onClose={() => setAddingDay(null)}><PlaceSearch context={trip.destination} onSelect={location => { addDayStop(location, addingDay); setAddingDay(null); }} /><button type="button" className="btn btn-outline trip-stop-add" onClick={() => { const key = addDayStop(null, addingDay); setAddingDay(null); if (key) setEditingStopKey(key); }}><Plus size={15} />{t(" Nhập điểm đến thủ công", " Enter a destination manually")}</button></PlanDialog>}
+        {canEditTrip && editingStop?.rawItem && <PlanDialog title={t("Sửa điểm dừng", "Edit stop")} onClose={() => setEditingStopKey(null)}><label>{t("Tên điểm đến", "Destination name")}<input autoFocus aria-label={t("Tên điểm dừng", "Stop name")} placeholder={t("Nhập điểm đến", "Enter a destination")} maxLength={255} value={editingStop.rawItem.customName || editingStop.rawItem.location?.name || ''} onChange={event => editorRef.current?.updateStop(editingStopKey, { customName: event.target.value })} /></label><TripStopFields item={editingStop.rawItem} startDate={liveDraft?.startDate || trip.startDate} onChange={changes => editorRef.current?.updateStop(editingStopKey, changes)} onRemove={() => { editorRef.current?.removeStop(editingStopKey); setEditingStopKey(null); }} onMove={direction => {
           const items = groupedLocationsByDay.find(group => group.day === editingStop.day).items.map(entry => entry.rawItem);
           const index = items.findIndex(item => String(item.id || item.key) === editingStopKey);
           const target = index + direction;

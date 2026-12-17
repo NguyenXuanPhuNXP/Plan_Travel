@@ -1,3 +1,4 @@
+import { usePreferences } from '../context/PreferencesContext';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import AdminLayout from '../Components/AdminLayout/AdminLayout';
@@ -6,6 +7,7 @@ import { UserCheck, UserX, History } from 'lucide-react';
 import './Admin.css';
 
 const AdminUsers = () => {
+  const { t } = usePreferences();
   const navigate = useNavigate();
   const [users, setUsers] = useState([]);
 
@@ -34,7 +36,7 @@ const AdminUsers = () => {
       <div className="admin-container">
         <div className="admin-header">
           <div>
-            <h1 className="admin-title">Quản lý User</h1>
+            <h1 className="admin-title">{t("Quản lý User", "Manage users")}</h1>
           </div>
         </div>
 
@@ -45,9 +47,9 @@ const AdminUsers = () => {
                 <tr>
                   <th>User</th>
                   <th>Role</th>
-                  <th>Trạng thái</th>
-                  <th>Số plan</th>
-                  <th>Thao tác</th>
+                  <th>{t("Trạng thái", "Status")}</th>
+                  <th>{t("Số plan", "Itineraries")}</th>
+                  <th>{t("Thao tác", "Actions")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -63,17 +65,17 @@ const AdminUsers = () => {
                     <td>
                       <span className={`admin-badge ${user.isActive ? 'ok' : 'warn'}`}>
                         {user.isActive ? <UserCheck size={13} /> : <UserX size={13} />}
-                        {user.isActive ? 'Đang mở' : 'Đã khóa'}
+                        {user.isActive ? t('Đang mở', "Active") : t('Đã khóa', "Locked")}
                       </span>
                     </td>
                     <td>{user.planCount}</td>
                     <td>
                       <div className="admin-actions">
                         <button className="btn btn-outline" onClick={() => updateUser(user.id, { isActive: !user.isActive })}>
-                          {user.isActive ? 'Khóa' : 'Mở khóa'}
+                          {user.isActive ? t('Khóa', "Lock") : t('Mở khóa', "Unlock")}
                         </button>
                         <button className="btn btn-outline" onClick={() => openActivity(user)}>
-                          <History size={16} /> Lịch sử
+                          <History size={16} />{t(" Lịch sử", " Activity")}
                         </button>
                       </div>
                     </td>
@@ -82,7 +84,7 @@ const AdminUsers = () => {
                 {visibleUsers.length === 0 && (
                   <tr>
                     <td colSpan={5} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>
-                      Không có user thường để hiển thị.
+                      {t("Không có user thường để hiển thị.", "No traveler accounts to show.")}
                     </td>
                   </tr>
                 )}
