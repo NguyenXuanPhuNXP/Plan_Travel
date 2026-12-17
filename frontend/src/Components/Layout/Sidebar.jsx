@@ -1,3 +1,4 @@
+import { usePreferences } from '../../context/PreferencesContext';
 import React from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import {
@@ -16,33 +17,34 @@ import { useAuth } from '../../context/AuthContext';
 import './Sidebar.css';
 
 const Sidebar = () => {
+  const { t } = usePreferences();
   const location = useLocation();
   const { user } = useAuth();
   const isAdmin = user?.role === 1 || user?.role === 'admin';
   const isBusiness = user?.role === 2 || user?.role === 'business';
 
   const travelerItems = [
-    { key: 'dashboard', icon: Compass, label: 'Bảng điều khiển', path: '/dashboard', matchStartsWith: ['/dashboard'] },
-    { key: 'planner-manual', icon: MapIcon, label: 'Lập kế hoạch thủ công', path: '/planner/map', matchStartsWith: ['/planner/map', '/planner/manual'] },
-    { key: 'planner-ai', icon: Sparkles, label: 'Lập kế hoạch (AI)', path: '/planner', matchStartsWith: ['/planner', '/ai-planner'] },
-    { key: 'explore', icon: CompassIcon, label: 'Khám phá điểm đến', path: '/explore', matchStartsWith: ['/explore'] },
-    { key: 'community', icon: Newspaper, label: 'Bản tin chuyến đi', path: '/community', matchStartsWith: ['/community'] },
-    { key: 'history', icon: History, label: 'Danh sách chuyến đi', path: '/history', matchStartsWith: ['/history', '/trip'] },
+    { key: 'dashboard', icon: Compass, label: t('Bảng điều khiển', "Dashboard"), path: '/dashboard', matchStartsWith: ['/dashboard'] },
+    { key: 'planner-manual', icon: MapIcon, label: t('Lập kế hoạch thủ công', "Plan manually"), path: '/planner/map', matchStartsWith: ['/planner/map', '/planner/manual'] },
+    { key: 'planner-ai', icon: Sparkles, label: t('Lập kế hoạch (AI)', "Plan with AI"), path: '/planner', matchStartsWith: ['/planner', '/ai-planner'] },
+    { key: 'explore', icon: CompassIcon, label: t('Khám phá điểm đến', "Explore destinations"), path: '/explore', matchStartsWith: ['/explore'] },
+    { key: 'community', icon: Newspaper, label: t('Bản tin chuyến đi', "Trip feed"), path: '/community', matchStartsWith: ['/community'] },
+    { key: 'history', icon: History, label: t('Danh sách chuyến đi', "My trips"), path: '/history', matchStartsWith: ['/history', '/trip'] },
   ];
   const menuItems = [
     ...(isBusiness || isAdmin ? [] : travelerItems),
-    { key: 'business-places', icon: Store, label: 'Cơ sở du lịch', path: '/business/places', matchStartsWith: ['/business/places'] },
+    { key: 'business-places', icon: Store, label: t('Cơ sở du lịch', "Travel businesses"), path: '/business/places', matchStartsWith: ['/business/places'] },
     ...(isBusiness ? [
-      { key: 'business-dashboard', icon: Store, label: 'Tổng quan cơ sở', path: '/business', matchStartsWith: ['/business'] },
-      { key: 'business-reviews', icon: Newspaper, label: 'Đánh giá và phản hồi', path: '/business/reviews', matchStartsWith: ['/business/reviews'] },
-      { key: 'business-reports', icon: History, label: 'Báo cáo hoạt động', path: '/business/reports', matchStartsWith: ['/business/reports'] },
-      { key: 'business-registration', icon: PlusCircle, label: 'Hồ sơ Business', path: '/business/registration', matchStartsWith: ['/business/registration'] },
+      { key: 'business-dashboard', icon: Store, label: t('Tổng quan cơ sở', "Business overview"), path: '/business', matchStartsWith: ['/business'] },
+      { key: 'business-reviews', icon: Newspaper, label: t('Đánh giá và phản hồi', "Reviews and replies"), path: '/business/reviews', matchStartsWith: ['/business/reviews'] },
+      { key: 'business-reports', icon: History, label: t('Báo cáo hoạt động', "Activity reports"), path: '/business/reports', matchStartsWith: ['/business/reports'] },
+      { key: 'business-registration', icon: PlusCircle, label: t('Hồ sơ Business', "Business profile"), path: '/business/registration', matchStartsWith: ['/business/registration'] },
     ] : []),
   ];
 
   const profileItems = [
-    { icon: User, label: 'Hồ sơ cá nhân', path: '/profile' },
-    ...(isBusiness ? [] : [{ icon: Store, label: 'Đăng ký Business', path: '/business/registration' }]),
+    { icon: User, label: t('Hồ sơ cá nhân', "My profile"), path: '/profile' },
+    ...(isBusiness ? [] : [{ icon: Store, label: t('Đăng ký Business', "Register a business"), path: '/business/registration' }]),
   ];
 
   const isMenuItemActive = (item) => {
@@ -60,7 +62,7 @@ const Sidebar = () => {
   return (
     <aside className="sidebar-container">
       <div className="sidebar-group">
-        <div className="sidebar-section-title">Menu chính</div>
+        <div className="sidebar-section-title">{t("Menu chính", "Main menu")}</div>
         <nav className="sidebar-nav">
           {menuItems.map((item) => {
             const isActive = isMenuItemActive(item);
@@ -81,7 +83,7 @@ const Sidebar = () => {
       </div>
 
       <div className="sidebar-group">
-        <div className="sidebar-section-title">Tài khoản & Kết nối</div>
+        <div className="sidebar-section-title">{t("Tài khoản & Kết nối", "Account & connections")}</div>
         <nav className="sidebar-nav">
           {profileItems.map((item) => (
             <NavLink
@@ -98,28 +100,28 @@ const Sidebar = () => {
 
       {isAdmin && (
         <div className="sidebar-group">
-          <div className="sidebar-section-title">Quản trị hệ thống</div>
+          <div className="sidebar-section-title">{t("Quản trị hệ thống", "Administration")}</div>
           <nav className="sidebar-nav">
             <NavLink
               to="/admin"
               className={({ isActive }) => `sidebar-link ${isActive ? 'active' : ''}`}
             >
               <Shield size={18} className="sidebar-link-icon" style={{ color: 'var(--primary)' }} />
-              <span>Trang quản trị</span>
+              <span>{t("Trang quản trị", "Admin console")}</span>
             </NavLink>
           </nav>
         </div>
       )}
 
       {!isBusiness && !isAdmin && <div className="sidebar-cta-card">
-        <h4 className="sidebar-cta-title">Tạo kế hoạch mới</h4>
-        <p className="sidebar-cta-text">Tự do lên kế hoạch thủ công chi tiết hoặc để AI gợi ý thông minh.</p>
+        <h4 className="sidebar-cta-title">{t("Tạo kế hoạch mới", "Plan a new trip")}</h4>
+        <p className="sidebar-cta-text">{t("Tự do lên kế hoạch thủ công chi tiết hoặc để AI gợi ý thông minh.", "Build an itinerary yourself or get suggestions from AI.")}</p>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginTop: '0.75rem' }}>
           <Link to="/planner/map" className="btn btn-primary sidebar-cta-btn">
-            <PlusCircle size={16} /> Lập kế hoạch thủ công
+            <PlusCircle size={16} />{t(" Lập kế hoạch thủ công", " Plan manually")}
           </Link>
           <Link to="/planner" className="btn btn-outline" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem', fontSize: '0.85rem' }}>
-            <Sparkles size={16} /> Lập kế hoạch (AI)
+            <Sparkles size={16} />{t(" Lập kế hoạch (AI)", " Plan with AI")}
           </Link>
         </div>
       </div>}

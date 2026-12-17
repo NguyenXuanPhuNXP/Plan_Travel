@@ -1,3 +1,4 @@
+import { usePreferences } from '../context/PreferencesContext';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Layout from '../Components/Layout/Layout';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -60,6 +61,7 @@ const revisionMapLocation = (item, day, stopNumber) => {
 };
 
 const PlannerWizard = () => {
+  const { t } = usePreferences();
   const navigate = useNavigate();
   const [urlParams] = useSearchParams();
   const { addTrip, fetchTrips } = useTrips();
@@ -93,12 +95,12 @@ const PlannerWizard = () => {
     const initialStartLatitude = params.get('startLat');
     const initialStartLongitude = params.get('startLng');
     const initialStartLocation = initialStartLatitude?.trim() && initialStartLongitude?.trim() && Number.isFinite(Number(initialStartLatitude)) && Number.isFinite(Number(initialStartLongitude))
-      ? { latitude: Number(initialStartLatitude), longitude: Number(initialStartLongitude), name: params.get('startName') || params.get('departure') || 'Nơi xuất phát', address: params.get('departure') || params.get('startName') || 'Nơi xuất phát' }
+      ? { latitude: Number(initialStartLatitude), longitude: Number(initialStartLongitude), name: params.get('startName') || params.get('departure') || t('Nơi xuất phát', "Starting point"), address: params.get('departure') || params.get('startName') || t('Nơi xuất phát', "Starting point") }
       : null;
 
     return {
       destination: initialRegion || initialDestination,
-      name: (initialRegion || initialDestination) ? `Du lịch ${initialRegion || initialDestination}` : '',
+      name: (initialRegion || initialDestination) ? t(`Du lịch ${initialRegion || initialDestination}`, `Trip to ${initialRegion || initialDestination}`) : '',
       startDate: initialStartDate,
       endDate: initialEndDate,
       totalDays: Number.isFinite(initialTotalDays) && initialTotalDays > 0 ? initialTotalDays : 3,
@@ -110,7 +112,7 @@ const PlannerWizard = () => {
       startLocation: initialStartLocation,
       transportMode: 'auto'
     };
-  }, [sourceParams]);
+  }, [sourceParams, t]);
   const [tripInfo, setTripInfo] = useDraft(scope, 'tripInfo', initialInfo);
 
   const [friendsList, setFriendsList] = useState([]);
@@ -183,7 +185,7 @@ const PlannerWizard = () => {
         setSelectedLocations(previous => previous.length ? previous : locations);
         setSuggestions(previous => previous.length ? previous : locations);
         if (locations[0]) {
-          setTripInfo(prev => prev.destination ? prev : ({ ...prev, destination: locations[0].region || locations[0].city || locations[0].name, name: prev.name || `Chuyến đi ${locations[0].name}` }));
+          setTripInfo(prev => prev.destination ? prev : ({ ...prev, destination: locations[0].region || locations[0].city || locations[0].name, name: prev.name || t(`Chuyến đi ${locations[0].name}`, `Trip to ${locations[0].name}`) }));
         }
       } catch (err) {
         console.error("Failed to fetch preselected locations:", err);
@@ -193,18 +195,18 @@ const PlannerWizard = () => {
     };
     fetchPreselectedLocation();
     return () => { active = false; };
-  }, [initialLocationId, initialSelectedLocationIds, setSelectedLocations, setSuggestions, setTripInfo]);
+  }, [initialLocationId, initialSelectedLocationIds, setSelectedLocations, setSuggestions, setTripInfo, t]);
 
   // Step 1: AI generates an initial editable plan
   const handleNextToStep2 = async (locationsOverride = null) => {
     if (loading) return;
-    if (!tripInfo.startDate || !tripInfo.endDate) { setToast('Hãy chọn ngày xuất phát và ngày kết thúc.'); return; }
-    if (tripInfo.startDate < localTodayIso()) { setToast('Ngày xuất phát không thể trước ngày hiện tại.'); return; }
+    if (!tripInfo.startDate || !tripInfo.endDate) { setToast(t('Hãy chọn ngày xuất phát và ngày kết thúc.', "Select a departure and return date.")); return; }
+    if (tripInfo.startDate < localTodayIso()) { setToast(t('Ngày xuất phát không thể trước ngày hiện tại.', "The departure date must be today or later.")); return; }
     try { aiTripDates(tripInfo.startDate, tripInfo.endDate, computeDays()); }
     catch (error) { setToast(error.message); return; }
-    if (!Number.isFinite(Number(tripInfo.budget || 0)) || Number(tripInfo.budget || 0) < 0) { setToast('Ngân sách phải là số không âm.'); return; }
+    if (!Number.isFinite(Number(tripInfo.budget || 0)) || Number(tripInfo.budget || 0) < 0) { setToast(t('Ngân sách phải là số không âm.', "Enter a budget of zero or more.")); return; }
     if (!tripInfo.destination.trim()) {
-      setToast('Vui lòng nhập địa điểm bạn muốn đi!');
+      setToast(t('Vui lòng nhập địa điểm bạn muốn đi!', "Enter a destination."));
       setTimeout(() => setToast(''), 2500);
       return;
     }
@@ -217,14 +219,14 @@ const PlannerWizard = () => {
     setLoading(true); setToast(''); setGenerationStatus('Đang dùng AI để phân tích địa điểm và sắp xếp lịch trình…');
     try {
       const travelerCount = Number(tripInfo.travelerCount);
-      if (!Number.isInteger(travelerCount) || travelerCount < 1 || travelerCount > 100) throw new Error('Số người tham gia phải từ 1 đến 100.');
-      if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(String(tripInfo.departureTime || ''))) throw new Error('Giờ khởi hành phải theo định dạng HH:mm.');
-      if (tripInfo.maxStopsPerDay !== 'auto' && (!Number.isInteger(Number(tripInfo.maxStopsPerDay)) || Number(tripInfo.maxStopsPerDay) < 1 || Number(tripInfo.maxStopsPerDay) > 20)) throw new Error('Số điểm hoạt động mỗi ngày phải từ 1 đến 20.');
+      if (!Number.isInteger(travelerCount) || travelerCount < 1 || travelerCount > 100) throw new Error(t('Số người tham gia phải từ 1 đến 100.', "Enter a group size from 1 to 100."));
+      if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(String(tripInfo.departureTime || ''))) throw new Error(t('Giờ khởi hành phải theo định dạng HH:mm.', "Enter the departure time in HH:mm format."));
+      if (tripInfo.maxStopsPerDay !== 'auto' && (!Number.isInteger(Number(tripInfo.maxStopsPerDay)) || Number(tripInfo.maxStopsPerDay) < 1 || Number(tripInfo.maxStopsPerDay) > 20)) throw new Error(t('Số điểm hoạt động mỗi ngày phải từ 1 đến 20.', "Enter 1 to 20 activities per day."));
       const start = tripInfo.startLocation;
       const hasValidStart = start && start.latitude != null && start.latitude !== '' && start.longitude != null && start.longitude !== ''
         && Number.isFinite(Number(start.latitude)) && Number(start.latitude) >= -90 && Number(start.latitude) <= 90
         && Number.isFinite(Number(start.longitude)) && Number(start.longitude) >= -180 && Number(start.longitude) <= 180;
-      if (!hasValidStart) throw new Error('Hãy xác định vị trí khởi hành bằng GPS hoặc chọn thủ công trên bản đồ trước khi tạo lịch.');
+      if (!hasValidStart) throw new Error(t('Hãy xác định vị trí khởi hành bằng GPS hoặc chọn thủ công trên bản đồ trước khi tạo lịch.', "Use GPS or select a starting point on the map to create an itinerary."));
       const selectedLocationIds = [];
       for (const location of locations) {
         const saved = /^\d+$/.test(String(location.id)) ? location : await locationService.createManual({
@@ -232,7 +234,7 @@ const PlannerWizard = () => {
           latitude: location.latitude ?? location.lat, longitude: location.longitude ?? location.lng,
           category: location.category, country: 'Vietnam'
         });
-        if (!/^\d+$/.test(String(saved.id))) throw new Error(`Chưa lưu được địa điểm “${location.name}”. Hãy thử lại.`);
+        if (!/^\d+$/.test(String(saved.id))) throw new Error(t(`Chưa lưu được địa điểm “${location.name}”. Hãy thử lại.`, `Could not save “${location.name}”. Try again.`));
         selectedLocationIds.push(String(saved.id));
       }
       const plan = await locationService.getAutoPlan({
@@ -242,7 +244,7 @@ const PlannerWizard = () => {
         selectedLocationIds, departureTime: tripInfo.departureTime, maxStopsPerDay: tripInfo.maxStopsPerDay,
         startLocation: tripInfo.startLocation
       });
-      if (!plan.days?.some(day => day.items?.length)) throw new Error('Chưa có dữ liệu địa điểm cho điểm đến này. Hãy thử lại sau.');
+      if (!plan.days?.some(day => day.items?.length)) throw new Error(t('Chưa có dữ liệu địa điểm cho điểm đến này. Hãy thử lại sau.', "There are no places available for this destination yet. Try again later."));
       const stops = plan.days.flatMap(day => [...day.items, ...(day.unassignedItems || [])].map(item => item.location || item).filter(stop => stop && (stop.id || stop.name)));
       const uniqueStops = [...new Map(stops.map(stop => [String(stop.id || stop.name), stop])).values()];
       setSuggestions(uniqueStops);
@@ -250,6 +252,11 @@ const PlannerWizard = () => {
       setAutoPlan(plan);
       setCurrentPlan(plan);
       setAcknowledgedLongTravel(new Set());
+      const recommendation = plan.recommendedStopsPerDay ? t(`AI gợi ý khoảng ${plan.recommendedStopsPerDay} điểm hoạt động mỗi ngày dựa trên thời lượng và thời gian di chuyển.`, `AI suggests about ${plan.recommendedStopsPerDay} activities per day based on trip length and travel time.`) : '';
+      setPlanNotice([plan.generationMethod === 'rule-based' ? t('Lịch trình được sắp xếp từ các địa điểm thực có sẵn; dịch vụ AI hiện chưa phản hồi.', "The AI service didn’t respond. This itinerary uses the available places.") : plan.description, recommendation].filter(Boolean).join(' '));
+      setStep(3);
+    } catch (error) { setToast(error.response?.data?.message || error.message || t('Chưa lấy được dữ liệu địa điểm. Hãy thử lại.', "Could not load places. Try again.")); }
+    finally { setLoading(false); }
       const recommendation = plan.recommendedStopsPerDay ? `AI gợi ý khoảng ${plan.recommendedStopsPerDay} điểm hoạt động mỗi ngày dựa trên thời lượng và thời gian di chuyển.` : '';
       const methodNotice = plan.generationMethod === 'rule-based'
         ? 'Đang dùng chế độ dự phòng: dịch vụ AI chưa phản hồi, lịch trình được sắp xếp từ các địa điểm thực có sẵn.'
@@ -278,7 +285,7 @@ const PlannerWizard = () => {
     day: day.dayNumber,
     item,
     name: stopName(item),
-    category: item.location?.category || item.category || 'Điểm dừng'
+    category: item.location?.category || item.category || t('Điểm dừng', "Stop")
   }))) || [];
   const revisionDays = [...new Set(revisionEntries.map(entry => Number(entry.day)).filter(Number.isFinite))].sort((a, b) => a - b);
   const revisionMapEntries = (plan) => plan?.days?.flatMap(day => (day.items || []).map((item, index) => revisionMapLocation(item, day.dayNumber, index + 1))) || [];
@@ -341,6 +348,8 @@ const PlannerWizard = () => {
       });
       setRevisionPreview(result);
     } catch (error) {
+      setToast(error.response?.data?.message || t('Không thể tạo bản xem trước lập lại lịch trình. Lịch hiện tại vẫn được giữ.', "Could not preview the revised itinerary. Your current itinerary is still available."));
+    } finally { setRevisionLoading(false); }
       setToast(error.response?.data?.message || 'Không thể tạo bản xem trước lập lại lịch trình. Lịch hiện tại vẫn được giữ.');
     } finally { setRevisionLoading(false); setGenerationStatus(''); }
   };
@@ -349,6 +358,8 @@ const PlannerWizard = () => {
     setCurrentPlan(revisionPreview.newPlan);
     const locations = revisionPreview.newPlan.days.flatMap(day => (day.items || []).map(item => item.location || item).filter(item => item?.id || item?.name));
     setSelectedLocations([...new Map(locations.map(item => [String(item.id || item.name), item])).values()]);
+    const method = revisionPreview.newPlan.generationMethod === 'rule-based' ? t(' theo bộ quy tắc dự phòng', ' using fallback rules') : t(' bằng AI', ' with AI');
+    setPlanNotice(t(`Đã áp dụng bản lập lại${method}: giữ ${revisionPreview.diff.kept.length}, thêm ${revisionPreview.diff.added.length}, bỏ ${revisionPreview.diff.removed.length} điểm.`, `Revision applied${method}: kept ${revisionPreview.diff.kept.length}, added ${revisionPreview.diff.added.length}, and removed ${revisionPreview.diff.removed.length} stops.`));
     const method = revisionPreview.newPlan.generationMethod === 'rule-based' ? ' theo bộ quy tắc dự phòng' : ' bằng AI';
     setPlanNotice(`Đã áp dụng bản lập lại${method}: giữ ${revisionPreview.diff.kept.length}, thêm ${revisionPreview.diff.added.length}, bỏ ${revisionPreview.diff.removed.length} điểm.`);
     setGenerationStatus('');
@@ -386,7 +397,7 @@ const PlannerWizard = () => {
       });
       setPendingAdjustment({ plan: revised, warning, action, itemName: matchingItem.locationName || matchingItem.location?.name || matchingItem.customName });
     } catch (error) {
-      setToast(error.response?.data?.message || error.message || 'Không thể tính trước phương án điều chỉnh.');
+      setToast(error.response?.data?.message || error.message || t('Không thể tính trước phương án điều chỉnh.', "Could not preview the adjustment."));
     } finally {
       setAdjustmentLoading(false);
     }
@@ -404,7 +415,7 @@ const PlannerWizard = () => {
   const saveManualPlan = async () => {
 
     const itinerary = await itineraryService.create({
-      name: tripInfo.name || `Du lịch ${tripInfo.destination}`,
+      name: tripInfo.name || t(`Du lịch ${tripInfo.destination}`, `Trip to ${tripInfo.destination}`),
       destination: tripInfo.destination,
       startDate: tripInfo.startDate || null,
       endDate: tripInfo.endDate || null,
@@ -438,7 +449,7 @@ const PlannerWizard = () => {
 
 
     const itinerary = await itineraryService.create({
-      name: tripInfo.name || finalPlan?.planName || `Du lịch ${tripInfo.destination}`,
+      name: tripInfo.name || finalPlan?.planName || t(`Du lịch ${tripInfo.destination}`, `Trip to ${tripInfo.destination}`),
       destination: tripInfo.destination,
       startDate: dates.startDate,
       endDate: dates.endDate,
@@ -463,7 +474,7 @@ const PlannerWizard = () => {
       preferences: tripInfo.preferences,
       packingItems: [],
       collaboratorIds: selectedFriendIds,
-      description: aiPlanDescription({ ...finalPlan, costAllocation: null }) + (finalPlan?.warnings?.length ? `\n\nCảnh báo cần xác nhận:\n${finalPlan.warnings.map(item => `Ngày ${item.day}: ${item.reason}`).join('\n')}` : ''),
+      description: aiPlanDescription({ ...finalPlan, costAllocation: null }) + (finalPlan?.warnings?.length ? `\n\nCảnh báo cần xác nhận:\n${finalPlan.warnings.map(item => t(`Ngày ${item.day}: ${item.reason}`, `Day ${item.day}: ${item.reason}`)).join('\n')}` : ''),
       items: allItems
     });
 
@@ -487,7 +498,7 @@ const PlannerWizard = () => {
     } catch (error) {
       console.error('Save error:', error);
       const detail = error.response?.data?.message || error.response?.data?.error || error.message;
-      setToast(detail ? `Không thể lưu kế hoạch: ${detail}` : 'Có lỗi khi lưu. Vui lòng thử lại.');
+      setToast(detail ? t(`Không thể lưu kế hoạch: ${detail}`, `Could not save the itinerary: ${detail}`) : t('Có lỗi khi lưu. Vui lòng thử lại.', "Something went wrong while saving. Try again."));
       setTimeout(() => setToast(''), 2500);
     } finally {
       setSaving(false);
@@ -513,7 +524,7 @@ const PlannerWizard = () => {
   return (
     <Layout>
       <div className="wizard-container">
-        {step > 1 && <header className="wizard-result-heading"><h1>{step === 2 ? 'Chọn những điểm muốn ghé.' : 'Hành trình của bạn.'}</h1><p>{tripInfo.destination} · Mỗi điểm dừng đều có thể điều chỉnh.</p></header>}
+        {step > 1 && <header className="wizard-result-heading"><h1>{step === 2 ? t('Chọn những điểm muốn ghé.', "Pick the places you want to visit.") : t('Hành trình của bạn.', "Your itinerary.")}</h1><p>{tripInfo.destination}{t(" · Mỗi điểm dừng đều có thể điều chỉnh.", " · You can adjust each stop.")}</p></header>}
         {toast && (
           <div className="card" style={{ position: 'fixed', right: 20, top: 90, zIndex: 3000, padding: '0.75rem 1rem' }}>
             {toast}
@@ -527,9 +538,9 @@ const PlannerWizard = () => {
         {/* Progress Steps */}
         <div className="wizard-progress">
           {[
-            { num: 1, label: 'Thông tin', icon: MapPin },
-            { num: 2, label: 'Chọn địa điểm', icon: Sparkles },
-            { num: 3, label: 'Lịch trình', icon: Calendar }
+            { num: 1, label: t('Thông tin', "Trip details"), icon: MapPin },
+            { num: 2, label: t('Chọn địa điểm', "Choose places"), icon: Sparkles },
+            { num: 3, label: t('Lịch trình', "Itinerary"), icon: Calendar }
           ].map(({ num, label, icon: Icon }) => (
             <div key={num} className={`wizard-step-indicator ${step >= num ? 'active' : ''} ${step === num ? 'current' : ''}`}>
               <div className="wizard-step-circle">
@@ -553,9 +564,9 @@ const PlannerWizard = () => {
             >
               <PlannerIntro destination={tripInfo.destination} />
               <form className="wizard-form-card planner-start-form" onSubmit={event => { event.preventDefault(); handleNextToStep2(); }}>
-                <header className="wizard-setup-heading"><h2>Bắt đầu hành trình</h2><p>Chọn điểm đến, ngày đi và bạn cùng lập kế hoạch.</p></header>
+                <header className="wizard-setup-heading"><h2>{t("Bắt đầu hành trình", "Start your trip")}</h2><p>{t("Chọn điểm đến, ngày đi và bạn cùng lập kế hoạch.", "Choose where to go, when to travel, and who to plan with.")}</p></header>
                 <TripSetupForm info={tripInfo} onChange={setTripInfo} friends={friendsList} selectedFriendIds={selectedFriendIds} onFriendsChange={setSelectedFriendIds} />
-                <footer className="wizard-setup-footer"><button type="button" className="btn btn-outline" onClick={() => navigate(`/planner/map?destination=${encodeURIComponent(tripInfo.destination)}`)}><MapPin size={16} /> Tự lập lịch trình</button><button className="btn btn-primary" disabled={loading}>{loading ? <Loader2 size={16} className="animate-spin" /> : <Wand2 size={16} />} {loading ? 'Đang lấy địa điểm và lập lịch…' : 'Tạo lịch trình'} <ChevronRight size={16} /></button></footer>
+                <footer className="wizard-setup-footer"><button type="button" className="btn btn-outline" onClick={() => navigate(`/planner/map?destination=${encodeURIComponent(tripInfo.destination)}`)}><MapPin size={16} />{t(" Tự lập lịch trình", " Plan manually")}</button><button className="btn btn-primary" disabled={loading}>{loading ? <Loader2 size={16} className="animate-spin" /> : <Wand2 size={16} />} {loading ? t('Đang lấy địa điểm và lập lịch…', "Finding places and building your itinerary…") : t('Tạo lịch trình', "Create itinerary")} <ChevronRight size={16} /></button></footer>
               </form>
             </motion.div>
           )}
@@ -581,7 +592,7 @@ const PlannerWizard = () => {
               />
               <div className="wizard-nav-buttons">
                 <button onClick={() => setStep(1)} className="btn btn-outline wizard-back-btn">
-                  <ChevronLeft size={18} /> Quay lại
+                  <ChevronLeft size={18} />{t(" Quay lại", " Back")}
                 </button>
                 <button
                   onClick={handleNextToStep3}
@@ -589,9 +600,9 @@ const PlannerWizard = () => {
                   className="btn btn-primary wizard-next-btn"
                 >
                   {loading ? (
-                    <><Loader2 className="animate-spin" size={18} /> AI đang tạo lịch trình...</>
+                    <><Loader2 className="animate-spin" size={18} />{t(" AI đang tạo lịch trình...", " AI is building your itinerary…")}</>
                   ) : (
-                    <>Tạo lại lịch trình <ChevronRight size={18} /></>
+                    <>{t("Tạo lại lịch trình ", "Regenerate itinerary ")}<ChevronRight size={18} /></>
                   )}
                 </button>
               </div>
@@ -607,6 +618,7 @@ const PlannerWizard = () => {
               className="wizard-step-content"
             >
               {planNotice && <p role="status" className="card" style={{ padding: '1rem', marginBottom: '1rem' }}>{planNotice}</p>}
+              {currentPlan?.warnings?.some(warning => !warning.location || warning.longTravel) && <section className="card" style={{ padding: '1rem', marginBottom: '1rem' }} role="alert"><strong>{t("Lịch trình cần bạn xác nhận", "Review your itinerary")}</strong>{currentPlan.warnings.filter(warning => !warning.location || warning.longTravel).map((warning, index) => {
               {visiblePlanWarnings.length > 0 && <section className="card" style={{ padding: '1rem', marginBottom: '1rem' }} role="alert"><strong>Lịch trình cần bạn xác nhận</strong>{visiblePlanWarnings.map((warning, index) => {
                 if (warning.longTravel && acknowledgedLongTravel.has(warningKey(warning))) return null;
                 const dayItems = currentPlan.days?.find(day => Number(day.dayNumber) === Number(warning.day))?.items || [];
@@ -616,27 +628,27 @@ const PlannerWizard = () => {
                   return warning.locationId != null ? String(itemId) === String(warning.locationId) : itemName === warning.location;
                 });
                 return <div key={`${warning.day}-${index}`} style={{ marginTop: '.65rem' }}>
-                  <p style={{ margin: 0 }}><strong>{warning.longTravel ? 'Cảnh báo thời gian di chuyển quá dài:' : `Ngày ${warning.day || 'toàn chuyến'}${warning.location ? ` · ${warning.location}` : ''}:`}</strong> {warning.reason}. {warning.longTravel && warning.suggestedTransport ? `Gợi ý: cân nhắc ${warning.suggestedTransport === 'flight' ? 'máy bay' : warning.suggestedTransport === 'train' ? 'tàu hỏa' : warning.suggestedTransport}.` : `Gợi ý: ${warning.suggestions?.join(' · ') || ''}`}</p>
+                  <p style={{ margin: 0 }}><strong>{warning.longTravel ? t('Cảnh báo thời gian di chuyển quá dài:', 'Travel time exceeds the recommended limit:') : <>{warning.day ? t(`Ngày ${warning.day}`, `Day ${warning.day}`) : t('Toàn chuyến', 'Full trip')}{warning.location ? ` · ${warning.location}` : ''}:</>}</strong> {warning.reason}. {warning.longTravel && warning.suggestedTransport ? <>{t('Gợi ý: cân nhắc ', 'Consider traveling by ')}{warning.suggestedTransport === 'flight' ? t('máy bay', 'plane') : warning.suggestedTransport === 'train' ? t('tàu hỏa', 'train') : warning.suggestedTransport}.</> : t(`Gợi ý: ${warning.suggestions?.join(' · ') || ''}`, `Tip: ${warning.suggestions?.join(' · ') || ''}`)}</p>
                   {warning.longTravel && <div className="wizard-nav-buttons" style={{ justifyContent: 'flex-start', marginTop: '.5rem' }}>
-                    <button type="button" className="btn btn-outline" onClick={() => handleLongTravelAction(warning, 'change_dates')}>Đổi ngày</button>
-                    <button type="button" className="btn btn-outline" onClick={() => handleLongTravelAction(warning, 'change_locations')}>Đổi địa điểm</button>
-                    <button type="button" className="btn btn-outline" onClick={() => handleLongTravelAction(warning, 'continue')}>Tiếp tục</button>
-                    <button type="button" className="btn btn-outline" onClick={() => handleLongTravelAction(warning, 'cancel')}>Hủy tạo lịch</button>
+                    <button type="button" className="btn btn-outline" onClick={() => handleLongTravelAction(warning, 'change_dates')}>{t("Đổi ngày", "Change dates")}</button>
+                    <button type="button" className="btn btn-outline" onClick={() => handleLongTravelAction(warning, 'change_locations')}>{t("Đổi địa điểm", "Change destination")}</button>
+                    <button type="button" className="btn btn-outline" onClick={() => handleLongTravelAction(warning, 'continue')}>{t("Tiếp tục", "Continue")}</button>
+                    <button type="button" className="btn btn-outline" onClick={() => handleLongTravelAction(warning, 'cancel')}>{t("Hủy tạo lịch", "Cancel planning")}</button>
                   </div>}
                   {affectedItem && <div className="wizard-nav-buttons" style={{ justifyContent: 'flex-start', marginTop: '.5rem' }}>
-                    <button type="button" className="btn btn-outline" disabled={adjustmentLoading} onClick={() => previewWarningAdjustment(warning, 'remove_item')}>{adjustmentLoading ? 'Đang tính…' : 'Xem trước bỏ điểm này'}</button>
-                    {Number(warning.day) < currentPlan.days.length && <button type="button" className="btn btn-outline" disabled={adjustmentLoading} onClick={() => previewWarningAdjustment(warning, 'move_item_next_day')}>Xem trước chuyển sang ngày sau</button>}
+                    <button type="button" className="btn btn-outline" disabled={adjustmentLoading} onClick={() => previewWarningAdjustment(warning, 'remove_item')}>{adjustmentLoading ? t('Đang tính…', "Calculating…") : t('Xem trước bỏ điểm này', "Preview removal")}</button>
+                    {Number(warning.day) < currentPlan.days.length && <button type="button" className="btn btn-outline" disabled={adjustmentLoading} onClick={() => previewWarningAdjustment(warning, 'move_item_next_day')}>{t("Xem trước chuyển sang ngày sau", "Preview moving to the next day")}</button>}
                   </div>}
-                  {!affectedItem && !warning.day && warning.reason.toLowerCase().includes('vượt ngân sách') && <ul aria-label="Chọn điểm để xem trước điều chỉnh chi phí">{currentPlan.days.flatMap(day => day.items.filter(item => !isAccommodationStop(item)).map(item => ({ day, item }))).map(({ day, item }, itemIndex) => <li key={`${day.dayNumber}-${itemIndex}`}>Ngày {day.dayNumber} · {stopName(item)} <button type="button" className="btn btn-outline" disabled={adjustmentLoading} onClick={() => previewWarningAdjustment({ ...warning, day: day.dayNumber, locationId: item.locationId || item.location?.id || null, location: stopName(item) }, 'remove_item')}>Xem trước bỏ điểm này</button></li>)}</ul>}
+                  {!affectedItem && !warning.day && warning.reason.toLowerCase().includes(t('vượt ngân sách', "Over budget")) && <ul aria-label={t("Chọn điểm để xem trước điều chỉnh chi phí", "Choose a stop to preview a budget adjustment")}>{currentPlan.days.flatMap(day => day.items.filter(item => !isAccommodationStop(item)).map(item => ({ day, item }))).map(({ day, item }, itemIndex) => <li key={`${day.dayNumber}-${itemIndex}`}>{t("Ngày ", "Day ")}{day.dayNumber} · {stopName(item)} <button type="button" className="btn btn-outline" disabled={adjustmentLoading} onClick={() => previewWarningAdjustment({ ...warning, day: day.dayNumber, locationId: item.locationId || item.location?.id || null, location: stopName(item) }, 'remove_item')}>{t("Xem trước bỏ điểm này", "Preview removal")}</button></li>)}</ul>}
                 </div>;
               })}</section>}
-              {pendingAdjustment && <section className="card" style={{ padding: '1rem', marginBottom: '1rem', border: '1px solid #d7a66b' }} aria-label="Xem trước phương án điều chỉnh">
-                <strong>Xem trước phương án</strong>
-                <p>{pendingAdjustment.action === 'remove_item' ? `Bỏ “${pendingAdjustment.itemName}” khỏi lịch trình.` : `Chuyển “${pendingAdjustment.itemName}” sang ngày ${Number(pendingAdjustment.warning.day) + 1}.`} Lịch trình, thời gian di chuyển, chi phí và cảnh báo đã được tính lại.</p>
-                <p>{pendingAdjustment.plan.days.map(day => `Ngày ${day.dayNumber}: ${day.items.filter(item => !isAccommodationStop(item)).length} điểm hoạt động`).join(' · ')} · {pendingAdjustment.plan.warnings.length} cảnh báo · {pendingAdjustment.plan.costSummary?.total == null ? 'Tổng chi phí chưa xác định đủ' : `Tổng dự kiến ${Number(pendingAdjustment.plan.costSummary.total).toLocaleString('vi-VN')} VNĐ`}</p>
-                <div className="wizard-nav-buttons" style={{ justifyContent: 'flex-start' }}><button type="button" className="btn btn-primary" onClick={applyWarningAdjustment}>Áp dụng phương án</button><button type="button" className="btn btn-outline" onClick={() => setPendingAdjustment(null)}>Giữ lịch hiện tại</button></div>
+              {pendingAdjustment && <section className="card" style={{ padding: '1rem', marginBottom: '1rem', border: '1px solid #d7a66b' }} aria-label={t("Xem trước phương án điều chỉnh", "Preview adjustment")}>
+                <strong>{t("Xem trước phương án", "Preview adjustment")}</strong>
+                <p>{pendingAdjustment.action === 'remove_item' ? t(`Bỏ “${pendingAdjustment.itemName}” khỏi lịch trình.`, `Remove “${pendingAdjustment.itemName}” from the itinerary.`) : t(`Chuyển “${pendingAdjustment.itemName}” sang ngày ${Number(pendingAdjustment.warning.day) + 1}.`, `Move “${pendingAdjustment.itemName}” to day ${Number(pendingAdjustment.warning.day) + 1}.`)}{t(" Lịch trình, thời gian di chuyển, chi phí và cảnh báo đã được tính lại.", " The preview includes updated travel times, costs, and warnings.")}</p>
+                <p>{pendingAdjustment.plan.days.map(day => t(`Ngày ${day.dayNumber}: ${day.items.filter(item => !isAccommodationStop(item)).length} điểm hoạt động`, `Day ${day.dayNumber}: ${day.items.filter(item => !isAccommodationStop(item)).length} activities`)).join(' · ')} · {pendingAdjustment.plan.warnings.length}{t(" cảnh báo · ", " warnings · ")}{pendingAdjustment.plan.costSummary?.total == null ? t('Tổng chi phí chưa xác định đủ', "The total cost is still unknown") : t(`Tổng dự kiến ${Number(pendingAdjustment.plan.costSummary.total).toLocaleString('vi-VN')} VNĐ`, `Estimated total: ${Number(pendingAdjustment.plan.costSummary.total).toLocaleString('vi-VN')} VND`)}</p>
+                <div className="wizard-nav-buttons" style={{ justifyContent: 'flex-start' }}><button type="button" className="btn btn-primary" onClick={applyWarningAdjustment}>{t("Áp dụng phương án", "Apply adjustment")}</button><button type="button" className="btn btn-outline" onClick={() => setPendingAdjustment(null)}>{t("Giữ lịch hiện tại", "Keep current itinerary")}</button></div>
               </section>}
-              <details className="wizard-trip-advice"><summary>Gợi ý di chuyển, lưu trú & chuẩn bị</summary><AiPlanOverview plan={currentPlan} budget={getEffectiveBudget()} showCosts={false} /></details>
+              <details className="wizard-trip-advice"><summary>{t("Gợi ý di chuyển, lưu trú & chuẩn bị", "Transport, lodging, and packing tips")}</summary><AiPlanOverview plan={currentPlan} budget={getEffectiveBudget()} showCosts={false} /></details>
               <TimelineEditor
                 key={scope}
                 plan={currentPlan}
@@ -657,18 +669,18 @@ const PlannerWizard = () => {
               />
               <section className="card planner-revision-panel" aria-labelledby="planner-revision-heading">
                 <div className="planner-revision-panel-copy">
-                  <span className="planner-section-kicker">Điều chỉnh bằng AI</span>
-                  <h3 id="planner-revision-heading">Lập kế hoạch lại theo nhu cầu mới</h3>
-                  <p>Giữ lại điểm yêu thích, bỏ điểm không phù hợp hoặc tìm lựa chọn tương tự. Bạn cũng có thể mô tả mong muốn mới.</p>
+                  <span className="planner-section-kicker">{t("Điều chỉnh bằng AI", "Adjust with AI")}</span>
+                  <h3 id="planner-revision-heading">{t("Lập kế hoạch lại theo nhu cầu mới", "Revise your itinerary")}</h3>
+                  <p>{t("Giữ lại điểm yêu thích, bỏ điểm không phù hợp hoặc tìm lựa chọn tương tự. Bạn cũng có thể mô tả mong muốn mới.", "Keep the stops you like, remove others, or find similar places. You can also describe what you’d like to change.")}</p>
                 </div>
-                <button type="button" className="btn btn-primary planner-revision-trigger" onClick={openRevision}><Wand2 size={16} /> Lập kế hoạch lại</button>
+                <button type="button" className="btn btn-primary planner-revision-trigger" onClick={openRevision}><Wand2 size={16} />{t(" Lập kế hoạch lại", " Revise itinerary")}</button>
               </section>
               <div className="wizard-nav-buttons">
                 <button onClick={() => setStep(2)} className="btn btn-outline wizard-back-btn">
-                  <ChevronLeft size={18} /> Chỉnh danh sách địa điểm
+                  <ChevronLeft size={18} />{t(" Chỉnh danh sách địa điểm", " Edit places")}
                 </button>
                 <button onClick={() => setShowEditTripInfo(true)} className="btn btn-outline">
-                  Sửa thông tin
+                  {t("Sửa thông tin", "Edit trip details")}
                 </button>
                 <button
                   onClick={() => handleSave(currentPlan)}
@@ -676,9 +688,9 @@ const PlannerWizard = () => {
                   className="btn btn-primary wizard-save-btn"
                 >
                   {saving ? (
-                    <><Loader2 className="animate-spin" size={18} /> Đang lưu...</>
+                    <><Loader2 className="animate-spin" size={18} />{t(" Đang lưu...", " Saving…")}</>
                   ) : (
-                    <><Save size={18} /> Lưu kế hoạch</>
+                    <><Save size={18} />{t(" Lưu kế hoạch", " Save itinerary")}</>
                   )}
                 </button>
               </div>
@@ -686,10 +698,14 @@ const PlannerWizard = () => {
               <AnimatePresence>
                 {showRevision && <div className="trip-details-modal-overlay planner-revision-overlay" role="dialog" aria-modal="true" aria-labelledby="planner-revision-modal-title">
                   <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} className="card trip-details-modal-card planner-revision-modal" tabIndex={-1}>
-                    <div className="trip-details-modal-header"><div><span className="planner-section-kicker">Bản xem trước</span><h2 id="planner-revision-modal-title" className="trip-details-modal-title">Lập kế hoạch lại</h2></div><button ref={revisionCloseRef} type="button" onClick={() => setShowRevision(false)} className="trip-details-modal-close" aria-label="Đóng cửa sổ lập kế hoạch lại">×</button></div>
+                    <div className="trip-details-modal-header"><div><span className="planner-section-kicker">{t("Bản xem trước", "Preview")}</span><h2 id="planner-revision-modal-title" className="trip-details-modal-title">{t("Lập kế hoạch lại", "Revise itinerary")}</h2></div><button ref={revisionCloseRef} type="button" onClick={() => setShowRevision(false)} className="trip-details-modal-close" aria-label={t("Đóng cửa sổ lập kế hoạch lại", "Close itinerary revision")}>×</button></div>
                     <div className="trip-details-modal-body planner-revision-modal-body">
                       <div className="planner-revision-main">
                         <div className="planner-revision-list-column">
+                          <p className="planner-revision-intro">{t("Chọn trạng thái cho từng điểm dừng. Những lựa chọn này chỉ dùng để tạo bản xem trước.", "Choose an option for each stop to preview your changes.")}</p>
+                          <div className="revision-day-filter" role="group" aria-label={t("Lọc điểm dừng theo ngày", "Filter stops by day")}>
+                            <button type="button" className={revisionDay === 'all' ? 'active' : ''} aria-pressed={revisionDay === 'all'} onClick={() => { setRevisionDay('all'); setRevisionFocusedLocation(null); }}>{t("Tất cả", "All")}</button>
+                            {revisionDays.map(day => <button type="button" key={day} className={Number(revisionDay) === day ? 'active' : ''} aria-pressed={Number(revisionDay) === day} onClick={() => { setRevisionDay(day); const firstEntry = revisionEntries.find(entry => Number(entry.day) === day); if (firstEntry) focusRevisionEntry(firstEntry); }}>{t(`Ngày ${day}`, `Day ${day}`)}</button>)}
                           <p className="planner-revision-intro">Yêu cầu hiện tại: <strong>{currentPlan?.region || tripInfo.destination}</strong>. Chọn điểm dừng và cập nhật địa điểm hoặc mô tả; bản cũ chỉ thay đổi sau khi bạn áp dụng bản xem trước.</p>
                           <label className="wizard-label" htmlFor="revision-destination"><span>Địa điểm mới</span><small>Giữ nguyên nếu không đổi</small></label>
                           <input id="revision-destination" className="wizard-input" value={tripInfo.destination} onChange={event => { setTripInfo(previous => ({ ...previous, destination: event.target.value })); setRevisionPreview(null); }} placeholder="Ví dụ: Đà Nẵng" aria-describedby="revision-destination-help" />
@@ -698,23 +714,28 @@ const PlannerWizard = () => {
                             <button type="button" className={revisionDay === 'all' ? 'active' : ''} aria-pressed={revisionDay === 'all'} onClick={() => { setRevisionDay('all'); setRevisionFocusedLocation(null); }}>Tất cả</button>
                             {revisionDays.map(day => <button type="button" key={day} className={Number(revisionDay) === day ? 'active' : ''} aria-pressed={Number(revisionDay) === day} onClick={() => { setRevisionDay(day); const firstEntry = revisionEntries.find(entry => Number(entry.day) === day); if (firstEntry) focusRevisionEntry(firstEntry); }}>{`Ngày ${day}`}</button>)}
                           </div>
-                          <div className="revision-stop-list" aria-label="Danh sách điểm dừng hiện tại">{revisionEntries.length > 0 ? revisionEntries.map(entry => {
+                          <div className="revision-stop-list" aria-label={t("Danh sách điểm dừng hiện tại", "Current stops")}>{revisionEntries.length > 0 ? revisionEntries.map(entry => {
                             const details = entry.item?.location || entry.item || {};
                             const entryLocation = revisionMapLocation(entry.item, entry.day, revisionEntries.filter(item => Number(item.day) === Number(entry.day)).indexOf(entry) + 1);
                             const isOpen = revisionActiveKey === entry.uiKey;
-                            const suggestedDuration = typeof (details.suggestedDuration || entry.item?.durationMinutes) === 'number' ? `${details.suggestedDuration || entry.item.durationMinutes} phút` : (details.suggestedDuration || entry.item?.durationMinutes);
+                            const suggestedDuration = typeof (details.suggestedDuration || entry.item?.durationMinutes) === 'number' ? t(`${details.suggestedDuration || entry.item.durationMinutes} phút`, `${details.suggestedDuration || entry.item.durationMinutes} min`) : (details.suggestedDuration || entry.item?.durationMinutes);
                             return <div className={`revision-stop-row ${isOpen ? 'is-inspected' : ''}`} key={entry.uiKey} onMouseEnter={() => { setRevisionActiveKey(entry.uiKey); focusRevisionEntry(entry); }} onMouseLeave={() => setRevisionActiveKey(null)}>
                               <div className="revision-stop-info-wrap">
                                 <button type="button" className="revision-stop-info" aria-expanded={isOpen} onFocus={() => { setRevisionActiveKey(entry.uiKey); focusRevisionEntry(entry); }} onClick={() => { setRevisionActiveKey(current => current === entry.uiKey ? null : entry.uiKey); focusRevisionEntry(entry); }}>
-                                  <strong>{entry.name}</strong><small>Ngày {entry.day} · {entry.category}{hasCoordinates(entryLocation) ? ' · Có vị trí trên bản đồ' : ' · Chưa có tọa độ'}</small>
+                                  <strong>{entry.name}</strong><small>{t("Ngày ", "Day ")}{entry.day} · {entry.category}{hasCoordinates(entryLocation) ? t(' · Có vị trí trên bản đồ', "· On the map") : t(' · Chưa có tọa độ', "· No map coordinates")}</small>
                                 </button>
-                                {isOpen && <div className="revision-place-popover" role="dialog" aria-label={`Thông tin ${entry.name}`} onMouseEnter={() => setRevisionActiveKey(entry.uiKey)} onMouseLeave={() => setRevisionActiveKey(null)}>
+                                {isOpen && <div className="revision-place-popover" role="dialog" aria-label={t(`Thông tin ${entry.name}`, `About ${entry.name}`)} onMouseEnter={() => setRevisionActiveKey(entry.uiKey)} onMouseLeave={() => setRevisionActiveKey(null)}>
                                   {details.image && <img src={details.image} alt="" />}
-                                  <div className="revision-place-popover-content"><strong>{entry.name}</strong>{details.address && <span>{details.address}</span>}{details.category && <span>Loại: {details.category}</span>}{details.rating != null && <span>Đánh giá: {details.rating}{details.reviewCount != null ? ` · ${details.reviewCount} lượt đánh giá` : ''}</span>}{suggestedDuration && <span>Thời lượng gợi ý: {suggestedDuration}</span>}{details.description && <p>{details.description}</p>}</div>
+                                  <div className="revision-place-popover-content"><strong>{entry.name}</strong>{details.address && <span>{details.address}</span>}{details.category && <span>{t("Loại: ", "Category: ")}{details.category}</span>}{details.rating != null && <span>{t("Đánh giá: ", "Rating: ")}{details.rating}{details.reviewCount != null ? t(` · ${details.reviewCount} lượt đánh giá`, `· ${details.reviewCount} reviews`) : ''}</span>}{suggestedDuration && <span>{t("Thời lượng gợi ý: ", "Suggested duration: ")}{suggestedDuration}</span>}{details.description && <p>{details.description}</p>}</div>
                                 </div>}
                               </div>
-                              <div className="revision-stop-actions" role="group" aria-label={`Tùy chọn cho ${entry.name}`}>{[['keep', 'Giữ'], ['drop', 'Bỏ'], ['similar', 'Tương tự'], ['normal', 'Bình thường']].map(([value, label]) => <button type="button" key={value} className={revisionStates[entry.uiKey] === value ? 'active' : ''} aria-pressed={revisionStates[entry.uiKey] === value} onClick={() => { setRevisionStates(previous => ({ ...previous, [entry.uiKey]: value })); setRevisionPreview(null); }}>{label}</button>)}</div>
+                              <div className="revision-stop-actions" role="group" aria-label={t(`Tùy chọn cho ${entry.name}`, `Options for ${entry.name}`)}>{[['keep', t('Giữ', "Keep")], ['drop', t('Bỏ', "Remove")], ['similar', t('Tương tự', "Find similar")], ['normal', t('Bình thường', "No preference")]].map(([value, label]) => <button type="button" key={value} className={revisionStates[entry.uiKey] === value ? 'active' : ''} aria-pressed={revisionStates[entry.uiKey] === value} onClick={() => { setRevisionStates(previous => ({ ...previous, [entry.uiKey]: value })); setRevisionPreview(null); }}>{label}</button>)}</div>
                             </div>;
+                          }) : <p className="planner-revision-empty">{t("Kế hoạch hiện tại chưa có điểm dừng để điều chỉnh.", "There are no stops to revise.")}</p>}</div>
+                          <label className="wizard-label" htmlFor="revision-description"><span>{t("Mô tả nhu cầu mới", "Describe what to change")}</span><small>{t("Tùy chọn", "Optional")}</small></label>
+                          <textarea id="revision-description" className="wizard-input" rows={4} value={revisionDescription} onChange={event => { setRevisionDescription(event.target.value); setRevisionPreview(null); }} placeholder={t("Ví dụ: bỏ bảo tàng, ưu tiên quán ăn địa phương…", "For example, skip museums and prioritize local restaurants…")} />
+                          {revisionAddedLocations.length > 0 && <div className="revision-added-list" aria-label={t("Địa điểm thêm từ bản đồ", "Places added from the map")}><strong>{t("Địa điểm thêm từ bản đồ", "Places added from the map")}</strong>{revisionAddedLocations.map(location => <div className="revision-added-row" key={location.id}><span>{location.name}</span><button type="button" onClick={() => removeRevisionLocation(location.id)}>{t("Bỏ", "Remove")}</button></div>)}</div>}
+                          {revisionPreview && <div className="revision-preview-summary" aria-live="polite" aria-label={t("So sánh bản xem trước", "Compare preview")}><strong>{t("Thay đổi dự kiến", "Proposed changes")}</strong><div className="revision-preview-counts"><span className="is-kept">{t("Giữ ", "Keep ")}<b>{revisionPreview.diff.kept.length}</b></span><span className="is-added">{t("Thêm ", "Add ")}<b>{revisionPreview.diff.added.length}</b></span><span className="is-removed">{t("Bỏ ", "Remove ")}<b>{revisionPreview.diff.removed.length}</b></span></div>{revisionPreview.newPlan.warnings?.length > 0 && <p role="alert">{t("Có ", "There are ")}{revisionPreview.newPlan.warnings.length}{t(" cảnh báo cần điều chỉnh.", " warnings to review.")}</p>}</div>}
                           }) : <p className="planner-revision-empty">Kế hoạch hiện tại chưa có điểm dừng để điều chỉnh.</p>}</div>
                           <label className="wizard-label" htmlFor="revision-description"><span>Mô tả nhu cầu mới</span><small>Tùy chọn</small></label>
                           <textarea id="revision-description" className="wizard-input" rows={4} maxLength={2000} value={revisionDescription} onChange={event => { setRevisionDescription(event.target.value); setRevisionPreview(null); }} placeholder="Ví dụ: bỏ bảo tàng, ưu tiên quán ăn địa phương…" aria-describedby="revision-description-help" />
@@ -723,16 +744,16 @@ const PlannerWizard = () => {
                           {revisionPreview && <div className="revision-preview-summary" aria-live="polite" aria-label="So sánh bản xem trước"><strong>Thay đổi dự kiến</strong><div className="revision-preview-counts"><span className="is-kept">Giữ <b>{revisionPreview.diff.kept.length}</b></span><span className="is-added">Thêm <b>{revisionPreview.diff.added.length}</b></span><span className="is-removed">Bỏ <b>{revisionPreview.diff.removed.length}</b></span></div>{revisionPreview.newPlan.warnings?.length > 0 && <p role="alert">Có {revisionPreview.newPlan.warnings.length} cảnh báo cần điều chỉnh.</p>}</div>}
                         </div>
                         <section className="planner-revision-map-column" aria-labelledby="planner-revision-map-title">
-                          <div className="planner-revision-map-heading"><div><span className="planner-section-kicker">Đối chiếu vị trí</span><h3 id="planner-revision-map-title">Bản đồ hành trình</h3></div><span>{revisionDay === 'all' ? 'Toàn chuyến' : `Ngày ${revisionDay}`}</span></div>
-                          <div className="planner-revision-map-legend"><span><i className="legend-dot legend-dot-preview" />Bản xem trước</span>{revisionPreview && <span><i className="legend-dot legend-dot-current" />Hiện tại</span>}</div>
+                          <div className="planner-revision-map-heading"><div><span className="planner-section-kicker">{t("Đối chiếu vị trí", "Compare locations")}</span><h3 id="planner-revision-map-title">{t("Bản đồ hành trình", "Itinerary map")}</h3></div><span>{revisionDay === 'all' ? t('Toàn chuyến', "All days") : t(`Ngày ${revisionDay}`, `Day ${revisionDay}`)}</span></div>
+                          <div className="planner-revision-map-legend"><span><i className="legend-dot legend-dot-preview" />{t("Bản xem trước", "Preview")}</span>{revisionPreview && <span><i className="legend-dot legend-dot-current" />{t("Hiện tại", "Current")}</span>}</div>
                           <div className="planner-revision-map-canvas">
-                            {revisionLocationsWithCoordinates.length > 0 || revisionCurrentWithCoordinates.length > 0 ? <MapComponent selectedLocations={revisionLocationsWithCoordinates} comparisonLocations={revisionPreview ? revisionCurrentWithCoordinates : []} comparisonLabel="Kế hoạch hiện tại" startLocation={null} onLocationAdd={addRevisionLocation} addedLocationIds={revisionAddedLocations.map(location => location.id)} existingLocationIds={[...revisionExistingIds]} showRoute={revisionLocationsWithCoordinates.length > 1} numberMarkers searchContext={tripInfo.destination} focusedLocation={revisionFocusedLocation} /> : <div className="planner-revision-map-empty" role="status"><MapPin size={22} /><strong>Chưa có vị trí để hiển thị</strong><p>Điểm dừng thiếu tọa độ vẫn được giữ trong danh sách. Khi có vị trí hợp lệ, chúng sẽ xuất hiện trên bản đồ.</p></div>}
+                            {revisionLocationsWithCoordinates.length > 0 || revisionCurrentWithCoordinates.length > 0 ? <MapComponent selectedLocations={revisionLocationsWithCoordinates} comparisonLocations={revisionPreview ? revisionCurrentWithCoordinates : []} comparisonLabel={t("Kế hoạch hiện tại", "Current itinerary")} startLocation={null} onLocationAdd={addRevisionLocation} addedLocationIds={revisionAddedLocations.map(location => location.id)} existingLocationIds={[...revisionExistingIds]} showRoute={revisionLocationsWithCoordinates.length > 1} numberMarkers searchContext={tripInfo.destination} focusedLocation={revisionFocusedLocation} /> : <div className="planner-revision-map-empty" role="status"><MapPin size={22} /><strong>{t("Chưa có vị trí để hiển thị", "No locations to show")}</strong><p>{t("Điểm dừng thiếu tọa độ vẫn được giữ trong danh sách. Khi có vị trí hợp lệ, chúng sẽ xuất hiện trên bản đồ.", "Stops without coordinates stay on the itinerary. They appear on the map when coordinates are available.")}</p></div>}
                           </div>
-                          {revisionActiveEntry && !hasCoordinates(revisionMapLocation(revisionActiveEntry.item, revisionActiveEntry.day, 1)) && <p className="planner-revision-map-note">“{revisionActiveEntry.name}” chưa có tọa độ nên không được vẽ ghim.</p>}
+                          {revisionActiveEntry && !hasCoordinates(revisionMapLocation(revisionActiveEntry.item, revisionActiveEntry.day, 1)) && <p className="planner-revision-map-note">“{revisionActiveEntry.name}{t("” chưa có tọa độ nên không được vẽ ghim.", "” has no coordinates for a map pin.")}</p>}
                         </section>
                       </div>
                     </div>
-                    <div className="trip-details-modal-footer"><button type="button" onClick={() => setShowRevision(false)} className="btn btn-outline">Hủy</button>{revisionPreview ? <><button type="button" onClick={applyRevision} className="btn btn-primary">Áp dụng kế hoạch mới</button><button type="button" onClick={requestRevision} className="btn btn-outline" disabled={revisionLoading}>{revisionLoading ? 'Đang tạo…' : 'Tạo kế hoạch mới'}</button></> : <button type="button" onClick={requestRevision} className="btn btn-primary" disabled={revisionLoading}>{revisionLoading ? 'Đang tạo…' : 'Tạo kế hoạch mới'}</button>}</div>
+                    <div className="trip-details-modal-footer"><button type="button" onClick={() => setShowRevision(false)} className="btn btn-outline">{t("Hủy", "Cancel")}</button>{revisionPreview ? <><button type="button" onClick={applyRevision} className="btn btn-primary">{t("Áp dụng kế hoạch mới", "Apply new itinerary")}</button><button type="button" onClick={requestRevision} className="btn btn-outline" disabled={revisionLoading}>{revisionLoading ? t('Đang tạo…', "Creating…") : t('Tạo kế hoạch mới', "Create revised itinerary")}</button></> : <button type="button" onClick={requestRevision} className="btn btn-primary" disabled={revisionLoading}>{revisionLoading ? t('Đang tạo…', "Creating…") : t('Tạo kế hoạch mới', "Create revised itinerary")}</button>}</div>
                   </motion.div>
                 </div>}
                 {showEditTripInfo && (
@@ -744,34 +765,34 @@ const PlannerWizard = () => {
                       className="card trip-details-modal-card"
                     >
                       <div className="trip-details-modal-header">
-                        <h2 className="trip-details-modal-title">Sửa thông tin kế hoạch</h2>
+                        <h2 className="trip-details-modal-title">{t("Sửa thông tin kế hoạch", "Edit trip details")}</h2>
                         <button onClick={() => setShowEditTripInfo(false)} className="trip-details-modal-close">×</button>
                       </div>
                       <div className="trip-details-modal-body">
-                        <label className="wizard-label"><Tag size={16} /> Tên chuyến đi</label>
+                        <label className="wizard-label"><Tag size={16} />{t(" Tên chuyến đi", " Trip name")}</label>
                         <input className="wizard-input" value={tripInfo.name} onChange={(e) => setTripInfo((p) => ({ ...p, name: e.target.value }))} />
-                        <label className="wizard-label" style={{ marginTop: '0.75rem' }}><MapPin size={16} /> Địa điểm</label>
+                        <label className="wizard-label" style={{ marginTop: '0.75rem' }}><MapPin size={16} />{t(" Địa điểm", " Destination")}</label>
                         <input className="wizard-input" value={tripInfo.destination} onChange={(e) => setTripInfo((p) => ({ ...p, destination: e.target.value }))} />
                         <div className="wizard-field-row" style={{ marginTop: '0.75rem' }}>
                           <div className="wizard-field">
-                            <label className="wizard-label"><Calendar size={16} /> Ngày đi</label>
+                            <label className="wizard-label"><Calendar size={16} />{t(" Ngày đi", " Departure date")}</label>
                             <input type="date" className="wizard-input" min={localTodayIso()} value={tripInfo.startDate} onChange={(e) => { const startDate = e.target.value < localTodayIso() ? localTodayIso() : e.target.value; setTripInfo((p) => ({ ...p, startDate, endDate: p.endDate && p.endDate < startDate ? startDate : p.endDate })); }} />
                           </div>
                           <div className="wizard-field">
-                            <label className="wizard-label"><Calendar size={16} /> Ngày về</label>
+                            <label className="wizard-label"><Calendar size={16} />{t(" Ngày về", " Return date")}</label>
                             <input type="date" className="wizard-input" min={tripInfo.startDate || localTodayIso()} value={tripInfo.endDate} onChange={(e) => setTripInfo((p) => ({ ...p, endDate: e.target.value }))} />
                           </div>
                           <div className="wizard-field wizard-field-small">
-                            <label className="wizard-label">Số ngày</label>
+                            <label className="wizard-label">{t("Số ngày", "Days")}</label>
                             <input type="number" min="1" max="30" className="wizard-input" value={tripInfo.totalDays} onChange={(e) => setTripInfo((p) => ({ ...p, totalDays: Number(e.target.value) }))} />
                           </div>
                         </div>
-                        <label className="wizard-label" style={{ marginTop: '0.75rem' }}><DollarSign size={16} /> Tổng ngân sách cả chuyến đi (VNĐ)</label>
+                        <label className="wizard-label" style={{ marginTop: '0.75rem' }}><DollarSign size={16} />{t(" Tổng ngân sách cả chuyến đi (VNĐ)", " Total trip budget (VND)")}</label>
                         <input type="number" min="0" max="999999999999" className="wizard-input" value={tripInfo.budget} onChange={(e) => setTripInfo((p) => ({ ...p, budget: e.target.value }))} />
                       </div>
                       <div className="trip-details-modal-footer">
-                        <button onClick={() => setShowEditTripInfo(false)} className="btn btn-outline trip-details-modal-btn">Đóng</button>
-                        <button onClick={() => setShowEditTripInfo(false)} className="btn btn-primary trip-details-modal-btn trip-details-modal-btn-confirm">Lưu</button>
+                        <button onClick={() => setShowEditTripInfo(false)} className="btn btn-outline trip-details-modal-btn">{t("Đóng", "Close")}</button>
+                        <button onClick={() => setShowEditTripInfo(false)} className="btn btn-primary trip-details-modal-btn trip-details-modal-btn-confirm">{t("Lưu", "Save")}</button>
                       </div>
                     </motion.div>
                   </div>

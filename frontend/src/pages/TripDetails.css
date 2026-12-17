@@ -47,7 +47,7 @@
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  background-color: var(--forest);
+  background-color: var(--forest-fill);
 }
 
 .trip-details-hero-bg {
@@ -211,13 +211,13 @@
 }
 
 .trip-details-action-finish {
-  background: var(--secondary);
+  background: var(--secondary-fill);
   border-color: var(--secondary);
   color: #FFFFFF;
 }
 
 .trip-details-action-finish:hover {
-  background: var(--secondary-hover);
+  background: var(--secondary-fill-hover);
 }
 
 /* Inline Edit Info Form */
@@ -418,7 +418,7 @@
   gap: 1.5rem;
 }
 
-.trip-place-suggestion-box { padding: 1rem; background: var(--forest-soft); border: 1px solid #cbdacf; border-radius: var(--radius-md); }
+.trip-place-suggestion-box { padding: 1rem; background: var(--forest-soft); border: 1px solid light-dark(#cbdacf, var(--border-color)); border-radius: var(--radius-md); }
 .trip-place-suggestion-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: .75rem; margin-bottom: .75rem; }
 .trip-place-suggestion-heading strong { color: var(--forest); }
 .trip-place-suggestion-heading p { margin: .2rem 0 0; color: var(--text-muted); font-size: .84rem; }
@@ -507,7 +507,7 @@
 }
 
 .trip-details-day-tab.active {
-  background: var(--forest);
+  background: var(--forest-fill);
   border-color: var(--forest);
   color: #FFFFFF;
 }
@@ -546,7 +546,7 @@
 }
 
 .trip-details-day-tag {
-  background: var(--primary);
+  background: var(--primary-fill);
   color: #FFFFFF;
   font-size: 0.85rem;
   font-weight: 700;
@@ -661,7 +661,7 @@
 
 .trip-details-weather-trigger:hover,
 .trip-details-weather-trigger.active {
-  background: var(--primary);
+  background: var(--primary-fill);
   border-color: var(--primary);
   color: #FFFFFF;
 }
@@ -682,7 +682,7 @@
 
 .trip-details-schedule-conflict {
   margin: 0.4rem 0;
-  color: #9a3412;
+  color: light-dark(#9a3412, var(--accent-gold));
   font-size: 0.875rem;
 }
 
@@ -717,7 +717,7 @@
 
 .chip-travel {
   background: var(--accent-gold-soft);
-  color: #925C18;
+  color: light-dark(#925C18, var(--accent-gold));
 }
 
 /* Timeline Note Box */
@@ -940,7 +940,7 @@
 
 .trip-details-packing-progress-fill {
   height: 100%;
-  background: var(--primary);
+  background: var(--primary-fill);
   border-radius: var(--radius-full);
   transition: width 0.35s ease;
 }
@@ -1358,7 +1358,7 @@
 }
 .trip-stop-inputs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .trip-stop-inputs label { display: flex; flex-direction: column; gap: 5px; font-size: .78rem; color: var(--text-muted); }
-.trip-stop-inputs input, .trip-stop-note, .trip-draft-packing-form input { width: 100%; min-width: 0; padding: 8px; font: inherit; color: var(--text-main); border: 1px solid var(--border-color, #ddd); border-radius: 7px; background: var(--bg-card, #fff); }
+.trip-stop-inputs input, .trip-stop-note, .trip-draft-packing-form input { width: 100%; min-width: 0; padding: 8px; font: inherit; color: var(--text-main); border: 1px solid var(--border-color, #ddd); border-radius: 7px; background: var(--bg-card, light-dark(#fff, var(--bg-card))); }
 .trip-stop-note { margin-top: 10px; font-size: .85rem; }
 .trip-stop-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .trip-stop-actions .btn { padding: 5px 9px; font-size: .75rem; }

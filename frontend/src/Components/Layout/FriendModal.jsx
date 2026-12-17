@@ -1,3 +1,4 @@
+import { usePreferences } from '../../context/PreferencesContext';
 import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { Link } from 'react-router-dom';
@@ -9,8 +10,9 @@ import './FriendModal.css';
 const defaultAvatar = '/avatars/traveler.svg';
 
 function FriendProfileLink({ person, description, onClose }) {
+  const { t } = usePreferences();
   const name = person.name || person.fullName;
-  return <Link className="friend-item-info friend-profile-link" to={`/profile/${person.id}`} onClick={onClose} aria-label={`Xem hồ sơ ${name}`}>
+  return <Link className="friend-item-info friend-profile-link" to={`/profile/${person.id}`} onClick={onClose} aria-label={t(`Xem hồ sơ ${name}`, `View ${name}’s profile`)}>
     <img src={person.avatar || person.avatarUrl || defaultAvatar} alt="" className="friend-avatar"
       onError={event => { if (!event.currentTarget.src.endsWith(defaultAvatar)) event.currentTarget.src = defaultAvatar; }} />
     <div>
@@ -21,6 +23,7 @@ function FriendProfileLink({ person, description, onClose }) {
 }
 
 const FriendModal = ({ isOpen, onClose }) => {
+  const { t } = usePreferences();
   const [activeTab, setActiveTab] = useState('friends'); // friends, add, requests
   const [friends, setFriends] = useState([]);
   const [requests, setRequests] = useState([]);
@@ -79,22 +82,22 @@ const FriendModal = ({ isOpen, onClose }) => {
   const handleAddFriend = async (userId, name) => {
     try {
       await friendService.sendFriendRequest(userId);
-      pushNotification({ id: `add_${userId}`, title: "Thành công", message: `Đã gửi lời mời kết bạn đến ${name}` });
+      pushNotification({ id: `add_${userId}`, title: t("Thành công", "Success"), message: t(`Đã gửi lời mời kết bạn đến ${name}`, `Friend request sent to ${name}`) });
       // Update local state
       setSearchResults(prev => prev.map(u => String(u.id) === String(userId) ? { ...u, requestStatus: 'sent' } : u));
     } catch (error) {
-      pushNotification({ id: `err_${userId}`, title: "Lỗi", message: error.response?.data?.message || "Không thể gửi lời mời." });
+      pushNotification({ id: `err_${userId}`, title: t("Lỗi", "Error"), message: error.response?.data?.message || t("Không thể gửi lời mời.", "Could not send the request.") });
     }
   };
 
   const handleAcceptRequest = async (userId, name) => {
     try {
       await friendService.acceptFriendRequest(userId);
-      pushNotification({ id: `acc_${userId}`, title: "Thành công", message: `Đã chấp nhận kết bạn với ${name}` });
+      pushNotification({ id: `acc_${userId}`, title: t("Thành công", "Success"), message: t(`Đã chấp nhận kết bạn với ${name}`, `You and ${name} are now friends`) });
       loadData();
       setSearchResults(prev => prev.map(u => String(u.id) === String(userId) ? { ...u, isFriend: true, requestStatus: 'accepted' } : u));
     } catch (_error) {
-      pushNotification({ id: `err_${userId}`, title: "Lỗi", message: "Lỗi khi chấp nhận." });
+      pushNotification({ id: `err_${userId}`, title: t("Lỗi", "Error"), message: t("Lỗi khi chấp nhận.", "Could not accept the request.") });
     }
   };
 
@@ -109,7 +112,7 @@ const FriendModal = ({ isOpen, onClose }) => {
   };
 
   const handleRemoveFriend = async (userId) => {
-    if (window.confirm("Bạn có chắc muốn hủy kết bạn?")) {
+    if (window.confirm(t("Bạn có chắc muốn hủy kết bạn?", "Remove this friend?"))) {
       try {
         await friendService.removeFriend(userId);
         loadData();
@@ -131,20 +134,20 @@ const FriendModal = ({ isOpen, onClose }) => {
         className="friend-modal-card"
       >
         <div className="friend-modal-header">
-          <h2 className="friend-modal-title"><Users size={20} /> Bạn bè</h2>
+          <h2 className="friend-modal-title"><Users size={20} />{t(" Bạn bè", " Friends")}</h2>
           <button onClick={onClose} className="friend-modal-close"><X size={20} /></button>
         </div>
 
         <div className="friend-modal-body">
           <div className="friend-tabs">
             <button className={`friend-tab ${activeTab === 'friends' ? 'active' : ''}`} onClick={() => setActiveTab('friends')}>
-              Danh sách
+              {t("Danh sách", "Friends")}
             </button>
             <button className={`friend-tab ${activeTab === 'requests' ? 'active' : ''}`} onClick={() => setActiveTab('requests')}>
-              Lời mời {requests.length > 0 && <span className="friend-badge">{requests.length}</span>}
+              {t("Lời mời ", "Requests ")}{requests.length > 0 && <span className="friend-badge">{requests.length}</span>}
             </button>
             <button className={`friend-tab ${activeTab === 'add' ? 'active' : ''}`} onClick={() => setActiveTab('add')}>
-              Tìm bạn
+              {t("Tìm bạn", "Find friends")}
             </button>
           </div>
 
@@ -153,16 +156,16 @@ const FriendModal = ({ isOpen, onClose }) => {
               {loading ? (
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: 'var(--text-muted)', padding: '1rem' }}>
                   <Loader2 size={16} className="animate-spin" />
-                  <span>Đang tải danh sách bạn bè...</span>
+                  <span>{t("Đang tải danh sách bạn bè...", "Loading friends…")}</span>
                 </div>
               ) : friends.length === 0 ? (
-                <p style={{color: 'var(--text-muted)', padding: '1rem 0'}}>Bạn chưa có người bạn nào. Hãy chuyển sang tab "Tìm bạn" để kết nối!</p>
+                <p style={{color: 'var(--text-muted)', padding: '1rem 0'}}>{t("Bạn chưa có người bạn nào. Hãy chuyển sang tab \"Tìm bạn\" để kết nối!", "You haven’t added friends yet. Open “Find friends” to connect.")}</p>
               ) : (
                 friends.map(friend => (
                   <div key={friend.id} className="friend-item">
                     <FriendProfileLink person={friend} onClose={onClose} />
                     <div className="friend-actions">
-                      <button className="btn btn-outline friend-btn" onClick={() => handleRemoveFriend(friend.id)} title="Hủy kết bạn">
+                      <button className="btn btn-outline friend-btn" onClick={() => handleRemoveFriend(friend.id)} title={t("Hủy kết bạn", "Remove friend")}>
                         <Trash2 size={16} />
                       </button>
                     </div>
@@ -175,14 +178,14 @@ const FriendModal = ({ isOpen, onClose }) => {
           {activeTab === 'requests' && (
             <div className="friend-list">
               {requests.length === 0 ? (
-                <p style={{color: 'var(--text-muted)', padding: '1rem 0'}}>Không có lời mời nào.</p>
+                <p style={{color: 'var(--text-muted)', padding: '1rem 0'}}>{t("Không có lời mời nào.", "No requests.")}</p>
               ) : (
                 requests.map(req => (
                   <div key={req.id} className="friend-item">
-                    <FriendProfileLink person={req.user} description="Đã gửi lời mời cho bạn" onClose={onClose} />
+                    <FriendProfileLink person={req.user} description={t("Đã gửi lời mời cho bạn", "Sent you a friend request")} onClose={onClose} />
                     <div className="friend-actions">
                       <button className="btn btn-primary friend-btn" onClick={() => handleAcceptRequest(req.id, req.user.name || req.user.fullName)}>
-                        <Check size={16} /> Đồng ý
+                        <Check size={16} />{t(" Đồng ý", " Accept")}
                       </button>
                       <button className="btn btn-outline friend-btn" onClick={() => handleRejectRequest(req.id)}>
                         <X size={16} />
@@ -200,8 +203,8 @@ const FriendModal = ({ isOpen, onClose }) => {
                 <Search size={18} className="friend-search-icon" />
                 <input
                   type="text"
-                  aria-label="Tìm theo email hoặc tên"
-                  placeholder="Nhập email hoặc tên người dùng..."
+                  aria-label={t("Tìm theo email hoặc tên", "Find by email or name")}
+                  placeholder={t("Nhập email hoặc tên người dùng...", "Enter an email address or name…")}
                   className="friend-search-input"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
@@ -211,7 +214,7 @@ const FriendModal = ({ isOpen, onClose }) => {
 
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', margin: '0.5rem 0.25rem 0.25rem' }}>
                 <span style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-muted)', letterSpacing: '0.04em' }}>
-                  {searchQuery.trim() ? `KẾT QUẢ TÌM KIẾM (${searchResults.length})` : `GỢI Ý TÀI KHOẢN (${searchResults.length})`}
+                  {searchQuery.trim() ? t(`KẾT QUẢ TÌM KIẾM (${searchResults.length})`, `Search results (${searchResults.length})`) : t(`GỢI Ý TÀI KHOẢN (${searchResults.length})`, `Suggested accounts (${searchResults.length})`)}
                 </span>
               </div>
 
@@ -219,12 +222,12 @@ const FriendModal = ({ isOpen, onClose }) => {
                 {isSearchingUser ? (
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: 'var(--text-muted)', padding: '1rem' }}>
                     <Loader2 size={16} className="animate-spin" />
-                    <span>Đang tìm kiếm...</span>
+                    <span>{t("Đang tìm kiếm...", "Searching…")}</span>
                   </div>
                 ) : searchResults.length === 0 && searchQuery.trim().length >= 1 ? (
-                  <p style={{color: 'var(--text-muted)', padding: '1rem 0'}}>Không tìm thấy người dùng phù hợp với "{searchQuery.trim()}".</p>
+                  <p style={{color: 'var(--text-muted)', padding: '1rem 0'}}>{t("Không tìm thấy người dùng phù hợp với \"", "No users found matching \"")}{searchQuery.trim()}".</p>
                 ) : searchResults.length === 0 ? (
-                  <p style={{color: 'var(--text-muted)', padding: '1rem 0', fontSize: '0.9rem'}}>Chưa có người dùng nào khác trong hệ thống.</p>
+                  <p style={{color: 'var(--text-muted)', padding: '1rem 0', fontSize: '0.9rem'}}>{t("Chưa có người dùng nào khác trong hệ thống.", "There are no other users yet.")}</p>
                 ) : (
                   searchResults.map(user => (
                     <div key={user.id} className="friend-item">
@@ -232,17 +235,17 @@ const FriendModal = ({ isOpen, onClose }) => {
                       <div className="friend-actions">
                         {user.isFriend ? (
                           <span className="friend-email" style={{color: 'var(--primary)', display: 'inline-flex', alignItems: 'center', gap: '0.25rem'}}>
-                            <UserCheck size={16}/> Bạn bè
+                            <UserCheck size={16}/>{t(" Bạn bè", " Friends")}
                           </span>
                         ) : user.requestStatus === 'sent' ? (
-                          <span className="friend-email" style={{color: 'var(--text-muted)'}}>Đã gửi yêu cầu</span>
+                          <span className="friend-email" style={{color: 'var(--text-muted)'}}>{t("Đã gửi yêu cầu", "Request sent")}</span>
                         ) : user.requestStatus === 'received' ? (
                           <button className="btn btn-primary friend-btn" onClick={() => handleAcceptRequest(user.id, user.name || user.fullName)}>
-                            <Check size={16} /> Đồng ý
+                            <Check size={16} />{t(" Đồng ý", " Accept")}
                           </button>
                         ) : (
                           <button className="btn btn-outline friend-btn" onClick={() => handleAddFriend(user.id, user.name || user.fullName)}>
-                            <UserPlus size={16} /> Kết bạn
+                            <UserPlus size={16} />{t(" Kết bạn", " Add friend")}
                           </button>
                         )}
                       </div>

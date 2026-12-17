@@ -1,3 +1,4 @@
+import { usePreferences } from '../context/PreferencesContext';
 import React, { useEffect, useState } from 'react';
 import { useClearDraft, useDraft } from '../hooks/useDraft';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -26,6 +27,7 @@ const normalizeGallerySlides = (loc) => {
 };
 
 const AdminHotPlaceEdit = () => {
+  const { t } = usePreferences();
   const navigate = useNavigate();
   const { id } = useParams();
 
@@ -45,12 +47,12 @@ const AdminHotPlaceEdit = () => {
       const list = await adminService.getHotLocations();
       const found = (list || []).find((item) => String(item.id) === String(id));
       if (!found) {
-        setErrorMessage('Không tìm thấy địa điểm hot.');
+        setErrorMessage(t('Không tìm thấy địa điểm hot.', "Trending place not found."));
       } else {
         setSavedLocation(found);
       }
     } catch (error) {
-      setErrorMessage(error.response?.data?.message || 'Không thể tải dữ liệu địa điểm hot.');
+      setErrorMessage(error.response?.data?.message || t('Không thể tải dữ liệu địa điểm hot.', "Could not load the trending place."));
     } finally {
       setLoading(false);
     }
@@ -103,7 +105,7 @@ const AdminHotPlaceEdit = () => {
         gallerySlides
       }));
     } catch (error) {
-      setErrorMessage(error.response?.data?.message || 'Không thể tải ảnh lên.');
+      setErrorMessage(error.response?.data?.message || t('Không thể tải ảnh lên.', "Could not upload the image."));
     } finally {
       setUploading(false);
     }
@@ -163,7 +165,7 @@ const AdminHotPlaceEdit = () => {
       clearDraft();
       navigate('/admin/places');
     } catch (error) {
-      setErrorMessage(error.response?.data?.message || 'Không thể lưu thay đổi.');
+      setErrorMessage(error.response?.data?.message || t('Không thể lưu thay đổi.', "Could not save changes."));
     } finally {
       setSaving(false);
     }
@@ -174,16 +176,16 @@ const AdminHotPlaceEdit = () => {
       <div className="admin-container">
         <div className="admin-header">
           <div>
-            <h1 className="admin-title">Chỉnh sửa địa điểm hot</h1>
-            <p className="admin-subtitle">Cập nhật nội dung hiển thị cho điểm hot.</p>
+            <h1 className="admin-title">{t("Chỉnh sửa địa điểm hot", "Edit trending place")}</h1>
+            <p className="admin-subtitle">{t("Cập nhật nội dung hiển thị cho điểm hot.", "Update the details shown for this trending place.")}</p>
           </div>
           <button className="btn btn-outline" onClick={() => navigate('/admin/places')}>
-            <ArrowLeft size={16} /> Quay lại danh sách
+            <ArrowLeft size={16} />{t(" Quay lại danh sách", " Back to places")}
           </button>
         </div>
 
         {errorMessage && <div className="admin-error-message">{errorMessage}</div>}
-        {loading && <div className="admin-inline-status">Đang tải...</div>}
+        {loading && <div className="admin-inline-status">{t("Đang tải...", "Loading…")}</div>}
 
         {loc && (
           <div className="card admin-panel" style={{ display: 'grid', gap: '0.5rem' }}>
@@ -193,9 +195,9 @@ const AdminHotPlaceEdit = () => {
               alt={loc.name}
             />
             <input className="admin-input" value={loc.name || ''} onChange={(e) => updateLocal('name', e.target.value)} />
-            <textarea className="admin-textarea" value={loc.description || ''} onChange={(e) => updateLocal('description', e.target.value)} placeholder="Mô tả hiển thị" />
+            <textarea className="admin-textarea" value={loc.description || ''} onChange={(e) => updateLocal('description', e.target.value)} placeholder={t("Mô tả hiển thị", "Description")} />
             <label className="admin-file-picker">
-              <span>Chọn ảnh hiển thị</span>
+              <span>{t("Chọn ảnh hiển thị", "Choose an image")}</span>
               <input
                 type="file"
                 accept="image/*"
@@ -204,31 +206,31 @@ const AdminHotPlaceEdit = () => {
                 disabled={uploading}
               />
             </label>
-            {uploading && <div className="admin-inline-status">Đang tải ảnh...</div>}
+            {uploading && <div className="admin-inline-status">{t("Đang tải ảnh...", "Loading images…")}</div>}
             {normalizeGallerySlides(loc).length > 0 && (
               <div className="admin-location-gallery">
                 {normalizeGallerySlides(loc).map((slide, index) => (
                   <div className={`admin-gallery-item ${loc.imageUrl === slide.image ? 'active' : ''}`} key={`${loc.id}-${slide.image}-${index}`}>
-                    <button type="button" onClick={() => setCoverImage(slide.image)} title="Dùng làm ảnh bìa">
+                    <button type="button" onClick={() => setCoverImage(slide.image)} title={t("Dùng làm ảnh bìa", "Use as cover")}>
                       <img src={slide.image} alt="" />
                     </button>
                     <input
                       className="admin-gallery-name"
                       value={slide.name || ''}
                       onChange={(event) => updateGallerySlide(slide.image, 'name', event.target.value)}
-                      placeholder="Tên địa danh"
+                      placeholder={t("Tên địa danh", "Place name")}
                     />
-                    <button type="button" className="admin-gallery-remove" onClick={() => removeGalleryImage(slide.image)} title="Xóa ảnh">×</button>
+                    <button type="button" className="admin-gallery-remove" onClick={() => removeGalleryImage(slide.image)} title={t("Xóa ảnh", "Remove image")}>×</button>
                   </div>
                 ))}
               </div>
             )}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
-              <input className="admin-input" value={loc.category || ''} onChange={(e) => updateLocal('category', e.target.value)} placeholder="Loại" />
-              <input className="admin-input" value={loc.suggestedDuration || ''} onChange={(e) => updateLocal('suggestedDuration', e.target.value)} placeholder="Thời lượng" />
+              <input className="admin-input" value={loc.category || ''} onChange={(e) => updateLocal('category', e.target.value)} placeholder={t("Loại", "Type")} />
+              <input className="admin-input" value={loc.suggestedDuration || ''} onChange={(e) => updateLocal('suggestedDuration', e.target.value)} placeholder={t("Thời lượng", "Duration")} />
             </div>
-            <input className="admin-input" type="number" value={loc.estimatedCost || 0} onChange={(e) => updateLocal('estimatedCost', e.target.value)} placeholder="Chi phí" />
-            <input className="admin-input" value={loc.bestSeason || ''} onChange={(e) => updateLocal('bestSeason', e.target.value)} placeholder="Mùa đẹp" />
+            <input className="admin-input" type="number" value={loc.estimatedCost || 0} onChange={(e) => updateLocal('estimatedCost', e.target.value)} placeholder={t("Chi phí", "Cost")} />
+            <input className="admin-input" value={loc.bestSeason || ''} onChange={(e) => updateLocal('bestSeason', e.target.value)} placeholder={t("Mùa đẹp", "Best season")} />
             <div className="admin-vibe-tags">
               {preferenceEntries.map(([tag, info]) => (
                 <button
@@ -242,9 +244,9 @@ const AdminHotPlaceEdit = () => {
               ))}
             </div>
             <div className="admin-actions" style={{ justifyContent: 'flex-end', marginTop: '0.5rem' }}>
-              <button className="btn btn-outline" onClick={() => { clearDraft(); navigate('/admin/places'); }}>Hủy</button>
+              <button className="btn btn-outline" onClick={() => { clearDraft(); navigate('/admin/places'); }}>{t("Hủy", "Cancel")}</button>
               <button className="btn btn-primary" onClick={handleSave} disabled={saving || uploading}>
-                <Save size={16} /> {saving ? 'Đang lưu' : 'Lưu'}
+                <Save size={16} /> {saving ? t('Đang lưu', "Saving…") : t('Lưu', "Save")}
               </button>
             </div>
           </div>

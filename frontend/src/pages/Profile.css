@@ -55,7 +55,7 @@
 .profile-itinerary-overlay { position: absolute; inset: 8px 8px auto auto; z-index: 1; display: flex; gap: 6px; }
 .profile-itinerary-overlay:has(details[open]) { z-index: 3; }
 .profile-itinerary-overlay > button, .profile-itinerary-menu summary { display: flex; justify-content: center; align-items: center; gap: 6px; min-height: 44px; padding: 0 11px; border-radius: 6px; background: rgb(16 27 23 / 88%); color: white; font: inherit; font-weight: 600; cursor: pointer; }
-.profile-itinerary-overlay > button:hover, .profile-itinerary-menu summary:hover, .profile-itinerary-menu[open] summary { background: var(--forest); }
+.profile-itinerary-overlay > button:hover, .profile-itinerary-menu summary:hover, .profile-itinerary-menu[open] summary { background: var(--forest-fill); }
 .profile-itinerary-menu { position: relative; }
 .profile-itinerary-menu summary { width: 44px; padding: 0; list-style: none; }
 .profile-itinerary-menu summary::-webkit-details-marker { display: none; }
@@ -106,7 +106,7 @@
   overflow: hidden;
   border: 2px solid transparent;
   border-radius: 50%;
-  background: #fff;
+  background: light-dark(#fff, var(--bg-card));
   cursor: pointer;
 }
 
@@ -124,25 +124,25 @@
 .profile-logout-btn {
   justify-self: start;
   min-height: 44px;
-  color: #dc2626;
-  border-color: #fecaca;
+  color: light-dark(#dc2626, var(--accent-danger));
+  border-color: light-dark(#fecaca, var(--border-color));
 }
 
 .profile-settings-shell .switch { position: relative; display: grid; place-items: center; width: 46px; height: 44px; flex: 0 0 auto; }
 .plan-dialog .profile-settings-shell .switch input[type=checkbox] { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 .profile-settings-shell .switch span { position: relative; width: 46px; height: 26px; pointer-events: none; border-radius: 999px; background: #768079; }
-.profile-settings-shell .switch span::before { content: ''; position: absolute; width: 20px; height: 20px; left: 3px; top: 3px; border-radius: 50%; background: white; }
-.profile-settings-shell .switch input:checked + span { background: var(--forest); }
+.profile-settings-shell .switch span::before { content: ''; position: absolute; width: 20px; height: 20px; left: 3px; top: 3px; border-radius: 50%; background: light-dark(white, var(--bg-card)); }
+.profile-settings-shell .switch input:checked + span { background: var(--forest-fill); }
 .profile-settings-shell .switch input:checked + span::before { transform: translateX(20px); }
 .profile-settings-shell .switch input:focus-visible + span { outline: 2px solid var(--primary); outline-offset: 3px; }
 .profile-settings-shell .switch input:disabled + span { opacity: .6; }
 
 .profile-error {
-  border: 1px solid #fecaca;
+  border: 1px solid light-dark(#fecaca, var(--border-color));
   border-radius: 8px;
   padding: 0.85rem 1rem;
-  background: #fef2f2;
-  color: #991b1b;
+  background: light-dark(#fef2f2, var(--bg-subtle));
+  color: light-dark(#991b1b, var(--accent-danger));
   font-weight: 700;
 }
 

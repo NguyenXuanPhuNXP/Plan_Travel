@@ -1,4 +1,4 @@
-.trip-workspace-layout { padding: 20px; background: #f4f6f5; }
+.trip-workspace-layout { padding: 20px; background: light-dark(#f4f6f5, var(--bg-main)); }
 .layout-main.trip-workspace-layout { padding-bottom: 12px; }
 .trip-workspace {
   --radius-xs: 2px;
@@ -17,14 +17,14 @@
 }
 .trip-workspace .plan-dialog { border-radius: var(--radius-lg); }
 .trip-workspace .plan-dialog .plan-dialog-content :is(input, select, textarea) { border-radius: var(--radius-sm); }
-.trip-workspace .lucide { color: #252a2e; stroke: currentColor; }
+.trip-workspace .lucide { color: light-dark(#252a2e, var(--text-main)); stroke: currentColor; }
 .trip-workspace .btn-primary .lucide { color: inherit; }
 .trip-workspace .plan-editor .trip-budget h2 { font-size: 28px; margin: 0; }
 .trip-workspace .trip-budget-people input { width: 100px; flex-shrink: 0; }
-.trip-workspace .trip-budget [data-editor-section="members"] > summary { background: #f1f2f3; color: #252a2e; text-transform: none; }
+.trip-workspace .trip-budget [data-editor-section="members"] > summary { background: light-dark(#f1f2f3, var(--bg-subtle)); color: light-dark(#252a2e, var(--text-main)); text-transform: none; }
 .trip-workspace .trip-budget .plan-edit-field > span { text-transform: none; letter-spacing: normal; font-size: 14px; }
 .trip-info-more { margin: 20px 0; }
-.trip-info-more > summary { cursor: pointer; color: #5d666e; }
+.trip-info-more > summary { cursor: pointer; color: light-dark(#5d666e, var(--text-muted)); }
 .trip-info-more[open] > .plan-edit-grid { margin-top: 16px; }
 .layout-wrapper:has(.trip-workspace) .sidebar-cta-card { box-shadow: none; }
 .trip-workspace .trip-details-featured-hero {
@@ -125,15 +125,15 @@
 .trip-day-add > button:hover { background: var(--bg-subtle); }
 .trip-workspace .trip-details-hero-meta-item svg,
 .trip-workspace .trip-details-timeline-title svg, .trip-workspace .trip-details-map-title svg,
-.trip-workspace .trip-details-timeline-address svg { color: #252a2e; }
-.trip-workspace .trip-details-timeline-tags span, .trip-workspace .chip { background: #f1f2f3; border-color: #e4e6e8; color: #525a61; }
-.trip-workspace .trip-details-weather-trigger.active { background: #e6e8e9; color: #252a2e; border-color: #cdd1d4; }
+.trip-workspace .trip-details-timeline-address svg { color: light-dark(#252a2e, var(--text-main)); }
+.trip-workspace .trip-details-timeline-tags span, .trip-workspace .chip { background: light-dark(#f1f2f3, var(--bg-subtle)); border-color: light-dark(#e4e6e8, var(--border-color)); color: light-dark(#525a61, var(--text-muted)); }
+.trip-workspace .trip-details-weather-trigger.active { background: light-dark(#e6e8e9, var(--bg-subtle)); color: light-dark(#252a2e, var(--text-main)); border-color: light-dark(#cdd1d4, var(--border-color)); }
 .trip-workspace .trip-details-timeline-item.active { background: var(--bg-subtle); }
-.trip-workspace-locate { color: #30363b; }
-.trip-stop-delete { display: grid; place-items: center; flex-shrink: 0; width: 30px; height: 30px; border-radius: 50%; color: #68737d; }
-.trip-stop-delete:hover { background: #eceef0; }
+.trip-workspace-locate { color: light-dark(#30363b, var(--text-main)); }
+.trip-stop-delete { display: grid; place-items: center; flex-shrink: 0; width: 30px; height: 30px; border-radius: 50%; color: light-dark(#68737d, var(--text-muted)); }
+.trip-stop-delete:hover { background: light-dark(#eceef0, var(--bg-subtle)); }
 .trip-workspace button.trip-stop-name { text-align: left; overflow-wrap: anywhere; }
-.trip-workspace button.trip-workspace-stop-editor { text-align: left; color: #68737d; font-size: 13px; }
+.trip-workspace button.trip-workspace-stop-editor { text-align: left; color: light-dark(#68737d, var(--text-muted)); font-size: 13px; }
 .plan-dialog:has(.trip-place-search) .trip-place-search > ul { position: static; margin-top: 12px; }
 .trip-workspace .plan-dialog [data-editor-section="members"] { display: grid; }
 .trip-workspace-empty { display: grid; gap: 4px; padding: 4px 0; color: var(--text-muted); font-size: 0.875rem; }

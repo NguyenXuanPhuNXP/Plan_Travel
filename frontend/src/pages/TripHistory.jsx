@@ -1,3 +1,4 @@
+import { usePreferences } from '../context/PreferencesContext';
 import React, { useState, useEffect } from 'react';
 import { useDraft } from '../hooks/useDraft';
 import Layout from '../Components/Layout/Layout';
@@ -23,10 +24,11 @@ import { tripStatusLabel } from '../utils/tripStatus';
 import { destinationImage, handleImageError } from '../utils/destinationImages';
 
 const TripHistory = () => {
+  const { t, language, locale } = usePreferences();
   const safeFormatDate = (value) => {
     if (!value) return '--/--/----';
     const date = new Date(value);
-    return Number.isNaN(date.getTime()) ? '--/--/----' : format(date, 'dd/MM/yyyy');
+    return Number.isNaN(date.getTime()) ? '--/--/----' : format(date, language === 'en' ? 'MMM d, yyyy' : 'dd/MM/yyyy');
   };
   const { trips, deleteTrip, fetchTrips, loading, error } = useTrips();
   const { user } = useAuth();
@@ -34,9 +36,9 @@ const TripHistory = () => {
   const [searchQuery, setSearchQuery] = useDraft('trip:history', 'search', '');
   const [actionError, setActionError] = useState('');
   const handleDelete = async id => {
-    if (!window.confirm('Xóa kế hoạch này?')) return;
+    if (!window.confirm(t('Xóa kế hoạch này?', "Delete this itinerary?"))) return;
     try { await deleteTrip(id); }
-    catch (err) { setActionError(err.response?.data?.message || 'Không thể xóa kế hoạch.'); }
+    catch (err) { setActionError(err.response?.data?.message || t('Không thể xóa kế hoạch.', "Could not delete the itinerary.")); }
   };
 
   useEffect(() => {
@@ -61,11 +63,11 @@ const TripHistory = () => {
   };
 
   const tabs = [
-    { id: 'all', label: 'Tất cả', icon: TrendingUp },
-    { id: 'draft', label: 'Bản nháp', icon: Clock },
-    { id: 'generated', label: 'Sẵn sàng', icon: CalendarDays },
-    { id: 'completed', label: 'Hoàn thành', icon: CheckCircle2 },
-    { id: 'cancelled', label: 'Đã hủy', icon: Trash2 },
+    { id: 'all', label: t('Tất cả', "All"), icon: TrendingUp },
+    { id: 'draft', label: t('Bản nháp', "Draft"), icon: Clock },
+    { id: 'generated', label: t('Sẵn sàng', "Ready"), icon: CalendarDays },
+    { id: 'completed', label: t('Hoàn thành', "Completed"), icon: CheckCircle2 },
+    { id: 'cancelled', label: t('Đã hủy', "Canceled"), icon: Trash2 },
   ];
 
   return (
@@ -73,11 +75,11 @@ const TripHistory = () => {
       <div className="trip-history-container">
         <div className="trip-history-header">
           <div>
-            <h1 className="trip-history-title">Lịch sử chuyến đi</h1>
-            <p className="trip-history-subtitle">Quản lý và xem lại tất cả các hành trình của bạn.</p>
+            <h1 className="trip-history-title">{t("Lịch sử chuyến đi", "Trip history")}</h1>
+            <p className="trip-history-subtitle">{t("Quản lý và xem lại tất cả các hành trình của bạn.", "Manage and revisit your trips.")}</p>
           </div>
           <Link to="/planner" className="btn btn-primary">
-            Tạo kế hoạch mới
+            {t("Tạo kế hoạch mới", "Plan a new trip")}
           </Link>
         </div>
 
@@ -88,8 +90,8 @@ const TripHistory = () => {
             <Search size={18} className="trip-history-search-icon" />
             <input
               type="text"
-              placeholder="Tìm kiếm chuyến đi..."
-              aria-label="Tìm kiếm chuyến đi"
+              placeholder={t("Tìm kiếm chuyến đi...", "Search trips…")}
+              aria-label={t("Tìm kiếm chuyến đi", "Search trips")}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="trip-history-search-input"
@@ -117,14 +119,14 @@ const TripHistory = () => {
             {loading && trips.length === 0 ? (
               <div className="trip-history-empty" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem' }}>
                 <Loader2 className="animate-spin" size={20} />
-                <span>Đang tải danh sách chuyến đi...</span>
+                <span>{t("Đang tải danh sách chuyến đi...", "Loading trips…")}</span>
               </div>
             ) : filteredTrips.length > 0 ? filteredTrips.map((trip) => {
-              const tripTitle = trip.title || trip.name || 'Chuyến đi chưa đặt tên';
+              const tripTitle = trip.title || trip.name || t('Chuyến đi chưa đặt tên', "Untitled trip");
               const locations = Array.isArray(trip.locations) && trip.locations.length > 0
                 ? trip.locations
                 : (Array.isArray(trip.items) ? trip.items : []);
-              const firstLocName = (locations[0]?.name || locations[0]?.customName || 'Chưa có điểm').split(',')[0];
+              const firstLocName = (locations[0]?.name || locations[0]?.customName || t('Chưa có điểm', "No stops")).split(',')[0];
               const budgetVal = Number(trip.budget != null ? trip.budget : (trip.totalCost != null ? trip.totalCost : 0));
 
               const tripImage = destinationImage(trip.destination, locations[0]?.image || locations[0]?.imageUrl);
@@ -149,11 +151,11 @@ const TripHistory = () => {
                     className="trip-history-img-badge"
                     style={{ color: getStatusColor(trip.status) }}
                   >
-                    {tripStatusLabel(trip.status)}
+                    {tripStatusLabel(trip.status, language)}
                   </div>
                   {trip.owner && String(trip.owner.id) !== String(user?.id) && (
                     <div className="trip-history-badge-shared-float">
-                      Nhóm của {trip.owner.name}
+                      {t("Nhóm của ", "Group for ")}{trip.owner.name}
                     </div>
                   )}
                 </div>
@@ -161,7 +163,7 @@ const TripHistory = () => {
                 <div className="trip-history-content">
                   <div className="trip-history-card-header">
                     <h3 className="trip-history-card-title">{tripTitle}</h3>
-                    {String(trip.userId || trip.owner?.id) === String(user?.id) && <button onClick={() => handleDelete(trip.id)} className="trip-history-delete-btn" title="Xóa">
+                    {String(trip.userId || trip.owner?.id) === String(user?.id) && <button onClick={() => handleDelete(trip.id)} className="trip-history-delete-btn" title={t("Xóa", "Delete")}>
                       <Trash2 size={18} />
                     </button>}
                   </div>
@@ -173,20 +175,20 @@ const TripHistory = () => {
                     </div>
                     <div className="trip-history-meta-item">
                       <MapPin size={16} />
-                      <span>{locations.length} điểm đến · {firstLocName}...</span>
+                      <span>{locations.length}{t(" điểm đến · ", " destinations · ")}{firstLocName}...</span>
                     </div>
                   </div>
 
                   <div className="trip-history-footer">
                     <Link className="btn btn-outline" to={`/trip/${trip.id}#plan-editor-members`}>
-                      {String(trip.userId || trip.owner?.id) === String(user?.id) ? 'Thêm thành viên' : 'Thành viên'}
+                      {String(trip.userId || trip.owner?.id) === String(user?.id) ? t('Thêm thành viên', "Add members") : t('Thành viên', "Members")}
                     </Link>
                     <div className="trip-history-budget">
-                      <span>Ngân sách: </span>
-                      {budgetVal.toLocaleString()}đ
+                      <span>{t("Ngân sách: ", "Budget: ")}</span>
+                      {budgetVal.toLocaleString(locale)}{t("đ", " VND")}
                     </div>
                     <Link to={`/trip/${trip.id}`} className="trip-history-detail-link">
-                      Chi tiết <ChevronRight size={16} />
+                      {t("Chi tiết ", "Details ")}<ChevronRight size={16} />
                     </Link>
                   </div>
                 </div>
@@ -194,7 +196,7 @@ const TripHistory = () => {
             );
             }) : (
               <div className="trip-history-empty">
-                <p>Không tìm thấy chuyến đi nào khớp với lựa chọn.</p>
+                <p>{t("Không tìm thấy chuyến đi nào khớp với lựa chọn.", "No trips match your filters.")}</p>
               </div>
             )}
           </AnimatePresence>

@@ -40,8 +40,8 @@
 }
 
 .plan-edit-warning {
-  color: #9a3412;
-  background: #fff7ed;
+  color: light-dark(#9a3412, var(--accent-gold));
+  background: light-dark(#fff7ed, var(--accent-danger-soft));
   border-radius: var(--radius-sm);
   padding: 0.65rem;
 }

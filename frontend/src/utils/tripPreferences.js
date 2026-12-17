@@ -1,19 +1,30 @@
 import { normalizeDestination } from './vietnamDestinations.js';
 
 export const TRIP_PREFERENCES = [
-  ['beach', 'Biển'],
-  ['mountain', 'Núi rừng'],
-  ['food', 'Ẩm thực'],
-  ['culture', 'Văn hóa'],
-  ['nature', 'Thiên nhiên'],
-  ['shopping', 'Mua sắm'],
-  ['nightlife', 'Về đêm'],
-  ['adventure', 'Mạo hiểm'],
-  ['relax', 'Nghỉ dưỡng'],
-  ['photography', 'Chụp ảnh'],
+  ['beach', 'Biển', 'Beach'],
+  ['mountain', 'Núi rừng', 'Mountains'],
+  ['food', 'Ẩm thực', 'Food'],
+  ['culture', 'Văn hóa', 'Culture'],
+  ['nature', 'Thiên nhiên', 'Nature'],
+  ['shopping', 'Mua sắm', 'Shopping'],
+  ['nightlife', 'Về đêm', 'Nightlife'],
+  ['adventure', 'Mạo hiểm', 'Adventure'],
+  ['relax', 'Nghỉ dưỡng', 'Relaxation'],
+  ['photography', 'Chụp ảnh', 'Photography'],
 ];
 
-export const tripPreferenceLabel = value => TRIP_PREFERENCES.find(([code]) => code === value)?.[1] ?? value;
+export const tripPreferenceLabel = (value, language) => TRIP_PREFERENCES.find(([code]) => code === value)?.[language === 'en' ? 2 : 1] ?? value;
+
+export const TRIP_TRANSPORT = [
+  ['flight', 'Máy bay', 'Flight'],
+  ['coach', 'Xe khách', 'Coach'],
+  ['train', 'Tàu hỏa', 'Train'],
+  ['motorbike', 'Xe máy', 'Motorbike'],
+  ['car', 'Ô tô', 'Car'],
+  ['other', 'Đi bộ / Khác', 'Walking / Other'],
+];
+
+export const tripTransportLabel = (value, language) => TRIP_TRANSPORT.find(([code]) => code === value)?.[language === 'en' ? 2 : 1] ?? value;
 
 export function normalizeTripPreferences(preferences) {
   const values = Array.isArray(preferences) ? preferences : typeof preferences === 'string' ? preferences.split(',') : [];

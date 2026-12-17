@@ -1,4 +1,4 @@
-﻿.business-overview {
+.business-overview {
   display: grid;
   gap: 1.5rem;
 }
@@ -24,7 +24,7 @@
 .business-overview-property {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  background: var(--forest);
+  background: light-dark(var(--forest-fill), var(--bg-subtle));
   color: var(--text-inverse);
   border-radius: var(--radius-lg);
   overflow: hidden;
@@ -51,7 +51,7 @@
 
 .business-overview-property p {
   max-width: 54ch;
-  color: var(--forest-soft);
+  color: light-dark(var(--forest-soft), var(--text-muted));
 }
 
 .business-overview-status,
@@ -94,7 +94,7 @@
 }
 
 .business-overview-actions .btn-outline:hover {
-  background: var(--forest-hover);
+  background: light-dark(var(--forest-fill-hover), var(--bg-card));
 }
 
 .business-overview-actions a:focus-visible {

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState, useRef, useImperativeHandle, useMemo } from 'react';
+import { usePreferences } from '../context/PreferencesContext';
+import { useCallback, useEffect, useEffectEvent, useState, useRef, useImperativeHandle, useMemo } from 'react';
 import { useClearDraft, useDraft } from '../hooks/useDraft';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, ArrowDown, ArrowUp, Check, Loader2, Plus, Save, Search, Trash2, X } from 'lucide-react';
@@ -15,19 +16,21 @@ import { createPlanDraft, planPayload } from '../utils/planDraft';
 import { TRIP_PREFERENCES, tripPreferenceLabel } from '../utils/tripPreferences';
 import './TripEdit.css';
 
-const TABS = [['general', 'Thông tin'], ['schedule', 'Lịch trình'], ['costs', 'Ngân sách'], ['packing', 'Đồ mang theo']];
+const TABS = [['general', 'Thông tin', 'Trip details'], ['schedule', 'Lịch trình', 'Itinerary'], ['costs', 'Ngân sách', 'Budget'], ['packing', 'Đồ mang theo', 'Packing list']];
 const newKey = () => crypto.randomUUID();
 function Field({ label, children }) { return <label className="plan-edit-field"><span>{label}</span>{children}</label>; }
 
 function EditorFrame({ embedded, children }) { return embedded ? <>{children}</> : <Layout>{children}</Layout>; }
 function EditorSection({ embedded, section, visible, children }) {
-  if (section === 'general') return embedded || visible ? <section id="plan-editor-general" data-editor-section="general"><h2>Thông tin chuyến đi</h2>{children}</section> : null;
+  const { t } = usePreferences();
+  if (section === 'general') return embedded || visible ? <section id="plan-editor-general" data-editor-section="general"><h2>{t("Thông tin chuyến đi", "Trip details")}</h2>{children}</section> : null;
   if (section === 'members') return <section data-editor-section="members">{children}</section>;
   if (embedded) return <section id={`plan-editor-${section}`} data-editor-section={section}>{children}</section>;
   return visible ? <>{children}</> : null;
 }
 
 export default function TripEdit({ embedded = false, onSaved, onCancel, onDraftChange, editorRef }) {
+  const { t, language } = usePreferences();
   const rootRef = useRef(null);
   const preferenceTagsRef = useRef(null);
   const bindPreferenceTags = useCallback(tags => {
@@ -75,12 +78,13 @@ export default function TripEdit({ embedded = false, onSaved, onCancel, onDraftC
   const [friendId, setFriendId] = useDraft(scope, 'friendId', '');
   const isOwner = String(trip?.userId) === String(user?.id);
   const canEdit = isOwner || trip?.collaborators?.some(member => String(member.userId) === String(user?.id) && member.permission === 'edit');
+  const reportLoadError = useEffectEvent(err => setError(err.response?.data?.message || t('Không thể tải kế hoạch.', 'Could not load the itinerary.')));
 
   useEffect(() => {
     let active = true;
     itineraryService.getById(id).then(data => {
       if (active) setTrip(data);
-    }).catch(err => { if (active) setError(err.response?.data?.message || 'Không thể tải kế hoạch.'); })
+    }).catch(err => { if (active) reportLoadError(err); })
       .finally(() => { if (active) setLoading(false); });
     itineraryService.getPackingCatalog().then(data => { if (active) setCatalog(data); }).catch(() => { });
     friendService.getFriends().then(data => { if (active) setFriends(data); }).catch(() => { });
@@ -100,7 +104,7 @@ export default function TripEdit({ embedded = false, onSaved, onCancel, onDraftC
   useImperativeHandle(editorRef, () => ({
     saveStatus: async status => {
       if (saving) return null;
-      if (dirty) throw new Error('Hãy lưu hoặc bỏ các thay đổi đang chỉnh sửa trước khi đổi trạng thái.');
+      if (dirty) throw new Error(t('Hãy lưu hoặc bỏ các thay đổi đang chỉnh sửa trước khi đổi trạng thái.', "Save or discard your edits before changing the status."));
       return save({ ...draft, status });
     },
     openSection: section => {
@@ -170,28 +174,28 @@ export default function TripEdit({ embedded = false, onSaved, onCancel, onDraftC
   const searchPlaces = async event => {
     event.preventDefault(); setSearching(true); setError('');
     try { const { data } = await apiClient.get('/locations', { params: { region: query, limit: 30 } }); setResults(Array.isArray(data) ? data : []); }
-    catch { setError('Không thể tìm địa điểm. Vui lòng thử lại.'); }
+    catch { setError(t('Không thể tìm địa điểm. Vui lòng thử lại.', "Could not search for places. Try again.")); }
     finally { setSearching(false); }
   };
   const addMember = () => {
     const friend = friends.find(item => String(item.id) === friendId);
     if (!friend && !memberEmail.trim()) return;
     const email = (friend?.email || memberEmail).trim().toLowerCase();
-    if (draft.collaborators.some(member => member.email?.toLowerCase() === email) || email === user.email?.toLowerCase()) { setError('Thành viên này đã có trong kế hoạch.'); return; }
+    if (draft.collaborators.some(member => member.email?.toLowerCase() === email) || email === user.email?.toLowerCase()) { setError(t('Thành viên này đã có trong kế hoạch.', "This person is already on the trip.")); return; }
     change('collaborators', [...draft.collaborators, { userId: friend?.id, name: friend?.fullName || friend?.name, email, permission: 'view' }]);
     change('travelerCount', Math.max(Number(draft.travelerCount) || 1, draft.collaborators.length + 2));
     setMemberEmail(''); setFriendId('');
   };
   const cancel = () => {
-    if (saving || (dirty && !window.confirm('Bỏ các thay đổi chưa lưu?'))) return;
+    if (saving || (dirty && !window.confirm(t('Bỏ các thay đổi chưa lưu?', "Discard unsaved changes?")))) return;
     clearDraft();
     if (embedded) { setError(''); onCancel?.(); }
     else navigate(`/trip/${id}`);
   };
   const save = async (nextDraft = draft) => {
     setError('');
-    if (!draft.name.trim()) { setError('Hãy đặt tên cho kế hoạch.'); setTab('general'); return; }
-    if (draft.startDate && draft.endDate && new Date(draft.endDate) < new Date(draft.startDate)) { setError('Ngày kết thúc phải sau ngày bắt đầu.'); setTab('general'); return; }
+    if (!draft.name.trim()) { setError(t('Hãy đặt tên cho kế hoạch.', "Enter a name for the itinerary.")); setTab('general'); return; }
+    if (draft.startDate && draft.endDate && new Date(draft.endDate) < new Date(draft.startDate)) { setError(t('Ngày kết thúc phải sau ngày bắt đầu.', "The end date must be after the start date.")); setTab('general'); return; }
     setSaving(true);
     try {
       const baseTrip = pending ? { ...trip, updatedAt: pending.updatedAt } : trip;
@@ -203,94 +207,94 @@ export default function TripEdit({ embedded = false, onSaved, onCancel, onDraftC
         try {
           const latest = await itineraryService.getById(id);
           setTrip(latest);
-          setError('Kế hoạch đã được cập nhật ở phiên khác. Bản bạn đang chọn vẫn được giữ; hãy đối chiếu với phiên bản mới trước khi xác nhận lại.');
+          setError(t('Kế hoạch đã được cập nhật ở phiên khác. Bản bạn đang chọn vẫn được giữ; hãy đối chiếu với phiên bản mới trước khi xác nhận lại.', "The itinerary changed in another session. Review the newer version before confirming. Your draft is still here."));
         } catch {
-          setError('Kế hoạch đã được cập nhật ở phiên khác. Hãy tải lại để đối chiếu trước khi lưu.');
+          setError(t('Kế hoạch đã được cập nhật ở phiên khác. Hãy tải lại để đối chiếu trước khi lưu.', "The itinerary changed in another session. Reload to review it before saving."));
         }
-      } else setError(err.response?.data?.message || 'Chưa lưu được thay đổi. Dữ liệu bạn đang nhập vẫn được giữ.');
+      } else setError(err.response?.data?.message || t('Chưa lưu được thay đổi. Dữ liệu bạn đang nhập vẫn được giữ.', "Could not save your changes. Your draft is still here."));
     }
     finally { setSaving(false); }
   };
-  if (loading) return <EditorFrame embedded={embedded}><div className={embedded ? "plan-editor plan-editor-embedded" : "plan-editor"}><Loader2 className="animate-spin" /> Đang tải kế hoạch…</div></EditorFrame>;
-  if (!draft || !canEdit) return <EditorFrame embedded={embedded}><div className={embedded ? "plan-editor plan-editor-embedded" : "plan-editor"}><p role="alert">{error || 'Bạn chỉ có quyền xem kế hoạch này.'}</p><Link to={`/trip/${id}`}>Quay lại kế hoạch</Link></div></EditorFrame>;
+  if (loading) return <EditorFrame embedded={embedded}><div className={embedded ? "plan-editor plan-editor-embedded" : "plan-editor"}><Loader2 className="animate-spin" />{t(" Đang tải kế hoạch…", " Loading itinerary…")}</div></EditorFrame>;
+  if (!draft || !canEdit) return <EditorFrame embedded={embedded}><div className={embedded ? "plan-editor plan-editor-embedded" : "plan-editor"}><p role="alert">{error || t('Bạn chỉ có quyền xem kế hoạch này.', "You can only view this itinerary.")}</p><Link to={`/trip/${id}`}>{t("Quay lại kế hoạch", "Back to itinerary")}</Link></div></EditorFrame>;
   const input = (key, type = 'text', props = {}) => <input type={type} value={draft[key] ?? ''} onChange={event => change(key, event.target.value)} {...props} />;
   const availablePreferences = TRIP_PREFERENCES.filter(([code]) => !draft.preferences.includes(code));
   const preferenceLimitReached = draft.preferences.length >= 30;
 
   return <EditorFrame embedded={embedded}><div ref={rootRef} data-dirty={dirty} className={embedded ? "plan-editor plan-editor-embedded" : "plan-editor"}>
-    {!embedded && <><header className="plan-edit-heading"><button className="btn btn-outline" type="button" onClick={cancel}><ArrowLeft size={16} /> Quay lại</button><div><h1>Chỉnh sửa kế hoạch</h1><p>{draft.name} · {dirty ? 'Có thay đổi chưa lưu' : 'Mọi thay đổi được lưu cùng lúc'}</p></div></header>
-      <nav className="plan-edit-tabs" aria-label="Các phần chỉnh sửa">{TABS.map(([key, label]) => <button type="button" key={key} aria-current={tab === key ? 'page' : undefined} onClick={() => setTab(key)}>{label}{key === 'schedule' ? ` (${draft.items.length})` : key === 'packing' ? ` (${draft.packingItems.length})` : ''}</button>)}</nav>
+    {!embedded && <><header className="plan-edit-heading"><button className="btn btn-outline" type="button" onClick={cancel}><ArrowLeft size={16} />{t(" Quay lại", " Back")}</button><div><h1>{t("Chỉnh sửa kế hoạch", "Edit itinerary")}</h1><p>{draft.name} · {dirty ? t('Có thay đổi chưa lưu', "Unsaved changes") : t('Mọi thay đổi được lưu cùng lúc', "All changes are saved together")}</p></div></header>
+      <nav className="plan-edit-tabs" aria-label={t("Các phần chỉnh sửa", "Edit sections")}>{TABS.map(([key, vi, en]) => <button type="button" key={key} aria-current={tab === key ? 'page' : undefined} onClick={() => setTab(key)}>{t(vi, en)}{key === 'schedule' ? ` (${draft.items.length})` : key === 'packing' ? ` (${draft.packingItems.length})` : ''}</button>)}</nav>
     </>}
     {error && (!embedded || !dirty) && <p className="plan-edit-error" role="alert">{error}</p>}
     <fieldset className="plan-edit-panel" disabled={saving}>
       <EditorSection embedded={embedded} section="general" visible={tab === 'general'}><div className="plan-edit-grid">
-        <Field label="Tên kế hoạch">{input('name', 'text', { maxLength: 200 })}</Field>
-        <Field label="Điểm đến"><DestinationInput maxLength={200} value={draft.destination} onChange={event => change('destination', event.target.value)} /></Field>
-        <Field label="Ngày, giờ bắt đầu">{input('startDate', 'datetime-local')}</Field><Field label="Ngày, giờ kết thúc">{input('endDate', 'datetime-local')}</Field>
-      </div><details className="trip-info-more"><summary>Thông tin khác</summary><div className="plan-edit-grid">
-        <Field label="Điểm khởi hành">{input('startLocation')}</Field><Field label="Điểm kết thúc">{input('endLocation')}</Field>
-        <Field label="Số ngày (khi chưa đặt ngày đi/về)">{input('totalDays', 'number', { min: 1, max: 365 })}</Field>
-        <Field label="Giờ khởi hành">{input('departureTime', 'time')}</Field>
-        <Field label="Số địa điểm tối đa/ngày">{input('maxStopsPerDay', 'number', { min: 1, max: 20 })}</Field>
-        <Field label="Phương tiện (có thể tự nhập)">{input('transportMode', 'text', { list: 'plan-transport' })}<datalist id="plan-transport"><option value="flight">Máy bay</option><option value="train">Tàu hỏa</option><option value="car">Ô tô</option><option value="motorbike">Xe máy</option><option value="coach">Xe khách</option><option value="walk">Đi bộ</option></datalist></Field>
-        <Field label="Trạng thái"><select value={draft.status} onChange={event => change('status', event.target.value)}><option value="draft">Đang lên kế hoạch</option><option value="generated">Sẵn sàng khởi hành</option><option value="completed">Đã hoàn thành</option><option value="cancelled">Đã hủy</option></select></Field>
+        <Field label={t("Tên kế hoạch", "Itinerary name")}>{input('name', 'text', { maxLength: 200 })}</Field>
+        <Field label={t("Điểm đến", "Destination")}><DestinationInput maxLength={200} value={draft.destination} onChange={event => change('destination', event.target.value)} /></Field>
+        <Field label={t("Ngày, giờ bắt đầu", "Start date and time")}>{input('startDate', 'datetime-local')}</Field><Field label={t("Ngày, giờ kết thúc", "End date and time")}>{input('endDate', 'datetime-local')}</Field>
+      </div><details className="trip-info-more"><summary>{t("Thông tin khác", "More details")}</summary><div className="plan-edit-grid">
+        <Field label={t("Điểm khởi hành", "Starting point")}>{input('startLocation')}</Field><Field label={t("Điểm kết thúc", "End point")}>{input('endLocation')}</Field>
+        <Field label={t("Số ngày (khi chưa đặt ngày đi/về)", "Number of days (if dates are undecided)")}>{input('totalDays', 'number', { min: 1, max: 365 })}</Field>
+        <Field label={t("Giờ khởi hành", "Departure time")}>{input('departureTime', 'time')}</Field>
+        <Field label={t("Số địa điểm tối đa/ngày", "Maximum stops per day")}>{input('maxStopsPerDay', 'number', { min: 1, max: 20 })}</Field>
+        <Field label={t("Phương tiện (có thể tự nhập)", "Transport (you can enter your own)")}>{input('transportMode', 'text', { list: 'plan-transport' })}<datalist id="plan-transport"><option value="flight">{t("Máy bay", "Plane")}</option><option value="train">{t("Tàu hỏa", "Train")}</option><option value="car">{t("Ô tô", "Car")}</option><option value="motorbike">{t("Xe máy", "Motorbike")}</option><option value="coach">{t("Xe khách", "Coach")}</option><option value="walk">{t("Đi bộ", "Walking")}</option></datalist></Field>
+        <Field label={t("Trạng thái", "Status")}><select value={draft.status} onChange={event => change('status', event.target.value)}><option value="draft">{t("Đang lên kế hoạch", "Planning")}</option><option value="generated">{t("Sẵn sàng khởi hành", "Ready to depart")}</option><option value="completed">{t("Đã hoàn thành", "Completed")}</option><option value="cancelled">{t("Đã hủy", "Canceled")}</option></select></Field>
         <fieldset className="plan-preference-picker">
-          <legend>Sở thích</legend>
+          <legend>{t("Sở thích", "Interests")}</legend>
           <div className="plan-preference-field">
             {draft.preferences.length > 0 && (
               <ul className="plan-preference-tags" ref={bindPreferenceTags}>
                 {draft.preferences.map(code => (
                   <li key={code}>
-                    <button type="button" aria-label={`Xóa sở thích ${tripPreferenceLabel(code)}`} onClick={() => change('preferences', draft.preferences.filter(value => value !== code))}>
-                      {tripPreferenceLabel(code)} <X size={13} aria-hidden="true" />
+                    <button type="button" aria-label={t(`Xóa sở thích ${tripPreferenceLabel(code, language)}`, `Remove interest ${tripPreferenceLabel(code, language)}`)} onClick={() => change('preferences', draft.preferences.filter(value => value !== code))}>
+                      {tripPreferenceLabel(code, language)} <X size={13} aria-hidden="true" />
                     </button>
                   </li>
                 ))}
               </ul>
             )}
-            <select value="" aria-label="Thêm sở thích" disabled={preferenceLimitReached || availablePreferences.length === 0} onChange={event => {
+            <select value="" aria-label={t("Thêm sở thích", "Add interest")} disabled={preferenceLimitReached || availablePreferences.length === 0} onChange={event => {
               change('preferences', [...draft.preferences, event.target.value]);
               requestAnimationFrame(() => {
                 const tags = preferenceTagsRef.current;
                 if (tags) tags.scrollLeft = tags.scrollWidth;
               });
             }}>
-              <option value="" disabled>{preferenceLimitReached ? 'Đã đủ 30 tag' : availablePreferences.length ? 'Chọn sở thích' : 'Đã chọn hết'}</option>
-              {availablePreferences.map(([code, label]) => <option value={code} key={code}>{label}</option>)}
+              <option value="" disabled>{preferenceLimitReached ? t('Đã đủ 30 tag', "Maximum 30 interests") : availablePreferences.length ? t('Chọn sở thích', "Choose interests") : t('Đã chọn hết', "All selected")}</option>
+              {availablePreferences.map(([code, vi, en]) => <option value={code} key={code}>{t(vi, en)}</option>)}
             </select>
           </div>
         </fieldset>
       </div></details>
-        <Field label="Ghi chú riêng cho chuyến đi"><textarea rows={3} value={draft.description} onChange={event => change('description', event.target.value)} /></Field>
+        <Field label={t("Ghi chú riêng cho chuyến đi", "Private trip notes")}><textarea rows={3} value={draft.description} onChange={event => change('description', event.target.value)} /></Field>
       </EditorSection>
-      {!embedded && <EditorSection section="schedule" visible={tab === 'schedule'}><h2>Tự sắp xếp từng điểm dừng</h2><p className="plan-edit-help">Thêm địa điểm có sẵn hoặc hoạt động riêng, sửa ngày giờ và đổi thứ tự. Điểm mới chưa có giờ sẽ để trống.</p>
-        <form className="plan-edit-search" onSubmit={searchPlaces}><input aria-label="Tìm địa điểm" placeholder="Tìm tên địa điểm hoặc thành phố" value={query} onChange={event => setQuery(event.target.value)} /><button className="btn btn-outline" disabled={searching || !query.trim()}>{searching ? <Loader2 size={16} className="animate-spin" /> : <Search size={16} />} Tìm địa điểm</button></form>
+      {!embedded && <EditorSection section="schedule" visible={tab === 'schedule'}><h2>{t("Tự sắp xếp từng điểm dừng", "Arrange your stops")}</h2><p className="plan-edit-help">{t("Thêm địa điểm có sẵn hoặc hoạt động riêng, sửa ngày giờ và đổi thứ tự. Điểm mới chưa có giờ sẽ để trống.", "Add a place or custom activity, adjust day and time, and reorder stops. Times are optional for new stops.")}</p>
+        <form className="plan-edit-search" onSubmit={searchPlaces}><input aria-label={t("Tìm địa điểm", "Find places")} placeholder={t("Tìm tên địa điểm hoặc thành phố", "Search by city or place name")} value={query} onChange={event => setQuery(event.target.value)} /><button className="btn btn-outline" disabled={searching || !query.trim()}>{searching ? <Loader2 size={16} className="animate-spin" /> : <Search size={16} />}{t(" Tìm địa điểm", " Find places")}</button></form>
         {results.length > 0 && <div className="plan-edit-results">{results.map(place => <button type="button" key={place.id} onClick={() => addStop(place)}><Plus size={14} /> {place.name}</button>)}</div>}
-        <button type="button" className="btn btn-outline" onClick={() => addStop(null)}><Plus size={16} /> Thêm hoạt động riêng</button>
-        {!draft.items.length && <p>Chưa có điểm dừng. Thêm địa điểm hoặc hoạt động đầu tiên.</p>}
-        {draft.items.map((item, index) => <section key={item.key} className="plan-edit-row"><div className="plan-edit-row-heading"><h3>{index + 1}. {item.customName || item.displayName}</h3><div><button type="button" aria-label="Đưa điểm dừng lên" disabled={index === 0} onClick={() => moveStop(index, -1)}><ArrowUp size={16} /></button><button type="button" aria-label="Đưa điểm dừng xuống" disabled={index === draft.items.length - 1} onClick={() => moveStop(index, 1)}><ArrowDown size={16} /></button><button type="button" aria-label="Xóa điểm dừng" onClick={() => removeRow('items', index)}><Trash2 size={16} /></button></div></div>
-          {item.scheduleConflict && <p role="alert" className="plan-edit-warning">Lịch chưa xếp được: {item.scheduleConflict}. Sửa giờ bắt đầu/kết thúc để xác nhận bạn đã xử lý cảnh báo.</p>}
-          <div className="plan-edit-grid"><Field label="Tên riêng cho điểm dừng"><input value={item.customName} placeholder={item.displayName} maxLength={255} onChange={event => updateRow('items', index, 'customName', event.target.value)} /></Field><Field label="Ngày thứ"><input type="number" min={1} max={365} value={item.day} onChange={event => updateRow('items', index, 'day', event.target.value)} /></Field>
-            <Field label="Bắt đầu"><input type="datetime-local" value={item.startTime} onChange={event => updateRow('items', index, 'startTime', event.target.value)} /></Field><Field label="Kết thúc"><input type="datetime-local" value={item.endTime} onChange={event => updateRow('items', index, 'endTime', event.target.value)} /></Field>
-            <Field label="Thời lượng (phút)"><input type="number" min={0} value={item.durationMinutes} onChange={event => updateRow('items', index, 'durationMinutes', event.target.value)} /></Field><Field label="Di chuyển tới điểm tiếp theo (phút)"><input type="number" min={0} value={item.travelMinutes} onChange={event => updateRow('items', index, 'travelMinutes', event.target.value)} /></Field>
-            <Field label="Di chuyển từ điểm trước (phút)"><input type="number" min={0} value={item.travelMinutesFromPrevious ?? ''} onChange={event => change('items', draft.items.map((row, rowIndex) => rowIndex === index ? { ...row, travelMinutesFromPrevious: event.target.value, travelIsEstimatedFromPrevious: false } : row))} /></Field>
-            <Field label="Khoảng cách tới điểm tiếp theo (km)"><input type="number" min={0} step="0.01" value={item.travelDistanceKm} onChange={event => updateRow('items', index, 'travelDistanceKm', event.target.value)} /></Field><Field label="Khoảng cách từ điểm trước (km)"><input type="number" min={0} step="0.01" value={item.travelDistanceFromPreviousKm ?? ''} onChange={event => change('items', draft.items.map((row, rowIndex) => rowIndex === index ? { ...row, travelDistanceFromPreviousKm: event.target.value, travelIsEstimatedFromPrevious: false } : row))} /></Field></div>
-          <Field label="Ghi chú hoạt động"><textarea maxLength={470} rows={2} value={item.note} onChange={event => updateRow('items', index, 'note', event.target.value)} /></Field>
+        <button type="button" className="btn btn-outline" onClick={() => addStop(null)}><Plus size={16} />{t(" Thêm hoạt động riêng", " Add custom activity")}</button>
+        {!draft.items.length && <p>{t("Chưa có điểm dừng. Thêm địa điểm hoặc hoạt động đầu tiên.", "No stops yet. Add your first place or activity.")}</p>}
+        {draft.items.map((item, index) => <section key={item.key} className="plan-edit-row"><div className="plan-edit-row-heading"><h3>{index + 1}. {item.customName || item.displayName}</h3><div><button type="button" aria-label={t("Đưa điểm dừng lên", "Move stop up")} disabled={index === 0} onClick={() => moveStop(index, -1)}><ArrowUp size={16} /></button><button type="button" aria-label={t("Đưa điểm dừng xuống", "Move stop down")} disabled={index === draft.items.length - 1} onClick={() => moveStop(index, 1)}><ArrowDown size={16} /></button><button type="button" aria-label={t("Xóa điểm dừng", "Remove stop")} onClick={() => removeRow('items', index)}><Trash2 size={16} /></button></div></div>
+          {item.scheduleConflict && <p role="alert" className="plan-edit-warning">{t("Lịch chưa xếp được: ", "Scheduling issue: ")}{item.scheduleConflict}{t(". Sửa giờ bắt đầu/kết thúc để xác nhận bạn đã xử lý cảnh báo.", ". Edit the start or end time to resolve this warning.")}</p>}
+          <div className="plan-edit-grid"><Field label={t("Tên riêng cho điểm dừng", "Custom stop name")}><input value={item.customName} placeholder={item.displayName} maxLength={255} onChange={event => updateRow('items', index, 'customName', event.target.value)} /></Field><Field label={t("Ngày thứ", "Day")}><input type="number" min={1} max={365} value={item.day} onChange={event => updateRow('items', index, 'day', event.target.value)} /></Field>
+            <Field label={t("Bắt đầu", "Start")}><input type="datetime-local" value={item.startTime} onChange={event => updateRow('items', index, 'startTime', event.target.value)} /></Field><Field label={t("Kết thúc", "End")}><input type="datetime-local" value={item.endTime} onChange={event => updateRow('items', index, 'endTime', event.target.value)} /></Field>
+            <Field label={t("Thời lượng (phút)", "Duration (min)")}><input type="number" min={0} value={item.durationMinutes} onChange={event => updateRow('items', index, 'durationMinutes', event.target.value)} /></Field><Field label={t("Di chuyển tới điểm tiếp theo (phút)", "Time to next stop (min)")}><input type="number" min={0} value={item.travelMinutes} onChange={event => updateRow('items', index, 'travelMinutes', event.target.value)} /></Field>
+            <Field label={t("Di chuyển từ điểm trước (phút)", "Time from previous stop (min)")}><input type="number" min={0} value={item.travelMinutesFromPrevious ?? ''} onChange={event => change('items', draft.items.map((row, rowIndex) => rowIndex === index ? { ...row, travelMinutesFromPrevious: event.target.value, travelIsEstimatedFromPrevious: false } : row))} /></Field>
+            <Field label={t("Khoảng cách tới điểm tiếp theo (km)", "Distance to next stop (km)")}><input type="number" min={0} step="0.01" value={item.travelDistanceKm} onChange={event => updateRow('items', index, 'travelDistanceKm', event.target.value)} /></Field><Field label={t("Khoảng cách từ điểm trước (km)", "Distance from previous stop (km)")}><input type="number" min={0} step="0.01" value={item.travelDistanceFromPreviousKm ?? ''} onChange={event => change('items', draft.items.map((row, rowIndex) => rowIndex === index ? { ...row, travelDistanceFromPreviousKm: event.target.value, travelIsEstimatedFromPrevious: false } : row))} /></Field></div>
+          <Field label={t("Ghi chú hoạt động", "Activity notes")}><textarea maxLength={470} rows={2} value={item.note} onChange={event => updateRow('items', index, 'note', event.target.value)} /></Field>
         </section>)}
       </EditorSection>}
-      <EditorSection embedded={embedded} section="costs" visible={tab === 'costs'}><TripBudget plan={draft} onChange={change} dialogRef={budgetRef} currentUserId={String(user.id)} owner={trip.owner || { id: trip.userId, name: isOwner ? user.fullName || user.name : 'Chủ kế hoạch' }}>
-        <EditorSection embedded={embedded} section="members" visible={tab === 'costs'}><h3>Bạn cùng lập kế hoạch & chia ngân sách</h3><p className="plan-edit-help">{isOwner ? 'Bạn là chủ kế hoạch. Thêm, gỡ thành viên và chọn quyền cho từng người.' : 'Chỉ chủ kế hoạch được quản lý thành viên và chế độ chia sẻ.'}</p><p>{trip.owner?.name || (isOwner ? user.fullName : 'Chủ kế hoạch')} — Chủ kế hoạch</p>
-          {isOwner && <><div className="plan-edit-grid"><Field label="Thêm từ bạn bè"><select value={friendId} onChange={event => setFriendId(event.target.value)}><option value="">Chọn bạn bè…</option>{friends.filter(friend => !draft.collaborators.some(member => String(member.userId) === String(friend.id))).map(friend => <option key={friend.id} value={friend.id}>{friend.fullName || friend.name}</option>)}</select></Field><Field label="Hoặc email tài khoản"><input type="email" value={memberEmail} onChange={event => setMemberEmail(event.target.value)} disabled={!!friendId} /></Field></div><button type="button" className="btn btn-outline" disabled={!friendId && !memberEmail.trim()} onClick={addMember}><Plus size={16} /> Thêm vào danh sách</button></>}
-          {draft.collaborators.map((member, index) => <div className="plan-edit-member" key={member.userId || member.email}><span>{member.name || member.email}<small>{member.email}</small></span><select aria-label={`Quyền của ${member.name || member.email}`} disabled={!isOwner} value={member.permission} onChange={event => updateRow('collaborators', index, 'permission', event.target.value)}><option value="view">Chỉ xem</option><option value="edit">Chỉnh sửa kế hoạch</option></select>{isOwner && <button type="button" aria-label="Gỡ thành viên" onClick={() => removeRow('collaborators', index)}><Trash2 size={16} /></button>}</div>)}
-          {isOwner && <Field label="Chia sẻ kế hoạch"><select value={draft.visibility} onChange={event => change('visibility', event.target.value)}><option value="private">Riêng tư / thành viên đã mời</option><option value="shared">Chia sẻ với nhóm</option><option value="public_view">Ai có liên kết đều được xem</option><option value="public_edit">Ai có liên kết và đăng nhập được sửa</option></select></Field>}
+      <EditorSection embedded={embedded} section="costs" visible={tab === 'costs'}><TripBudget plan={draft} onChange={change} dialogRef={budgetRef} currentUserId={String(user.id)} owner={trip.owner || { id: trip.userId, name: isOwner ? user.fullName || user.name : t('Chủ kế hoạch', "Itinerary owner") }}>
+        <EditorSection embedded={embedded} section="members" visible={tab === 'costs'}><h3>{t("Bạn cùng lập kế hoạch & chia ngân sách", "Plan together and split expenses")}</h3><p className="plan-edit-help">{isOwner ? t('Bạn là chủ kế hoạch. Thêm, gỡ thành viên và chọn quyền cho từng người.', "As the itinerary owner, you can manage members and their permissions.") : t('Chỉ chủ kế hoạch được quản lý thành viên và chế độ chia sẻ.', "Only the itinerary owner can manage members and sharing.")}</p><p>{trip.owner?.name || (isOwner ? user.fullName : t('Chủ kế hoạch', "Itinerary owner"))}{t(" — Chủ kế hoạch", " — Itinerary owner")}</p>
+          {isOwner && <><div className="plan-edit-grid"><Field label={t("Thêm từ bạn bè", "Add a friend")}><select value={friendId} onChange={event => setFriendId(event.target.value)}><option value="">{t("Chọn bạn bè…", "Choose a friend…")}</option>{friends.filter(friend => !draft.collaborators.some(member => String(member.userId) === String(friend.id))).map(friend => <option key={friend.id} value={friend.id}>{friend.fullName || friend.name}</option>)}</select></Field><Field label={t("Hoặc email tài khoản", "Or enter their account email")}><input type="email" value={memberEmail} onChange={event => setMemberEmail(event.target.value)} disabled={!!friendId} /></Field></div><button type="button" className="btn btn-outline" disabled={!friendId && !memberEmail.trim()} onClick={addMember}><Plus size={16} />{t(" Thêm vào danh sách", " Add to list")}</button></>}
+          {draft.collaborators.map((member, index) => <div className="plan-edit-member" key={member.userId || member.email}><span>{member.name || member.email}<small>{member.email}</small></span><select aria-label={t(`Quyền của ${member.name || member.email}`, `Permissions for ${member.name || member.email}`)} disabled={!isOwner} value={member.permission} onChange={event => updateRow('collaborators', index, 'permission', event.target.value)}><option value="view">{t("Chỉ xem", "Can view")}</option><option value="edit">{t("Chỉnh sửa kế hoạch", "Can edit")}</option></select>{isOwner && <button type="button" aria-label={t("Gỡ thành viên", "Remove member")} onClick={() => removeRow('collaborators', index)}><Trash2 size={16} /></button>}</div>)}
+          {isOwner && <Field label={t("Chia sẻ kế hoạch", "Share itinerary")}><select value={draft.visibility} onChange={event => change('visibility', event.target.value)}><option value="private">{t("Riêng tư / thành viên đã mời", "Private / invited members")}</option><option value="shared">{t("Chia sẻ với nhóm", "Share with the group")}</option><option value="public_view">{t("Ai có liên kết đều được xem", "Anyone with the link can view")}</option><option value="public_edit">{t("Ai có liên kết và đăng nhập được sửa", "Signed-in users with the link can edit")}</option></select></Field>}
         </EditorSection>
       </TripBudget></EditorSection>
-      {!embedded && <EditorSection section="packing" visible={tab === 'packing'}><h2>Mang những gì bạn cần</h2><div className="plan-edit-search"><select aria-label="Thêm vật dụng từ danh mục" defaultValue="" onChange={event => { const item = catalog.find(value => String(value.id) === event.target.value); if (item) addPacking(item); event.target.value = ''; }}><option value="">Chọn từ danh mục vật dụng…</option>{catalog.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}</select><button type="button" className="btn btn-outline" onClick={() => addPacking(null)}><Plus size={16} /> Thêm đồ riêng</button></div>
-        {!draft.packingItems.length && <p>Danh sách đang trống. Thêm đồ riêng hoặc chọn từ danh mục.</p>}
-        {draft.packingItems.map((item, index) => <section key={item.key} className="plan-edit-row"><div className="plan-edit-row-heading"><label className="plan-edit-check"><input type="checkbox" checked={item.isPacked} onChange={event => updateRow('packingItems', index, 'isPacked', event.target.checked)} /> Đã chuẩn bị</label><button type="button" aria-label="Xóa vật dụng" onClick={() => removeRow('packingItems', index)}><Trash2 size={16} /></button></div><div className="plan-edit-grid"><Field label="Tên vật dụng"><input maxLength={200} value={item.itemName} onChange={event => updateRow('packingItems', index, 'itemName', event.target.value)} /></Field><Field label="Số lượng"><input type="number" min={1} max={10000} value={item.quantity} onChange={event => updateRow('packingItems', index, 'quantity', event.target.value)} /></Field><Field label="Nhóm (có thể tự nhập)"><input maxLength={100} value={item.category} onChange={event => updateRow('packingItems', index, 'category', event.target.value)} /></Field><Field label="Ghi chú"><input maxLength={500} value={item.notes} onChange={event => updateRow('packingItems', index, 'notes', event.target.value)} /></Field></div></section>)}
+      {!embedded && <EditorSection section="packing" visible={tab === 'packing'}><h2>{t("Mang những gì bạn cần", "Pack what you need")}</h2><div className="plan-edit-search"><select aria-label={t("Thêm vật dụng từ danh mục", "Add from packing templates")} defaultValue="" onChange={event => { const item = catalog.find(value => String(value.id) === event.target.value); if (item) addPacking(item); event.target.value = ''; }}><option value="">{t("Chọn từ danh mục vật dụng…", "Pick from packing templates…")}</option>{catalog.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}</select><button type="button" className="btn btn-outline" onClick={() => addPacking(null)}><Plus size={16} />{t(" Thêm đồ riêng", " Add custom item")}</button></div>
+        {!draft.packingItems.length && <p>{t("Danh sách đang trống. Thêm đồ riêng hoặc chọn từ danh mục.", "Your list is empty. Add an item or use a template.")}</p>}
+        {draft.packingItems.map((item, index) => <section key={item.key} className="plan-edit-row"><div className="plan-edit-row-heading"><label className="plan-edit-check"><input type="checkbox" checked={item.isPacked} onChange={event => updateRow('packingItems', index, 'isPacked', event.target.checked)} />{t(" Đã chuẩn bị", " Packed")}</label><button type="button" aria-label={t("Xóa vật dụng", "Remove item")} onClick={() => removeRow('packingItems', index)}><Trash2 size={16} /></button></div><div className="plan-edit-grid"><Field label={t("Tên vật dụng", "Item name")}><input maxLength={200} value={item.itemName} onChange={event => updateRow('packingItems', index, 'itemName', event.target.value)} /></Field><Field label={t("Số lượng", "Quantity")}><input type="number" min={1} max={10000} value={item.quantity} onChange={event => updateRow('packingItems', index, 'quantity', event.target.value)} /></Field><Field label={t("Nhóm (có thể tự nhập)", "Category (you can enter your own)")}><input maxLength={100} value={item.category} onChange={event => updateRow('packingItems', index, 'category', event.target.value)} /></Field><Field label={t("Ghi chú", "Notes")}><input maxLength={500} value={item.notes} onChange={event => updateRow('packingItems', index, 'notes', event.target.value)} /></Field></div></section>)}
       </EditorSection>}
 
     </fieldset>
-    {(!embedded || dirty) && <footer className="plan-edit-savebar">{embedded && error && <p className="plan-edit-error" role="alert">{error}</p>}<span>{dirty ? 'Thay đổi chưa được lưu' : <><Check size={16} /> Chưa có thay đổi</>}</span><div><button type="button" className="btn btn-outline" onClick={cancel} disabled={saving}>{embedded ? 'Bỏ thay đổi' : 'Hủy chỉnh sửa'}</button><button type="button" className="btn btn-primary" onClick={() => save()} disabled={saving || !dirty}>{saving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />} Lưu toàn bộ thay đổi</button></div></footer>}
+    {(!embedded || dirty) && <footer className="plan-edit-savebar">{embedded && error && <p className="plan-edit-error" role="alert">{error}</p>}<span>{dirty ? t('Thay đổi chưa được lưu', "Unsaved changes") : <><Check size={16} />{t(" Chưa có thay đổi", " No changes yet")}</>}</span><div><button type="button" className="btn btn-outline" onClick={cancel} disabled={saving}>{embedded ? t('Bỏ thay đổi', "Discard changes") : t('Hủy chỉnh sửa', "Cancel editing")}</button><button type="button" className="btn btn-primary" onClick={() => save()} disabled={saving || !dirty}>{saving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}{t(" Lưu toàn bộ thay đổi", " Save all changes")}</button></div></footer>}
   </div></EditorFrame>;
 }

@@ -23,7 +23,7 @@
   display: flex;
   gap: 0.75rem;
   align-items: center;
-  background: white;
+  background: light-dark(white, var(--bg-card));
   padding: 0.75rem 1rem;
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-sm);
@@ -75,7 +75,7 @@
 
 .trip-history-tab.active {
   background: var(--primary-soft);
-  color: var(--primary);
+  color: light-dark(var(--primary-hover), var(--primary));
   border-color: var(--primary);
 }
 
@@ -239,7 +239,7 @@
   right: 8px;
   padding: 3px 8px;
   border-radius: var(--radius-full);
-  background: rgba(255, 255, 255, 0.95);
+  background: light-dark(rgba(255, 255, 255, 0.95), var(--bg-card));
   backdrop-filter: blur(4px);
   font-size: 0.75rem;
   font-weight: 700;
@@ -256,7 +256,7 @@
   white-space: nowrap;
   padding: 3px 8px;
   border-radius: var(--radius-full);
-  background: var(--forest);
+  background: var(--forest-fill);
   color: #FFFFFF;
   font-size: 0.75rem;
   font-weight: 600;

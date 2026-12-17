@@ -1,3 +1,4 @@
+import { usePreferences } from '../context/PreferencesContext';
 import React, { useState, useEffect, useRef } from 'react';
 import { useDraft } from '../hooks/useDraft';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -90,6 +91,7 @@ const normalizeExploreDestination = (loc, fallbackPlanCount = 0) => {
 };
 
 const Explore = () => {
+  const { t, locale } = usePreferences();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const queryParam = searchParams.get('q') || '';
@@ -242,23 +244,23 @@ const Explore = () => {
         <header className="explore-hero">
           <figure className="explore-hero-scene">
             <img src="/images/destinations/ha-long.jpg" alt="" fetchPriority="high" />
-            <figcaption><MapPin size={15} aria-hidden="true" /> Vịnh Hạ Long, Quảng Ninh</figcaption>
+            <figcaption><MapPin size={15} aria-hidden="true" />{t(" Vịnh Hạ Long, Quảng Ninh", " Hạ Long Bay, Quảng Ninh")}</figcaption>
           </figure>
           <div className="explore-hero-content">
-            <h1>Khám phá<br />điểm đến</h1>
-            <p>Tìm cảm hứng cho chuyến đi tiếp theo.</p>
+            <h1>{t("Khám phá", "Explore")}<br />{t("điểm đến", "destinations")}</h1>
+            <p>{t("Tìm cảm hứng cho chuyến đi tiếp theo.", "Find inspiration for your next trip.")}</p>
             <div className="explore-search-bar" role="search">
               <span className="explore-search-icon"><Search size={20} aria-hidden="true" /></span>
               <input
                 ref={searchInputRef}
                 type="search"
-                aria-label="Tìm điểm đến"
-                placeholder="Thử Đà Nẵng, Hội An…"
+                aria-label={t("Tìm điểm đến", "Search destinations")}
+                placeholder={t("Thử Đà Nẵng, Hội An…", "Try Đà Nẵng or Hội An…")}
                 value={searchQuery}
                 onChange={(event) => setSearchQuery(event.target.value)}
               />
               {searchQuery && (
-                <button type="button" className="explore-search-clear" onClick={clearSearch} aria-label="Xóa từ khóa">
+                <button type="button" className="explore-search-clear" onClick={clearSearch} aria-label={t("Xóa từ khóa", "Clear search")}>
                   <X size={18} aria-hidden="true" />
                 </button>
               )}
@@ -267,9 +269,9 @@ const Explore = () => {
         </header>
 
         <section className="explore-results" aria-labelledby="explore-results-title">
-          <div className="explore-filters" role="group" aria-label="Lọc theo sở thích">
+          <div className="explore-filters" role="group" aria-label={t("Lọc theo sở thích", "Filter by interest")}>
             <button type="button" aria-pressed={activeTag === 'all'} onClick={() => setActiveTag('all')}>
-              Tất cả
+              {t("Tất cả", "All")}
             </button>
             {allTags.map(([key, tag]) => (
               <button key={key} type="button" aria-pressed={activeTag === key} onClick={() => setActiveTag(key)}>
@@ -279,14 +281,14 @@ const Explore = () => {
           </div>
 
           <div className="explore-results-heading">
-            <h2 id="explore-results-title">{hasFilters ? 'Kết quả khám phá' : 'Điểm đến nổi bật'}</h2>
-            {!isLoading && <span>{displayItems.length.toLocaleString('vi-VN')} điểm đến</span>}
+            <h2 id="explore-results-title">{hasFilters ? t('Kết quả khám phá', "Search results") : t('Điểm đến nổi bật', "Featured destinations")}</h2>
+            {!isLoading && <span>{displayItems.length.toLocaleString(locale)}{t(" điểm đến", " destinations")}</span>}
           </div>
 
           {isLoading ? (
             <div className="explore-status" role="status">
               <LoaderCircle size={21} className="explore-spinner" aria-hidden="true" />
-              {isSearching ? 'Đang tìm điểm đến…' : 'Đang tải điểm đến…'}
+              {isSearching ? t('Đang tìm điểm đến…', "Searching for destinations…") : t('Đang tải điểm đến…', "Loading destinations…")}
             </div>
           ) : displayItems.length ? (
             <div className="explore-grid">
@@ -305,8 +307,8 @@ const Explore = () => {
                     <p>{dest.description}</p>
                     <div className="explore-card-footer">
                       <span><Clock size={16} aria-hidden="true" /> {dest.idealDays}</span>
-                      <button type="button" className="explore-card-action" onClick={() => handlePlanWithAI(dest)} aria-label={`Lên kế hoạch AI cho ${dest.name}`}>
-                        <Sparkles size={16} aria-hidden="true" /> Lên kế hoạch AI
+                      <button type="button" className="explore-card-action" onClick={() => handlePlanWithAI(dest)} aria-label={t(`Lên kế hoạch AI cho ${dest.name}`, `Plan a trip to ${dest.name} with AI`)}>
+                        <Sparkles size={16} aria-hidden="true" />{t(" Lên kế hoạch AI", " Plan with AI")}
                       </button>
                     </div>
                   </div>
@@ -316,9 +318,9 @@ const Explore = () => {
           ) : (
             <div className="explore-status explore-empty">
               <Search size={26} aria-hidden="true" />
-              <h3>{hasFilters ? 'Không tìm thấy điểm đến phù hợp' : 'Chưa có điểm đến để hiển thị'}</h3>
+              <h3>{hasFilters ? t('Không tìm thấy điểm đến phù hợp', "No matching destinations") : t('Chưa có điểm đến để hiển thị', "No destinations to show")}</h3>
               {hasFilters && (
-                <button type="button" onClick={() => { setActiveTag('all'); clearSearch(); }}>Xóa bộ lọc</button>
+                <button type="button" onClick={() => { setActiveTag('all'); clearSearch(); }}>{t("Xóa bộ lọc", "Clear filters")}</button>
               )}
             </div>
           )}
@@ -344,7 +346,7 @@ const Explore = () => {
                   type="button"
                   className="explore-modal-close"
                   onClick={() => dialogRef.current.close()}
-                  aria-label="Đóng chi tiết điểm đến"
+                  aria-label={t("Đóng chi tiết điểm đến", "Close destination details")}
                 >
                   <X size={18} />
                 </button>
@@ -365,23 +367,23 @@ const Explore = () => {
                 <p className="explore-modal-desc">{selectedDestination.description}</p>
                 {highlights && (
                   <section className="explore-highlights">
-                    <h3>Những nơi không nên bỏ lỡ</h3>
+                    <h3>{t("Những nơi không nên bỏ lỡ", "Places worth visiting")}</h3>
                     <ul>
                       {highlights.places.map(([name, description]) => (
                         <li key={name}>
                           <div><strong>{name}</strong><p>{description}</p></div>
                           <a
-                            href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${name}, ${highlights.destination}, Việt Nam`)}`}
+                            href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(t(`${name}, ${highlights.destination}, Việt Nam`, `${name}, ${highlights.destination}, Vietnam`))}`}
                             target="_blank"
                             rel="noreferrer"
-                            aria-label={`Xem ${name} trên bản đồ`}
+                            aria-label={t(`Xem ${name} trên bản đồ`, `See ${name} on the map`)}
                           >
                             <MapPin size={19} aria-hidden="true" />
                           </a>
                         </li>
                       ))}
                     </ul>
-                    <a className="explore-highlight-source" href={highlights.source} target="_blank" rel="noreferrer">Tham khảo thông tin du lịch</a>
+                    <a className="explore-highlight-source" href={highlights.source} target="_blank" rel="noreferrer">{t("Tham khảo thông tin du lịch", "Travel information")}</a>
                   </section>
                 )}
 
@@ -396,29 +398,29 @@ const Explore = () => {
                   <div className="explore-modal-meta-item">
                     <Sun size={17} />
                     <div>
-                      <span>Mùa đẹp</span>
+                      <span>{t("Mùa đẹp", "Best season")}</span>
                       <strong>{selectedDestination.bestSeason}</strong>
                     </div>
                   </div>
                   <div className="explore-modal-meta-item">
                     <DollarSign size={17} />
                     <div>
-                      <span>Chi phí TB</span>
-                      <strong>{selectedDestination.avgCost ? `${selectedDestination.avgCost.toLocaleString('vi-VN')} ₫` : 'Chưa có dữ liệu'}</strong>
+                      <span>{t("Chi phí TB", "Average cost")}</span>
+                      <strong>{selectedDestination.avgCost ? `${selectedDestination.avgCost.toLocaleString(locale)} ₫` : t('Chưa có dữ liệu', "No data available")}</strong>
                     </div>
                   </div>
                   <div className="explore-modal-meta-item">
                     <Clock size={17} />
                     <div>
-                      <span>Thời gian</span>
+                      <span>{t("Thời gian", "Visit duration")}</span>
                       <strong>{selectedDestination.idealDays}</strong>
                     </div>
                   </div>
                   <div className="explore-modal-meta-item">
                     <Users size={17} />
                     <div>
-                      <span>Kế hoạch</span>
-                      <strong>{selectedDestination.planCount.toLocaleString('vi-VN')}</strong>
+                      <span>{t("Kế hoạch", "Itineraries")}</span>
+                      <strong>{selectedDestination.planCount.toLocaleString(locale)}</strong>
                     </div>
                   </div>
                 </div>
@@ -441,10 +443,10 @@ const Explore = () => {
                   onClick={() => handlePlanWithAI(selectedDestination)}
                 >
                   <Sparkles size={17} />
-                  Lên kế hoạch bằng AI
+                  {t("Lên kế hoạch bằng AI", "Plan with AI")}
                 </button>
                 {detailLoadingId === String(selectedDestination.primaryLocationId || selectedDestination.locationId || selectedDestination.id) && (
-                  <p className="explore-modal-loading" role="status">Đang cập nhật thông tin…</p>
+                  <p className="explore-modal-loading" role="status">{t("Đang cập nhật thông tin…", "Updating information…")}</p>
                 )}
               </div>
             </div>
