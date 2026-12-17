@@ -14,6 +14,7 @@ async function loadComponent(path, replace) {
   source = source.replace("from 'react'", `from '${reactUrl}'`)
     .replace("from 'react-router-dom'", `from '${routerUrl}'`)
     .replace(/import \{([^}]+)\} from 'lucide-react';/, (_, names) => names.split(',').map(name => `const ${name.trim()} = () => null;`).join('\n'))
+    .replace(/import BrandLogo from '[^']+';/, "const BrandLogo = () => React.createElement('span', null, 'PlanTravel');")
     .replace(/import '[^']+\.css';/g, '');
   const { code } = await transform(path, replace(source), { jsx: { runtime: 'classic' } });
   return (await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`)).default;
@@ -131,6 +132,8 @@ test('Home is public, dashboard stays protected, and planner sign-in retains the
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   const App = await loadComponent('../../frontend/src/App.jsx', source => source
     .replace(/import \{ useAuth \} from '[^']+';/, 'const useAuth = () => ({ user: null, loading: false });')
+    .replace(/import \{ createDraftStore, DraftContext \} from '[^']+';/, "const createDraftStore = () => ({ subscribe: () => () => {}, read: () => undefined, write: () => {}, clear: () => {} }); const DraftContext = React.createContext(null);")
+    .replace(/import PageLoader from '[^']+';/, "const PageLoader = () => React.createElement('div', null, 'Loading');")
     .replace(/import ErrorBoundary from '[^']+';/, 'const ErrorBoundary = ({ children }) => children;')
     .replace(/import ChatWidget from '[^']+';/, 'const ChatWidget = () => React.createElement("aside", { "data-chat": true });')
     .replace(/lazy\(\(\) => import\('([^']+)'\)\)/g, (_, page) => `() => React.createElement('div', { 'data-page': '${page}' })`));

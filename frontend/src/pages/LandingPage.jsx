@@ -5,6 +5,7 @@ import { AnimatePresence, motion, useInView, useMotionValueEvent, useReducedMoti
 import { ArrowDown, ArrowUpRight, Check, Compass, MapPin, Menu, Pause, Play } from 'lucide-react';
 import BrandLogo from '../Components/Common/BrandLogo';
 import PreferenceControls from '../Components/Common/PreferenceControls';
+import BrandLogo from '../Components/Common/BrandLogo.jsx';
 import { useAuth } from '../context/AuthContext';
 import { homeForRole } from '../utils/authRedirect';
 import { handleImageError } from '../utils/destinationImages';

@@ -3,7 +3,7 @@ export function authRedirect(user, from) {
   const isBusiness = user?.role === 2 || user?.role === 'business';
   const internalPath = typeof from === 'string' && from.startsWith('/') && !from.startsWith('//') && !from.includes('\\');
   const allowed = isAdmin
-    ? /^\/admin(?:\/|[?#]|$)/i.test(from || '')
+    ? true
     : isBusiness
       ? /^\/(?:business|profile|notifications|explore|community)(?:\/|[?#]|$)/i.test(from || '')
       : !/^\/admin(?:\/|[?#]|$)/i.test(from || '');

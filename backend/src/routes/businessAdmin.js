@@ -9,7 +9,8 @@ import { createVerificationRequest, verificationRequestView } from '../services/
 const router = express.Router();
 router.use(authenticate, adminOnly);
 const fail = (status, message) => { throw { status, message }; };
-const include = { evidence: true, events: { orderBy: { created_at: 'asc' } }, matching_results: true };
+const include = { evidence: true, events: { orderBy: { created_at: 'asc' } }, matching_results: true, business: { select: { address: true } } };
+const adminApplicationView = application => ({ ...applicationView(application), businessAddress: application.business?.address ?? null });
 
 router.get('/stats', asyncHandler(async (_req, res) => {
   const [total, pending, active, checkins, reviews] = await Promise.all([
@@ -23,12 +24,12 @@ router.get('/applications', asyncHandler(async (req, res) => {
   const status = req.query.status ? String(req.query.status) : undefined;
   const method = req.query.registrationMethod ? String(req.query.registrationMethod) : undefined;
   const rows = await prisma.business_applications.findMany({ where: { ...(status ? { status } : {}), ...(method ? { kind: method } : {}) }, orderBy: { created_at: 'desc' }, take: 100, include });
-  res.json(rows.map(applicationView));
+  res.json(rows.map(adminApplicationView));
 }));
 router.get('/applications/:id', asyncHandler(async (req, res) => {
   const app = await prisma.business_applications.findUnique({ where: { id: idOf(req.params.id) }, include });
   if (!app) fail(404, 'Không tìm thấy hồ sơ.');
-  res.json(applicationView(app));
+  res.json(adminApplicationView(app));
 }));
 router.get('/applications/:id/evidence/:evidenceId', asyncHandler(async (req, res) => {
   const e = await prisma.business_evidence.findUnique({ where: { id: idOf(req.params.evidenceId) } });

@@ -19,7 +19,7 @@ const reviewView = r => ({ id: String(r.id), rating: r.rating, content: r.conten
   author: r.users ? { name: r.users.full_name, avatarUrl: r.users.avatar_url } : null });
 
 const parseRange = (query, defaultDays = null) => {
-  const until = query.to ? new Date(`${query.to}T23:59:59.999Z`) : (defaultDays ? new Date() : null);
+  const until = query.to ? new Date(`${query.to}T23:59:59.999Z`) : null;
   const since = query.from ? new Date(`${query.from}T00:00:00.000Z`) : (defaultDays ? new Date(Date.now() - defaultDays * 86400000) : null);
   if ((since && Number.isNaN(+since)) || (until && Number.isNaN(+until)) || (since && until && since > until)) fail(400, 'Khoảng thời gian không hợp lệ.');
   if (since && until && (until - since) > 366 * 86400000) fail(400, 'Khoảng thời gian tối đa là 366 ngày.');

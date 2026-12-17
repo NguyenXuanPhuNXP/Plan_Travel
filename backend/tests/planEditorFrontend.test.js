@@ -34,6 +34,7 @@ test('Editor keeps all five sections as a draft, survives save failure and sends
         const reactUrl = new URL('../../frontend/node_modules/react/index.js', import.meta.url).href;
         const utilsUrl = new URL('../../frontend/src/utils/planDraft.js', import.meta.url).href;
         const expensesUrl = new URL('../../frontend/src/utils/tripExpenses.js', import.meta.url).href;
+        const draftUrl = new URL('../../frontend/src/hooks/useDraft.js', import.meta.url).href;
         const loadUi = async (name, replacements = {}) => {
             let source = await readFile(new URL(`../../frontend/src/Components/Layout/${name}.jsx`, import.meta.url), 'utf8');
             source = `import React from '${reactUrl}';\n` + source.replace(/from 'react'/, `from '${reactUrl}'`)
@@ -56,6 +57,7 @@ test('Editor keeps all five sections as a draft, survives save failure and sends
             .replace(/import \{ ([^}]+) \} from 'lucide-react';/, (_, names) => names.split(',').map(name => `const ${name.trim()} = () => null;`).join('\n'))
             .replace(/import Layout from '[^']+';/, "const Layout = ({children}) => React.createElement('div', null, children);")
             .replace(/import \{ useAuth \} from '[^']+';/, 'const useAuth = () => ({user:globalThis.__planEditor.user});')
+            .replace("from '../hooks/useDraft'", `from '${draftUrl}'`)
             .replace(/import \{ useTrips \} from '[^']+';/, 'const useTrips = () => ({addTrip:globalThis.__planEditor.addTrip});')
             .replace(/import \{ itineraryService \} from '[^']+';/, 'const itineraryService = globalThis.__planEditor.service;')
             .replace(/import \{ friendService \} from '[^']+';/, 'const friendService = {getFriends: async () => []};')
