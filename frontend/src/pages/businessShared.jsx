@@ -1,3 +1,4 @@
+import { usePreferences } from '../context/PreferencesContext';
 /* eslint-disable react-refresh/only-export-components, react-hooks/set-state-in-effect */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -55,24 +56,30 @@ export function useBusinessSelection({ loadDashboard = false, from, to } = {}) {
 }
 
 export function BusinessHeader({ title, description, businesses, businessId, onBusinessChange, actions }) {
-  return <header className="business-heading"><div><h1>{title}</h1>{description && <p>{description}</p>}</div><div className="business-heading-actions"><label className="business-inline-select"><span>Cơ sở</span><select aria-label="Chọn cơ sở" value={businessId} onChange={event => onBusinessChange(event.target.value)}><option value="">Chọn cơ sở</option>{businesses.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>{actions}</div></header>;
+  const { t } = usePreferences();
+  return <header className="business-heading"><div><h1>{title}</h1>{description && <p>{description}</p>}</div><div className="business-heading-actions"><label className="business-inline-select"><span>{t("Cơ sở", "Business")}</span><select aria-label={t("Chọn cơ sở", "Select a business")} value={businessId} onChange={event => onBusinessChange(event.target.value)}><option value="">{t("Chọn cơ sở", "Select a business")}</option>{businesses.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>{actions}</div></header>;
 }
 
 export function BusinessTimeFilter({ from, to, onRange }) {
+  const { t } = usePreferences();
   const setQuick = days => { const end = new Date(); const start = new Date(end); start.setDate(end.getDate() - days + 1); onRange(start.toISOString().slice(0, 10), end.toISOString().slice(0, 10)); };
   const month = () => { const now = new Date(); onRange(new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10), now.toISOString().slice(0, 10)); };
-  return <div className="business-filter-bar" aria-label="Bộ lọc thời gian"><span>Khoảng thời gian</span><button type="button" className={!from && !to ? 'is-active' : ''} onClick={() => onRange('', '')}>Tất cả</button><button type="button" onClick={() => setQuick(7)}>7 ngày</button><button type="button" onClick={() => setQuick(30)}>30 ngày</button><button type="button" onClick={month}>Tháng này</button><label>Từ <input type="date" value={from} onChange={event => onRange(event.target.value, to)} /></label><label>Đến <input type="date" value={to} onChange={event => onRange(from, event.target.value)} /></label></div>;
+  return <div className="business-filter-bar" aria-label={t("Bộ lọc thời gian", "Date filters")}><span>{t("Khoảng thời gian", "Date range")}</span><button type="button" className={!from && !to ? 'is-active' : ''} onClick={() => onRange('', '')}>{t("Tất cả", "All")}</button><button type="button" onClick={() => setQuick(7)}>{t("7 ngày", "7 days")}</button><button type="button" onClick={() => setQuick(30)}>{t("30 ngày", "30 days")}</button><button type="button" onClick={month}>{t("Tháng này", "This month")}</button><label>{t("Từ ", "From ")}<input type="date" value={from} onChange={event => onRange(event.target.value, to)} /></label><label>{t("Đến ", "To ")}<input type="date" value={to} onChange={event => onRange(from, event.target.value)} /></label></div>;
 }
 
-export function EmptyState({ title = 'Chưa có dữ liệu', children }) { return <div className="business-empty"><strong>{title}</strong>{children && <p>{children}</p>}</div>; }
+export function EmptyState({ title, children }) {
+  const { t } = usePreferences();
+  return <div className="business-empty"><strong>{title ?? t('Chưa có dữ liệu', 'No data')}</strong>{children && <p>{children}</p>}</div>;
+}
 
 const chartSeries = [
-  { key: 'itineraryCount', label: 'Lịch trình', tone: 'itinerary' },
-  { key: 'checkinCount', label: 'Check-in', tone: 'checkin' },
-  { key: 'reviewCount', label: 'Đánh giá', tone: 'review' },
+  { key: 'itineraryCount', vi: 'Lịch trình', en: 'Itineraries', tone: 'itinerary' },
+  { key: 'checkinCount', vi: 'Check-in', en: 'Check-ins', tone: 'checkin' },
+  { key: 'reviewCount', vi: 'Đánh giá', en: 'Reviews', tone: 'review' },
 ];
 
 export function BusinessChart({ rows }) {
+  const { t } = usePreferences();
   const maxValue = rows.reduce(
     (max, row) => Math.max(max, ...chartSeries.map(({ key }) => row[key] ?? 0)),
     1,
@@ -80,18 +87,18 @@ export function BusinessChart({ rows }) {
 
   return (
     <>
-      <ul className="business-chart-legend business-legend" aria-label="Chú giải biểu đồ">
-        {chartSeries.map(({ key, label, tone }) => (
-          <li key={key}><i className={tone} aria-hidden="true" />{label}</li>
+      <ul className="business-chart-legend business-legend" aria-label={t("Chú giải biểu đồ", "Chart legend")}>
+        {chartSeries.map(({ key, vi, en, tone }) => (
+          <li key={key}><i className={tone} aria-hidden="true" />{t(vi, en)}</li>
         ))}
       </ul>
-      <div className="business-chart" role="list" aria-label="Hoạt động theo ngày">
+      <div className="business-chart" role="list" aria-label={t("Hoạt động theo ngày", "Daily activity")}>
         {rows.map(row => (
           <div
             className="business-chart-column"
             key={row.date}
             role="listitem"
-            aria-label={`${row.date}: ${chartSeries.map(({ key, label }) => `${label} ${row[key] ?? 0}`).join(', ')}`}
+            aria-label={`${row.date}: ${chartSeries.map(({ key, vi, en }) => `${t(vi, en)} ${row[key] ?? 0}`).join(', ')}`}
           >
             <div className="business-chart-bars" aria-hidden="true">
               {chartSeries.map(({ key, label, tone }) => (

@@ -1,3 +1,4 @@
+import { usePreferences } from '../context/PreferencesContext';
 import React, { useEffect, useState } from 'react';
 import AdminLayout from '../Components/AdminLayout/AdminLayout';
 import { adminService } from '../services/adminService';
@@ -6,6 +7,7 @@ import { Users, MapPin, Route, ArrowRight, Flame, Loader2, RefreshCw, AlertCircl
 import './Admin.css';
 
 const AdminDashboard = () => {
+  const { t } = usePreferences();
   const [stats, setStats] = useState({ totalUsers: 0, totalPlans: 0, hotLocations: [] });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -18,7 +20,7 @@ const AdminDashboard = () => {
       setStats(data || { totalUsers: 0, totalPlans: 0, hotLocations: [] });
     } catch (err) {
       console.error('Lỗi tải stats admin:', err);
-      setError(err.response?.data?.message || 'Không thể kết nối đến máy chủ quản trị.');
+      setError(err.response?.data?.message || t('Không thể kết nối đến máy chủ quản trị.', "Could not connect to the admin server."));
     } finally {
       setLoading(false);
     }
@@ -33,15 +35,15 @@ const AdminDashboard = () => {
       <div className="admin-container">
         <div className="admin-header">
           <div>
-            <h1 className="admin-title">Tổng quan quản trị</h1>
-            <p className="admin-subtitle">Tổng quan hệ thống, người dùng và các địa điểm đang được quan tâm.</p>
+            <h1 className="admin-title">{t("Tổng quan quản trị", "Admin overview")}</h1>
+            <p className="admin-subtitle">{t("Tổng quan hệ thống, người dùng và các địa điểm đang được quan tâm.", "System activity, users, and popular places.")}</p>
           </div>
           <div className="admin-title-actions">
-            <button className="btn btn-outline" onClick={fetchStats} disabled={loading} title="Làm mới dữ liệu">
-              <RefreshCw size={16} className={loading ? 'animate-spin' : ''} /> Làm mới
+            <button className="btn btn-outline" onClick={fetchStats} disabled={loading} title={t("Làm mới dữ liệu", "Refresh data")}>
+              <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />{t(" Làm mới", " Refresh")}
             </button>
             <Link to="/admin/places" className="btn btn-primary">
-              Quản lý khám phá <ArrowRight size={16} />
+              {t("Quản lý khám phá ", "Manage places ")}<ArrowRight size={16} />
             </Link>
           </div>
         </div>
@@ -67,28 +69,28 @@ const AdminDashboard = () => {
         {loading ? (
           <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '200px', gap: '0.75rem', color: 'var(--text-muted)' }}>
             <Loader2 size={24} className="animate-spin" color="var(--primary)" />
-            <span>Đang tải số liệu hệ thống...</span>
+            <span>{t("Đang tải số liệu hệ thống...", "Loading system statistics…")}</span>
           </div>
         ) : (
           <>
             <div className="admin-grid">
               <Link to="/admin/users" className="card admin-stat-card admin-stat-card-link">
                 <div>
-                  <div className="admin-stat-label">Người dùng</div>
+                  <div className="admin-stat-label">{t("Người dùng", "Users")}</div>
                   <div className="admin-stat-value">{stats.totalUsers}</div>
                 </div>
                 <div className="admin-stat-icon"><Users size={22} /></div>
               </Link>
               <Link to="/admin/plans" className="card admin-stat-card admin-stat-card-link">
                 <div>
-                  <div className="admin-stat-label">Kế hoạch đã tạo</div>
+                  <div className="admin-stat-label">{t("Kế hoạch đã tạo", "Itineraries created")}</div>
                   <div className="admin-stat-value">{stats.totalPlans}</div>
                 </div>
                 <div className="admin-stat-icon"><Route size={22} /></div>
               </Link>
               <Link to="/admin/places" className="card admin-stat-card admin-stat-card-link">
                 <div>
-                  <div className="admin-stat-label">Địa điểm hot</div>
+                  <div className="admin-stat-label">{t("Địa điểm hot", "Trending places")}</div>
                   <div className="admin-stat-value">{stats.hotLocations?.length || 0}</div>
                 </div>
                 <div className="admin-stat-icon"><Flame size={22} /></div>
@@ -98,31 +100,31 @@ const AdminDashboard = () => {
             <div className="card admin-panel">
               <div className="admin-header" style={{ marginBottom: '0.75rem' }}>
                 <div>
-                  <h2 className="admin-title" style={{ fontSize: '1.25rem' }}>Địa điểm nổi bật</h2>
-                  <p className="admin-subtitle">Dữ liệu này cũng được dùng cho khu vực khám phá/trang chính.</p>
+                  <h2 className="admin-title" style={{ fontSize: '1.25rem' }}>{t("Địa điểm nổi bật", "Featured places")}</h2>
+                  <p className="admin-subtitle">{t("Dữ liệu này cũng được dùng cho khu vực khám phá/trang chính.", "These places also appear on the Explore page.")}</p>
                 </div>
               </div>
               <div className="admin-table-scroll">
                 <table className="admin-table">
                   <thead>
                     <tr>
-                      <th>Địa điểm</th>
-                      <th>Khu vực</th>
-                      <th>Lượt dùng trong kế hoạch</th>
+                      <th>{t("Địa điểm", "Place")}</th>
+                      <th>{t("Khu vực", "Region")}</th>
+                      <th>{t("Lượt dùng trong kế hoạch", "Times added to itineraries")}</th>
                     </tr>
                   </thead>
                   <tbody>
                     {(stats.hotLocations || []).length === 0 ? (
                       <tr>
                         <td colSpan={3} style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '2rem' }}>
-                          Chưa có dữ liệu địa điểm nổi bật.
+                          {t("Chưa có dữ liệu địa điểm nổi bật.", "There are no featured places yet.")}
                         </td>
                       </tr>
                     ) : (
                       (stats.hotLocations || []).map((loc) => (
                         <tr key={loc.id}>
                           <td><MapPin size={14} /> {loc.name}</td>
-                          <td>{loc.region || loc.address || 'Chưa rõ'}</td>
+                          <td>{loc.region || loc.address || t('Chưa rõ', "Unknown")}</td>
                           <td>{loc.planCount}</td>
                         </tr>
                       ))

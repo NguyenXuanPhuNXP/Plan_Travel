@@ -1,6 +1,9 @@
 .brand-mascot { display: block; overflow: visible; animation: mascot-hop 1.8s ease-in-out infinite; }
 .brand-mascot-eyes { transform-box: fill-box; transform-origin: center; animation: mascot-blink 3.6s ease-in-out infinite; }
 
+[data-theme="dark"] .brand-mascot > path { fill: var(--forest); }
+[data-theme="dark"] .brand-mascot-eyes { fill: var(--bg-main); }
+
 @keyframes mascot-hop {
   0%, 100% { transform: translateY(0) rotate(0); }
   40% { transform: translateY(-7px) rotate(-3deg); }

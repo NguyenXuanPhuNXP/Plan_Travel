@@ -28,13 +28,13 @@ export async function fetchGeoapify(path, params, signal) {
 }
 
 export const MAP_PLACE_TYPES = [
-  { id: 'sights', label: 'Tham quan', categories: 'tourism.attraction,tourism.sights,heritage,entertainment.museum' },
-  { id: 'cafes', label: 'Cà phê', categories: 'catering.cafe,catering.ice_cream' },
-  { id: 'food', label: 'Ăn uống', categories: 'catering.restaurant,catering.fast_food,catering.food_court,catering.bar,catering.pub' },
-  { id: 'fun', label: 'Vui chơi', categories: 'entertainment,leisure.playground,sport' },
-  { id: 'nature', label: 'Thiên nhiên & công viên', categories: 'natural,leisure.park,leisure.picnic,beach' },
-  { id: 'shopping', label: 'Mua sắm & chợ', categories: 'commercial.shopping_mall,commercial.marketplace' },
-  { id: 'stay', label: 'Lưu trú', categories: 'accommodation' }
+  { id: 'sights', label: 'Tham quan', englishLabel: 'Sightseeing', categories: 'tourism.attraction,tourism.sights,heritage,entertainment.museum' },
+  { id: 'cafes', label: 'Cà phê', englishLabel: 'Cafés', categories: 'catering.cafe,catering.ice_cream' },
+  { id: 'food', label: 'Ăn uống', englishLabel: 'Food & drink', categories: 'catering.restaurant,catering.fast_food,catering.food_court,catering.bar,catering.pub' },
+  { id: 'fun', label: 'Vui chơi', englishLabel: 'Entertainment', categories: 'entertainment,leisure.playground,sport' },
+  { id: 'nature', label: 'Thiên nhiên & công viên', englishLabel: 'Nature & parks', categories: 'natural,leisure.park,leisure.picnic,beach' },
+  { id: 'shopping', label: 'Mua sắm & chợ', englishLabel: 'Shopping & markets', categories: 'commercial.shopping_mall,commercial.marketplace' },
+  { id: 'stay', label: 'Lưu trú', englishLabel: 'Lodging', categories: 'accommodation' }
 ];
 
 export async function fetchGeoapifyPlaces(bounds, signal, type = 'explore') {

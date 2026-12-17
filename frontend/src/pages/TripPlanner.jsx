@@ -1,3 +1,4 @@
+import { usePreferences } from '../context/PreferencesContext';
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowRight, Loader2 } from 'lucide-react';
@@ -14,6 +15,7 @@ import ProfileVisibilityOptions from '../Components/ProfileVisibilityOptions';
 import './TripWorkspace.css';
 
 export default function TripPlanner() {
+  const { t } = usePreferences();
   const navigate = useNavigate();
   const [urlParams] = useSearchParams();
   const { addTrip } = useTrips();
@@ -45,7 +47,7 @@ export default function TripPlanner() {
       setLastSource(current => current === source ? '' : current);
       navigate(`/trip/${trip.id}`);
     } catch (err) {
-      setError(err.response?.data?.message || err.message || 'Chưa tạo được kế hoạch. Hãy thử lại.');
+      setError(err.response?.data?.message || err.message || t('Chưa tạo được kế hoạch. Hãy thử lại.', "Could not create the itinerary. Try again."));
     } finally {
       setSaving(false);
     }
@@ -54,23 +56,23 @@ export default function TripPlanner() {
   return <Layout><div className="planner-start-layout planner-manual-page">
     <PlannerIntro destination={info.destination} manual />
     <form className="planner-start-form" onSubmit={startPlanning}>
-      <header><h2>Bắt đầu hành trình</h2><p>Chọn thông tin chuyến đi trước khi sắp xếp điểm dừng.</p></header>
+      <header><h2>{t("Bắt đầu hành trình", "Start your trip")}</h2><p>{t("Chọn thông tin chuyến đi trước khi sắp xếp điểm dừng.", "Enter your trip details before arranging stops.")}</p></header>
       <fieldset disabled={saving} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
         <TripSetupForm manual info={info} onChange={setInfo} friends={friends} selectedFriendIds={selectedFriendIds} onFriendsChange={setSelectedFriendIds} />
         <label className="trip-setup-field trip-setup-profile-visibility">
-          <span>Ai có thể xem trên hồ sơ</span>
+          <span>{t("Ai có thể xem trên hồ sơ", "Who can see this on your profile")}</span>
           <select value={info.profileVisibility} onChange={event => setInfo(current => ({ ...current, profileVisibility: event.target.value }))}>
             <ProfileVisibilityOptions />
           </select>
           <small>{{
-            private: 'Chỉ bạn xem được trên hồ sơ.',
-            friend: 'Bạn bè đã kết nối có thể xem trên hồ sơ.',
-            public: 'Mọi người có liên kết hồ sơ đều có thể xem.',
+            private: t('Chỉ bạn xem được trên hồ sơ.', "Only you can see it on your profile."),
+            friend: t('Bạn bè đã kết nối có thể xem trên hồ sơ.', "Friends you’ve connected with can see it on your profile."),
+            public: t('Mọi người có liên kết hồ sơ đều có thể xem.', "Anyone with a link to your profile can see it."),
           }[info.profileVisibility]}</small>
         </label>
       </fieldset>
       {error && <p role="alert">{error}</p>}
-      <footer><button className="btn btn-primary" disabled={saving}>{saving ? <Loader2 size={17} className="animate-spin" /> : <ArrowRight size={17} />} {saving ? 'Đang tạo bản nháp…' : 'Bắt đầu lập lịch trình'}</button></footer>
+      <footer><button className="btn btn-primary" disabled={saving}>{saving ? <Loader2 size={17} className="animate-spin" /> : <ArrowRight size={17} />} {saving ? t('Đang tạo bản nháp…', "Creating draft…") : t('Bắt đầu lập lịch trình', "Start planning")}</button></footer>
     </form>
   </div></Layout>;
 }

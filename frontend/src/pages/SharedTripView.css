@@ -64,7 +64,7 @@
   left: 0;
   right: 0;
   height: 6px;
-  background: linear-gradient(90deg, var(--primary), #8b5cf6, #ec4899);
+  background: linear-gradient(90deg, var(--primary-fill), #8b5cf6, #ec4899);
 }
 
 .shared-hero-content {
@@ -79,8 +79,8 @@
   border-radius: 999px;
   font-size: 0.75rem;
   font-weight: 600;
-  background: rgba(99, 102, 241, 0.1);
-  color: var(--primary);
+  background: var(--primary-soft);
+  color: light-dark(var(--primary-hover), var(--primary));
   margin-bottom: 1rem;
 }
 
@@ -88,10 +88,7 @@
   font-size: 2rem;
   font-weight: 800;
   margin: 0 0 0.5rem;
-  background: linear-gradient(135deg, var(--text-primary), var(--primary));
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
+  color: var(--text-main);
 }
 
 .shared-desc {
@@ -129,7 +126,7 @@
   width: 36px;
   height: 36px;
   border-radius: 50%;
-  background: linear-gradient(135deg, var(--primary), #8b5cf6);
+  background: linear-gradient(135deg, var(--primary-fill), #8b5cf6);
   color: white;
   display: flex;
   align-items: center;
@@ -174,7 +171,7 @@
   top: 0;
   bottom: 20px;
   width: 2px;
-  background: linear-gradient(to bottom, var(--primary), rgba(99, 102, 241, 0.1));
+  background: linear-gradient(to bottom, var(--primary-fill), rgba(99, 102, 241, 0.1));
 }
 
 .shared-timeline-item {
@@ -189,7 +186,7 @@
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  background: var(--primary);
+  background: var(--primary-fill);
   color: white;
   display: flex;
   align-items: center;
@@ -245,7 +242,7 @@
 
 .shared-tag-travel {
   background: rgba(16, 185, 129, 0.08);
-  color: #059669;
+  color: light-dark(#059669, var(--forest));
 }
 
 .shared-timeline-note {
@@ -298,7 +295,7 @@
 
 .shared-badge-edit {
   background: rgba(16, 185, 129, 0.1);
-  color: #059669;
+  color: light-dark(#059669, var(--forest));
 }
 
 .shared-edit-form {
@@ -368,7 +365,7 @@
 }
 
 .shared-timeline-remove:hover {
-  color: #ef4444;
+  color: light-dark(#ef4444, var(--accent-danger));
   background: rgba(239, 68, 68, 0.1);
 }
 
