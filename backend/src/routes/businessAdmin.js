@@ -3,7 +3,7 @@ import prisma from '../config/db.js';
 import { authenticate } from '../middleware/authMiddleware.js';
 import { adminOnly } from '../middleware/adminMiddleware.js';
 import { asyncHandler } from '../middleware/asyncHandler.js';
-import { idOf, applicationView, publicBusiness, readEvidence, applyApproval, analyzeApplication } from '../services/businessService.js';
+import { idOf, applicationView, publicBusiness, readEvidence, applyApproval, analyzeApplication, businessPlanView } from '../services/businessService.js';
 import { createVerificationRequest, verificationRequestView } from '../services/businessVerificationService.js';
 
 const router = express.Router();
@@ -84,7 +84,11 @@ router.post('/applications/:id/decision', asyncHandler(async (req, res) => {
 }));
 router.get('/businesses', asyncHandler(async (_req, res) => {
   const rows = await prisma.businesses.findMany({ include: { managers: { include: { user: { select: { id: true, full_name: true, email: true } } } } }, orderBy: { created_at: 'desc' }, take: 200 });
-  res.json(rows.map(b => ({ ...publicBusiness(b), managers: b.managers.map(m => ({ id: String(m.user_id), name: m.user.full_name, email: m.user.email, status: m.status })) })));
+  res.json(rows.map(b => ({
+    ...publicBusiness(b),
+    servicePlan: businessPlanView(b.service_plan),
+    managers: b.managers.map(m => ({ id: String(m.user_id), name: m.user.full_name, email: m.user.email, status: m.status }))
+  })));
 }));
 router.post('/businesses/:id/suspend', asyncHandler(async (req, res) => {
   const businessId = idOf(req.params.id), userId = idOf(req.body.userId), reason = String(req.body.reason || '').trim();

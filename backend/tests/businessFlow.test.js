@@ -33,6 +33,11 @@ test('Business application, approval, per-place rights, GPS visit and verified r
       description: 'Quán ăn', openingHours: '08:00-22:00', priceMin: 50000, priceMax: 100000, attributes: { cuisine: 'Việt', vegetarian: true, amenities: ['wifi'] } };
     const draft = await request('POST', '/business/applications', owner, profile);
     assert.equal(draft.status, 201, JSON.stringify(draft.data)); appId = draft.data.id;
+    assert.deepEqual(draft.data.servicePlan, { id: 'basic', priceVnd: 0 });
+    assert.equal((await request('PUT', `/business/applications/${appId}`, owner, { ...profile, servicePlan: 'premium' })).status, 400);
+    const paidDraft = await request('PUT', `/business/applications/${appId}`, owner, { ...profile, servicePlan: 'advanced', priceVnd: 1 });
+    assert.deepEqual(paidDraft.data.servicePlan, { id: 'advanced', priceVnd: 100_000 });
+    assert.equal((await request('PUT', `/business/applications/${appId}`, owner, profile)).data.servicePlan.id, 'advanced');
     const deniedSubmit = await request('POST', `/business/applications/${appId}/submit`, owner);
     assert.equal(deniedSubmit.status, 400);
     assert.equal((await request('POST', `/business/applications/${appId}/evidence`, owner, { kind: 'legal', filename: 'fake.png', data: 'data:image/png;base64,SGVsbG8=' })).status, 400);
@@ -43,6 +48,8 @@ test('Business application, approval, per-place rights, GPS visit and verified r
     const privateEvidence = await prisma.business_evidence.findFirst({ where: { application_id: BigInt(appId) } });
     assert.equal((await fetch(`${base}/business/applications/${appId}/evidence/${privateEvidence.id}`, { headers: { Authorization: `Bearer ${generateAccessToken(users[1])}` } })).status, 404);
     assert.equal((await request('POST', `/business/applications/${appId}/submit`, owner)).status, 200);
+    assert.equal((await prisma.users.findUnique({ where: { id: users[0].id } })).role, 'user');
+    assert.equal((await request('PUT', `/business/applications/${appId}`, owner, { ...profile, servicePlan: 'basic' })).status, 409);
     assert.equal((await request('POST', `/business/applications/${appId}/submit`, owner)).status, 200);
     if (!process.env.GEMINI_API_KEY) {
       assert.equal((await request('POST', `/admin/business/applications/${appId}/analyze`, admin)).status, 503);
@@ -58,6 +65,11 @@ test('Business application, approval, per-place rights, GPS visit and verified r
     assert.equal((await request('POST', `/admin/business/applications/${appId}/decision`, admin, { action: 'approve' })).status, 200);
     assert.equal((await prisma.business_managers.count({ where: { business_id: BigInt(businessId), user_id: users[0].id } })), 1);
     assert.equal((await prisma.users.findUnique({ where: { id: users[0].id } })).role, 'business');
+    const ownerBusiness = (await request('GET', '/business/mine', owner)).data.businesses.find(b => b.id === businessId);
+    assert.deepEqual(ownerBusiness.servicePlan, { id: 'advanced', priceVnd: 100_000 });
+    assert.equal(ownerBusiness.isActive, true);
+    const adminBusiness = (await request('GET', '/admin/business/businesses', admin)).data.find(b => b.id === businessId);
+    assert.deepEqual(adminBusiness.servicePlan, ownerBusiness.servicePlan);
     assert.equal((await request('GET', '/admin/business/applications', owner)).status, 403);
     await prisma.business_application_events.createMany({ data: [
       { application_id: BigInt(appId), actor_id: users[2].id, action: 'legacy_empty_reason', reason: null },
@@ -83,6 +95,7 @@ test('Business application, approval, per-place rights, GPS visit and verified r
     for (const kind of ['legal', 'operation', 'representative']) assert.equal((await request('POST', `/business/applications/${changeId}/evidence`, owner, { kind, filename: `${kind}.png`, data: png })).status, 201);
     assert.equal((await request('POST', `/business/applications/${changeId}/submit`, owner)).status, 200);
     assert.equal((await request('POST', `/admin/business/applications/${changeId}/decision`, admin, { action: 'approve' })).status, 200);
+    assert.equal((await prisma.businesses.findUnique({ where: { id: BigInt(businessId) } })).service_plan, 'advanced');
     assert.equal((await request('GET', `/business/${businessId}`, owner)).data.name, 'Renamed after review');
     const noVisit = await request('PUT', `/business/${businessId}/reviews/999999999`, outsider, { rating: 5, content: 'Unverified' });
     assert.equal(noVisit.status, 403);
@@ -123,6 +136,7 @@ test('Business application, approval, per-place rights, GPS visit and verified r
     assert.equal(csv.includes('Good'), false);
     assert.match(csv, /,"1","1","1","0","0",""\r?\n/);
     assert.equal((await request('POST', `/admin/business/businesses/${businessId}/suspend`, admin, { userId: String(users[0].id), reason: 'Kiểm tra vi phạm' })).status, 200);
+    assert.equal((await request('GET', '/business/mine', owner)).data.businesses.find(b => b.id === businessId).managementStatus, 'suspended');
     assert.equal((await request('PATCH', `/business/${businessId}`, owner, { description: 'After suspension' })).status, 403);
   } finally {
     if (privateTripId) await prisma.itineraries.delete({ where: { id: privateTripId } });
