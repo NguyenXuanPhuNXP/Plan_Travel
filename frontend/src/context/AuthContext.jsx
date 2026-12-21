@@ -11,6 +11,7 @@ export const AuthProvider = ({ children }) => {
   const [token, setToken] = useState(null);
   const [authSessionId, setAuthSessionId] = useState(() => sessionStorage.getItem('plantravel:auth-session') || null);
   const [loading, setLoading] = useState(true);
+  const [presenceSession, setPresenceSession] = useState(null);
 
   useEffect(() => {
     let active = true;
@@ -65,6 +66,32 @@ export const AuthProvider = ({ children }) => {
     }
     return () => { active = false; if (roleRefresh) window.clearInterval(roleRefresh); window.removeEventListener('auth:updated', syncSession); };
   }, []);
+
+  useEffect(() => {
+    if (loading || !token || !authSessionId) return;
+    const controller = new AbortController();
+    let sending = false;
+    const recordPresence = async () => {
+      if (document.visibilityState !== 'visible' || sending) return;
+      sending = true;
+      try {
+        await apiClient.post('/auth/presence', {}, { signal: controller.signal });
+        if (!controller.signal.aborted) setPresenceSession(authSessionId);
+      } catch {
+        if (!controller.signal.aborted) setPresenceSession(null);
+      } finally {
+        sending = false;
+      }
+    };
+    recordPresence();
+    const timer = window.setInterval(recordPresence, 30_000);
+    document.addEventListener('visibilitychange', recordPresence);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', recordPresence);
+    };
+  }, [authSessionId, loading, token]);
 
   const saveSession = (userData, userToken, refreshToken = null) => {
     const nextSessionId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -127,7 +154,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   return (
-    <AuthContext.Provider value={{ user, token, loading, authSessionId, login, loginWithGoogle, register, logout, updateProfile }}>
+    <AuthContext.Provider value={{ user, token, loading, authSessionId, accountOnline: Boolean(authSessionId && presenceSession === authSessionId), login, loginWithGoogle, register, logout, updateProfile }}>
       {children}
     </AuthContext.Provider>
   );

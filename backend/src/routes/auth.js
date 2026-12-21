@@ -34,6 +34,32 @@ router.post("/refresh", asyncHandler(authController.refreshToken));
 router.post("/logout", asyncHandler(authController.logout));
 
 router.get("/me", authenticate, asyncHandler(authController.getMe));
+const presenceWindowMs = 90_000;
+router.post('/presence', authenticate, asyncHandler(async (req, res) => {
+    const now = new Date();
+    await prisma.users.updateMany({
+        where: {
+            id: BigInt(req.user.id),
+            is_active: true,
+            OR: [{ last_seen_at: null }, { last_seen_at: { lt: new Date(now.getTime() - 20_000) } }]
+        },
+        data: { last_seen_at: now }
+    });
+    res.set('Cache-Control', 'no-store').status(204).end();
+}));
+router.get('/presence/:userId', authenticate, asyncHandler(async (req, res) => {
+    const { userId } = req.params;
+    if (!/^[1-9]\d{0,19}$/.test(userId) || BigInt(userId) > 18446744073709551615n) {
+        throw { status: 400, message: 'ID tài khoản không hợp lệ.' };
+    }
+    const account = await prisma.users.findUnique({
+        where: { id: BigInt(userId), is_active: true },
+        select: { last_seen_at: true }
+    });
+    if (!account) throw { status: 404, message: 'Không tìm thấy tài khoản.' };
+    const online = account.last_seen_at !== null && Date.now() - account.last_seen_at.getTime() < presenceWindowMs;
+    res.set('Cache-Control', 'no-store').json({ online });
+}));
 router.patch("/profile", authenticate, asyncHandler(authController.updateProfile));
 router.patch("/change-password", authenticate, asyncHandler(authController.changePassword));
 

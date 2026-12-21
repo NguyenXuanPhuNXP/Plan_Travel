@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 import PlanDialog from './Layout/PlanDialog';
 import CommunityPlan from './CommunityPlan';
 import ProfileVisibilityOptions from './ProfileVisibilityOptions';
+import AccountPresence from './AccountPresence';
 import { itineraryService } from '../services/itineraryService';
 import { destinationImage, handleImageError } from '../utils/destinationImages';
 import '../pages/Community.css';
@@ -142,7 +143,10 @@ export default function ProfileItineraries({ profileId, manage = false, canUsePl
     {!manage && result?.profile && <header className="profile-itinerary-person">
       <img src={result.profile.avatarUrl || '/avatars/traveler.svg'} alt="" referrerPolicy="no-referrer"
         onError={event => { if (!event.currentTarget.src.endsWith('/avatars/traveler.svg')) event.currentTarget.src = '/avatars/traveler.svg'; }} />
-      <h1>{result.profile.name}</h1>
+      <div className="profile-person-label">
+        <h1>{result.profile.name}</h1>
+        <AccountPresence profileId={profileId} />
+      </div>
     </header>}
     <section className="profile-itineraries" aria-labelledby="profile-itineraries-heading">
       <header className="profile-itinerary-heading">

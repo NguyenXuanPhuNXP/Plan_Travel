@@ -5,11 +5,13 @@ import Layout from '../Components/Layout/Layout';
 import { useAuth } from '../context/AuthContext';
 import { useNotifications } from '../context/NotificationContext';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Bell, LogOut, CheckCircle, LockKeyhole, Eye, EyeOff, Globe2, AtSign, Pencil, Settings } from 'lucide-react';
+import { Bell, LogOut, CheckCircle, LockKeyhole, Eye, EyeOff, Globe2, AtSign, Pencil, Settings, Store } from 'lucide-react';
 import { authService } from '../services/authService';
 import ProfileItineraries from '../Components/ProfileItineraries';
 import PlanDialog from '../Components/Layout/PlanDialog';
 import './Profile.css';
+import { BusinessProfileServices } from './BusinessServices';
+import AccountPresence from '../Components/AccountPresence';
 
 const AVATAR_OPTIONS = [
   ['/avatars/traveler.svg', 'Khách du lịch'],
@@ -91,6 +93,7 @@ const Profile = () => {
   const [editing, setEditing] = useDraft('profile', 'editing', false);
   const clearDraft = useClearDraft('profile');
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [businessServicesOpen, setBusinessServicesOpen] = useState(false);
   const [passwordForm, setPasswordForm] = useState(emptyPassword);
   const [isChangingPassword, setIsChangingPassword] = useState(false);
   const [isSavingPreference, setIsSavingPreference] = useState(false);
@@ -101,6 +104,7 @@ const Profile = () => {
   const [passwordError, setPasswordError] = useState('');
   const editButton = useRef(null);
   const settingsButton = useRef(null);
+  const businessServicesButton = useRef(null);
 
   const showSuccess = () => { setShowToast(true); window.setTimeout(() => setShowToast(false), 3000); };
 
@@ -139,6 +143,9 @@ const Profile = () => {
     } finally { setIsSavingPreference(false); }
   };
 
+  const showBusinessServices = [0, 2, 'user', 'business'].includes(user?.role);
+  const hasBusinessRole = user?.role === 'business' || user?.role === 2;
+
   return (
     <Layout>
       <div className="profile-container">
@@ -152,18 +159,38 @@ const Profile = () => {
           <aside className="profile-sidebar">
             <section className="card profile-identity" aria-labelledby="profile-identity-heading">
               <h2 id="profile-identity-heading">{t("Thông tin cá nhân", "Personal details")}</h2>
-              <div className="profile-identity-name"><img src={avatarOf(user)} alt="" onError={fallbackAvatar} /><strong>{nameOf(user) || t('Người dùng PlanTravel', "PlanTravel user")}</strong></div>
+              <div className="profile-identity-name">
+                <img src={avatarOf(user)} alt="" onError={fallbackAvatar} />
+                <div className="profile-person-label">
+                  <strong>{nameOf(user) || t('Người dùng PlanTravel', "PlanTravel user")}</strong>
+                  <AccountPresence profileId={user.id} />
+                </div>
+              </div>
               <dl>
                 <div><dt>{t("Email liên hệ", "Contact email")}</dt><dd>{user?.email || t('Chưa cập nhật', "Not set")}</dd></div>
                 <div><dt>{t("Số điện thoại", "Phone number")}</dt><dd>{user?.phone || t('Chưa cập nhật', "Not set")}</dd></div>
               </dl>
               <button ref={editButton} type="button" className="btn btn-outline" onClick={() => setEditing(true)}><Pencil size={16} aria-hidden="true" />{t(" Chỉnh sửa", " Edit")}</button>
+              {showBusinessServices && <button ref={businessServicesButton} type="button" className="btn btn-primary profile-business-link" aria-haspopup="dialog" onClick={() => setBusinessServicesOpen(true)}>
+                <Store size={17} aria-hidden="true" />
+                {hasBusinessRole ? t('Dịch vụ doanh nghiệp', 'Business services') : t('Đăng ký doanh nghiệp', 'Register a business')}
+              </button>}
             </section>
           </aside>
           <div className="profile-main">
             <ProfileItineraries key={user.id} profileId={user.id} manage canUsePlanner={user.role === 'user'} />
           </div>
         </div>
+        {showBusinessServices && businessServicesOpen && <PlanDialog
+          title={t('Dịch vụ doanh nghiệp', 'Business services')}
+          className="business-services-dialog"
+          onClose={() => {
+            setBusinessServicesOpen(false);
+            requestAnimationFrame(() => businessServicesButton.current?.focus());
+          }}
+        >
+          <BusinessProfileServices key={user.id} />
+        </PlanDialog>}
         {editing && <EditProfileDialog key={user.id} user={user} onClose={closeEditor} onSave={async draft => {
           await updateProfile(draft);
           closeEditor();

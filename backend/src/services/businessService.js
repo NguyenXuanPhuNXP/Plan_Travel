@@ -12,6 +12,21 @@ const currencies = ['VND', 'USD'];
 const businessCategories = ['restaurant', 'food_stall', 'cafe', 'hotel', 'homestay', 'resort', 'tourism', 'entertainment', 'shopping', 'travel_service'];
 export const normalizePlaceName = value => String(value || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const fail = (status, message) => { throw { status, message }; };
+export const businessPlans = [
+  { id: 'basic', priceVnd: 0 },
+  { id: 'advanced', priceVnd: 100_000 }
+];
+export const businessPlanView = id => businessPlans.find(plan => plan.id === id) ?? null;
+
+export function registrationPlan(kind, requested, current = null) {
+  if (!['new', 'tax_code', 'location_info'].includes(kind)) {
+    if (requested !== undefined) fail(400, 'Chỉ chọn gói dịch vụ khi đăng ký cơ sở mới.');
+    return null;
+  }
+  const plan = requested === undefined ? current ?? 'basic' : requested;
+  if (!businessPlanView(plan)) fail(400, 'Gói dịch vụ không hợp lệ.');
+  return plan;
+}
 export const idOf = value => {
   if (!/^[1-9]\d*$/.test(String(value || ''))) fail(400, 'ID không hợp lệ.');
   return BigInt(value);
@@ -92,7 +107,7 @@ export function publicBusiness(b) {
 export function applicationView(a) {
   return { id: String(a.id), applicantId: String(a.applicant_id), businessId: a.business_id ? String(a.business_id) : null,
     locationId: a.location_id ? String(a.location_id) : null, kind: a.kind, status: a.status,
-    payload: a.payload, aiResult: a.ai_result, aiStatus: a.ai_status, aiError: a.ai_error, aiLastAnalyzedAt: a.ai_last_analyzed_at,
+    payload: a.payload, servicePlan: businessPlanView(a.service_plan), aiResult: a.ai_result, aiStatus: a.ai_status, aiError: a.ai_error, aiLastAnalyzedAt: a.ai_last_analyzed_at,
     taxLookup: a.tax_lookup_status ? { status: a.tax_lookup_status, provider: a.tax_lookup_provider, data: a.tax_lookup_data, checkedAt: a.tax_lookup_at } : null,
     matchingStatus: a.matching_status, matchingSummary: a.matching_summary, matchingAt: a.matching_at,
     submittedDataVersion: a.submitted_data_version, currentVerificationStage: a.current_verification_stage,
@@ -174,6 +189,9 @@ export async function applyApproval(tx, application) {
     }
     const activeOwner = await tx.business_managers.findFirst({ where: { business_id: businessId, status: 'active', NOT: { user_id: application.applicant_id } } });
     if (activeOwner) fail(409, 'Cơ sở đã có người quản lý. Hãy xử lý quyền hiện tại trước.');
+    if (application.service_plan) {
+      await tx.businesses.update({ where: { id: businessId }, data: { service_plan: application.service_plan } });
+    }
     await tx.business_managers.upsert({ where: { business_id_user_id: { business_id: businessId, user_id: application.applicant_id } }, create: { business_id: businessId, user_id: application.applicant_id }, update: { status: 'active' } });
   }
   return { businessId, locationId };
