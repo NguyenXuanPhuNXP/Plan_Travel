@@ -34,7 +34,7 @@ test('Switching accounts clears trips and notifications, including late response
         const notifications = await load('NotificationContext', [
             [/import \{ useTrips \} from '[^']+';/, `import { useTrips } from '${trips.url}';`],
             [/import \{ friendService \} from '[^']+';/, 'const friendService = globalThis.__accountFixture.friendService;'],
-            [/import \{ Bell, X \} from '[^']+';/, 'const Bell = () => null; const X = () => null;'],
+            [/import \{ toast \} from '[^']+';/, `import { toast } from '${new URL('../../frontend/src/services/toast.js', import.meta.url).href}';`],
             [/import '[^']+\.css';/, '']
         ]);
         let observed;

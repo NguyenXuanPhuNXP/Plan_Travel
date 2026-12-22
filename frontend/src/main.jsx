@@ -5,6 +5,7 @@ import { AuthProvider } from './context/AuthContext';
 import { TripProvider } from './context/TripContext';
 import { NotificationProvider } from './context/NotificationContext';
 import { PreferencesProvider } from './context/PreferencesContext';
+import ToastViewport from './Components/Common/ToastViewport';
 import './index.css';
 import './dropdowns.css';
 import App from './App.jsx';
@@ -20,6 +21,7 @@ createRoot(document.getElementById('root')).render(
               <App />
             </NotificationProvider>
           </TripProvider>
+          <ToastViewport />
         </AuthProvider>
       </BrowserRouter>
     </PreferencesProvider>

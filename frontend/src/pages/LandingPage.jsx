@@ -5,7 +5,6 @@ import { AnimatePresence, motion, useInView, useMotionValueEvent, useReducedMoti
 import { ArrowDown, ArrowUpRight, Check, Compass, MapPin, Menu, Pause, Play } from 'lucide-react';
 import BrandLogo from '../Components/Common/BrandLogo';
 import PreferenceControls from '../Components/Common/PreferenceControls';
-import BrandLogo from '../Components/Common/BrandLogo.jsx';
 import { useAuth } from '../context/AuthContext';
 import { homeForRole } from '../utils/authRedirect';
 import { handleImageError } from '../utils/destinationImages';
@@ -211,7 +210,7 @@ export default function LandingPage() {
           <a href="#diem-den">{t("Điểm đến", "Destinations")}</a>
           <a href="#lich-trinh">{t("Lịch trình AI", "AI planner")}</a>
           <a href="#dong-hanh">{t("Cùng đồng hành", "Travel together")}</a>
-          <Link to="/community">{t("Bản tin", "Community")}</Link>
+          <Link to="/community">{t("Diễn đàn", "Forum")}</Link>
         </nav>
         <div className="landing-header-actions">
           <PreferenceControls />
@@ -228,7 +227,7 @@ export default function LandingPage() {
               <a href="#diem-den">{t("Điểm đến", "Destinations")}</a>
               <a href="#lich-trinh">{t("Lịch trình AI", "AI planner")}</a>
               <a href="#dong-hanh">{t("Cùng đồng hành", "Travel together")}</a>
-              <Link to="/community">{t("Bản tin chuyến đi", "Trip feed")}</Link>
+              <Link to="/community">{t("Diễn đàn du lịch", "Travel forum")}</Link>
               <Link {...plannerEntry()}>{plannerLabel}</Link>
               <Link to={accountHome}>{accountLabel}</Link>
             </nav>

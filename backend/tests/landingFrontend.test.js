@@ -10,11 +10,15 @@ const reactUrl = new URL('../../frontend/node_modules/react/index.js', import.me
 const routerUrl = new URL('../../frontend/node_modules/react-router-dom/dist/index.mjs', import.meta.url).href;
 
 async function loadComponent(path, replace) {
-  let source = await readFile(new URL(path, import.meta.url), 'utf8');
+  const componentUrl = new URL(path, import.meta.url);
+  let source = await readFile(componentUrl, 'utf8');
   source = source.replace("from 'react'", `from '${reactUrl}'`)
     .replace("from 'react-router-dom'", `from '${routerUrl}'`)
     .replace(/import \{([^}]+)\} from 'lucide-react';/, (_, names) => names.split(',').map(name => `const ${name.trim()} = () => null;`).join('\n'))
     .replace(/import BrandLogo from '[^']+';/, "const BrandLogo = () => React.createElement('span', null, 'PlanTravel');")
+    .replace(/import PreferenceControls from '[^']+';/, 'const PreferenceControls = () => null;')
+    .replace(/import \{ usePreferences \} from '[^']+';/, 'const usePreferences = () => ({ t: vietnamese => vietnamese, language: "vi", locale: "vi-VN" });')
+    .replace(/from '(\.\.?\/utils\/(?:authRedirect|tripPreferences))';/g, (_, file) => `from '${new URL(`${file}.js`, componentUrl).href}';`)
     .replace(/import '[^']+\.css';/g, '');
   const { code } = await transform(path, replace(source), { jsx: { runtime: 'classic' } });
   return (await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`)).default;
@@ -94,6 +98,7 @@ test('Landing destination preview updates its content and passes the chosen dest
     const root = renderer.root;
     assert.equal(root.findAllByType('h1').length, 1);
     assert.equal(root.findByType('video').props.src, undefined, 'Reduced motion must avoid loading the video');
+    assert.equal(root.findAllByType('source').length, 0, 'Reduced motion must also omit responsive video sources');
     assert.equal(root.findByType('video').props.muted, true);
     assert.equal(root.findByType('video').props.playsInline, true);
     const map = root.findByProps({ className: 'landing-vietnam-map is-in-view' });

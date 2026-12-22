@@ -7,6 +7,7 @@ import { motion } from 'framer-motion';
 import GoogleOneTap from '../Components/Auth/GoogleOneTap';
 import PreferenceControls from '../Components/Common/PreferenceControls';
 import { authRedirect } from '../utils/authRedirect';
+import { toast } from '../services/toast';
 import './Auth.css';
 
 const HERO_BG = 'https://images.unsplash.com/photo-1528127269322-539801943592?auto=format&fit=crop&q=80&w=1600';
@@ -160,7 +161,7 @@ const Login = () => {
                 />
                 <span>{t("Ghi nhớ", "Remember me")}</span>
               </label>
-              <a href="#forgot" onClick={(e) => { e.preventDefault(); alert(t('Bạn có thể sử dụng Đăng nhập bằng Google để vào tài khoản ngay.', "You can use Google sign-in to access your account.")); }} className="auth-forgot-link">
+              <a href="#forgot" onClick={(e) => { e.preventDefault(); toast.info(t('Bạn có thể sử dụng Đăng nhập bằng Google để vào tài khoản ngay.', "You can use Google sign-in to access your account.")); }} className="auth-forgot-link">
                 {t("Quên mật khẩu?", "Forgot password?")}
               </a>
             </div>

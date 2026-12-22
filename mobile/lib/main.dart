@@ -14,8 +14,8 @@ import 'home_view.dart';
 import 'plan_editor.dart';
 import 'travel_cover.dart';
 
-const forest = Color(0xff4f685d);
-const paper = Color(0xffeef1ed);
+const forest = Color(0xff123834);
+const paper = Color(0xfff8f6ef);
 
 ThemeData travelTheme(Brightness brightness) {
   final dark = brightness == Brightness.dark;
@@ -25,23 +25,23 @@ ThemeData travelTheme(Brightness brightness) {
         onPrimary: dark ? const Color(0xff203329) : const Color(0xfff7f9f5),
         primaryContainer: dark
             ? const Color(0xff34463c)
-            : const Color(0xffdce5dc),
+            : const Color(0xffdeebe1),
         onPrimaryContainer: dark
-            ? const Color(0xffdce5dc)
-            : const Color(0xff354c40),
+            ? const Color(0xffdeebe1)
+            : const Color(0xff123834),
         secondaryContainer: dark
             ? const Color(0xff34463c)
-            : const Color(0xffdce5dc),
+            : const Color(0xffdeebe1),
         onSecondaryContainer: dark
-            ? const Color(0xffdce5dc)
-            : const Color(0xff354c40),
+            ? const Color(0xffdeebe1)
+            : const Color(0xff123834),
         surface: dark ? const Color(0xff191e1b) : paper,
         surfaceContainerLowest: dark
             ? const Color(0xff171c19)
-            : const Color(0xfff6f7f3),
+            : const Color(0xfffdfefd),
         surfaceContainerLow: dark
             ? const Color(0xff202722)
-            : const Color(0xffe8ede7),
+            : const Color(0xfffdfefd),
         surfaceContainer: dark
             ? const Color(0xff252d27)
             : const Color(0xffe5eae3),
@@ -51,26 +51,80 @@ ThemeData travelTheme(Brightness brightness) {
         surfaceContainerHighest: dark
             ? const Color(0xff333c34)
             : const Color(0xffdce3da),
-        onSurface: dark ? const Color(0xffd5ddd5) : const Color(0xff303c33),
+        onSurface: dark ? const Color(0xffd5ddd5) : const Color(0xff123834),
         onSurfaceVariant: dark
             ? const Color(0xffb1bdb2)
-            : const Color(0xff57665b),
+            : const Color(0xff4b6058),
         outline: dark ? const Color(0xff859287) : const Color(0xff7a887c),
         outlineVariant: dark
             ? const Color(0xff3d4940)
-            : const Color(0xffd4ddd2),
+            : const Color(0xffdde5dc),
       );
   return ThemeData(
     colorScheme: colors,
+    fontFamily: 'Be Vietnam Pro',
+    textTheme: const TextTheme(
+      headlineMedium: TextStyle(
+        fontSize: 28,
+        fontWeight: FontWeight.w800,
+        height: 1.18,
+      ),
+      headlineSmall: TextStyle(
+        fontSize: 24,
+        fontWeight: FontWeight.w800,
+        height: 1.22,
+      ),
+      titleLarge: TextStyle(
+        fontSize: 20,
+        fontWeight: FontWeight.w700,
+        height: 1.25,
+      ),
+      titleMedium: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+      titleSmall: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+      bodyMedium: TextStyle(fontSize: 13, height: 1.4),
+      bodySmall: TextStyle(fontSize: 11, height: 1.4),
+    ),
     scaffoldBackgroundColor: colors.surface,
     appBarTheme: AppBarTheme(
       backgroundColor: colors.surface,
       scrolledUnderElevation: 0,
+      titleTextStyle: TextStyle(
+        fontFamily: "Be Vietnam Pro",
+        fontSize: 16,
+        fontWeight: FontWeight.w700,
+        color: colors.onSurface,
+      ),
     ),
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: colors.surfaceContainerLowest,
       indicatorColor: colors.primaryContainer,
       elevation: 0,
+      height: 62,
+      labelTextStyle: WidgetStateProperty.resolveWith(
+        (states) => TextStyle(
+          fontSize: 10,
+          fontWeight: states.contains(WidgetState.selected)
+              ? FontWeight.w700
+              : FontWeight.w500,
+          color: states.contains(WidgetState.selected)
+              ? colors.onSurface
+              : colors.onSurfaceVariant,
+        ),
+      ),
+      iconTheme: WidgetStateProperty.resolveWith(
+        (states) => IconThemeData(
+          size: 19,
+          color: states.contains(WidgetState.selected)
+              ? colors.onSurface
+              : colors.onSurfaceVariant,
+        ),
+      ),
+    ),
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: colors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+      ),
     ),
     dividerTheme: DividerThemeData(color: colors.outlineVariant, thickness: .5),
     cardTheme: CardThemeData(
@@ -92,10 +146,20 @@ ThemeData travelTheme(Brightness brightness) {
       ),
     ),
     filledButtonTheme: FilledButtonThemeData(
-      style: FilledButton.styleFrom(minimumSize: const Size(48, 52)),
+      style: FilledButton.styleFrom(
+        minimumSize: const Size(48, 52),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        disabledBackgroundColor: colors.primaryContainer,
+        disabledForegroundColor: colors.onPrimaryContainer,
+        textStyle: const TextStyle(fontWeight: FontWeight.w700),
+      ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
-      style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(48, 44),
+        backgroundColor: colors.surfaceContainerLowest,
+        side: BorderSide(color: colors.outlineVariant),
+      ),
     ),
   );
 }

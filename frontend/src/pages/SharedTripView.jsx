@@ -5,12 +5,13 @@ import { useParams, Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   MapPin, Calendar, Clock, DollarSign, User,
-  Share2, Copy, Check, Loader2, AlertTriangle,
+  Share2, Copy, Loader2, AlertTriangle,
   Navigation, StickyNote, Edit3, Save, X, Trash2
 } from 'lucide-react';
 import { sharingService } from '../services/sharingService';
 import { useAuth } from '../context/AuthContext';
 import { useClearDraft, useDraft } from '../hooks/useDraft';
+import { toast } from '../services/toast';
 import './SharedTripView.css';
 
 const SharedTripView = ({ token }) => {
@@ -21,7 +22,6 @@ const SharedTripView = ({ token }) => {
   const [trip, setTrip] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [copied, setCopied] = useState(false);
   const [editing, setIsEditing] = useDraft(scope, 'editing', false);
   const [editForm, setEditForm] = useDraft(scope, 'form', {
     name: trip?.name || '', description: trip?.description || '', budget: trip?.budget ?? ''
@@ -29,7 +29,6 @@ const SharedTripView = ({ token }) => {
   const [_editingNote, _setEditingNote] = useState(null);
   const [_noteValue, _setNoteValue] = useState('');
   const [saving, setSaving] = useDraft(scope, 'saving', false);
-  const [toast, setToast] = useState('');
 
   const canEdit = trip?.sharePermission === 'edit' && !!user;
   const isEditing = canEdit && editing;
@@ -49,15 +48,13 @@ const SharedTripView = ({ token }) => {
     }
   };
 
-  const handleCopyLink = () => {
-    navigator.clipboard.writeText(window.location.href);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
-
-  const showToast = (msg) => {
-    setToast(msg);
-    setTimeout(() => setToast(''), 2500);
+  const handleCopyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      toast.success(t('Đã sao chép liên kết.', 'Link copied.'));
+    } catch {
+      toast.info(t('Hãy sao chép liên kết từ thanh địa chỉ.', 'Copy the link from the address bar.'));
+    }
   };
 
   const handleSaveInfo = async () => {
@@ -70,9 +67,9 @@ const SharedTripView = ({ token }) => {
       });
       setTrip(prev => ({ ...prev, ...updated }));
       clearDraft();
-      showToast(t('Đã cập nhật thông tin kế hoạch.', "Itinerary details updated."));
+      toast.success(t('Đã cập nhật thông tin kế hoạch.', "Itinerary details updated."));
     } catch (err) {
-      showToast(err.response?.data?.message || t('Không thể cập nhật. Vui lòng thử lại.', "Could not update the itinerary. Try again."));
+      toast.error(err.response?.data?.message || t('Không thể cập nhật. Vui lòng thử lại.', "Could not update the itinerary. Try again."));
     } finally {
       setSaving(false);
     }
@@ -85,9 +82,9 @@ const SharedTripView = ({ token }) => {
         ...prev,
         items: prev.items.filter(i => i.id !== itemId)
       }));
-      showToast(t('Đã xóa điểm dừng.', "Stop removed."));
+      toast.success(t('Đã xóa điểm dừng.', "Stop removed."));
     } catch (_err) {
-      showToast(t('Không thể xóa. Vui lòng thử lại.', "Could not remove the stop. Try again."));
+      toast.error(t('Không thể xóa. Vui lòng thử lại.', "Could not remove the stop. Try again."));
     }
   };
 
@@ -114,11 +111,6 @@ const SharedTripView = ({ token }) => {
 
   return (
     <div className="shared-container">
-      {toast && (
-        <div className="card" style={{ position: 'fixed', right: 20, top: 20, zIndex: 3000, padding: '0.75rem 1rem' }}>
-          {toast}
-        </div>
-      )}
 
       {/* Header */}
       <motion.div
@@ -143,7 +135,7 @@ const SharedTripView = ({ token }) => {
             </button>
           )}
           <button onClick={handleCopyLink} className="btn btn-outline shared-copy-btn">
-            {copied ? <><Check size={16} />{t(" Đã sao chép", " Copied")}</> : <><Copy size={16} />{t(" Sao chép link", " Copy link")}</>}
+            <Copy size={16} />{t("Sao chép liên kết", "Copy link")}
           </button>
         </div>
       </motion.div>
