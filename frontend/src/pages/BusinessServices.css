@@ -37,6 +37,7 @@
 .service-plan li svg { flex: none; color: #15803d; }
 .service-cta {
   display: block;
+  width: 100%;
   padding: 9px 12px;
   border-radius: 8px;
   background: #235bdb;
@@ -45,7 +46,8 @@
   font-weight: 700;
   text-decoration: none;
 }
-.service-cta:hover { background: #1d49b4; color: #fff; }
+.service-cta:hover:not(:disabled) { background: #1d49b4; color: #fff; }
+.service-cta:disabled { opacity: 0.58; cursor: default; }
 .service-owned { display: grid; gap: 8px; }
 .service-panel > .service-owned { border-top: 1px solid var(--border-color, #d4ddd9); padding-top: 14px; }
 .service-record { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; padding: 8px 0; }
@@ -54,7 +56,7 @@
 .service-status { display: inline-block; width: fit-content; padding: 3px 9px; border-radius: 20px; background: #fff0c7; color: #704400; font-size: 0.75rem; font-weight: 700; }
 .service-status--approved { background: #dcfce7; color: #166534; }
 .service-status--rejected, .service-status--suspended { background: #fee2e2; color: #991b1b; }
-.service-status--draft { background: #e2e8f0; color: #334155; }
+.service-status--draft, .service-status--cancelled { background: #e2e8f0; color: #334155; }
 .service-business-header { display: flex; align-items: center; gap: 12px; }
 .service-business-header p { margin-block: 3px 5px; }
 .service-business-icon { display: grid; place-items: center; flex: 0 0 48px; height: 48px; border-radius: 12px; background: var(--bg-main, #edf2ef); }

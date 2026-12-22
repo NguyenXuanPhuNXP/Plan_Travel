@@ -82,22 +82,22 @@ const FriendModal = ({ isOpen, onClose }) => {
   const handleAddFriend = async (userId, name) => {
     try {
       await friendService.sendFriendRequest(userId);
-      pushNotification({ id: `add_${userId}`, title: t("Thành công", "Success"), message: t(`Đã gửi lời mời kết bạn đến ${name}`, `Friend request sent to ${name}`) });
+      pushNotification({ id: `add_${userId}`, title: t("Thành công", "Success"), message: t(`Đã gửi lời mời kết bạn đến ${name}`, `Friend request sent to ${name}`) }, true, 'success');
       // Update local state
       setSearchResults(prev => prev.map(u => String(u.id) === String(userId) ? { ...u, requestStatus: 'sent' } : u));
     } catch (error) {
-      pushNotification({ id: `err_${userId}`, title: t("Lỗi", "Error"), message: error.response?.data?.message || t("Không thể gửi lời mời.", "Could not send the request.") });
+      pushNotification({ id: `err_${userId}`, title: t("Lỗi", "Error"), message: error.response?.data?.message || t("Không thể gửi lời mời.", "Could not send the request.") }, true, 'error');
     }
   };
 
   const handleAcceptRequest = async (userId, name) => {
     try {
       await friendService.acceptFriendRequest(userId);
-      pushNotification({ id: `acc_${userId}`, title: t("Thành công", "Success"), message: t(`Đã chấp nhận kết bạn với ${name}`, `You and ${name} are now friends`) });
+      pushNotification({ id: `acc_${userId}`, title: t("Thành công", "Success"), message: t(`Đã chấp nhận kết bạn với ${name}`, `You and ${name} are now friends`) }, true, 'success');
       loadData();
       setSearchResults(prev => prev.map(u => String(u.id) === String(userId) ? { ...u, isFriend: true, requestStatus: 'accepted' } : u));
     } catch (_error) {
-      pushNotification({ id: `err_${userId}`, title: t("Lỗi", "Error"), message: t("Lỗi khi chấp nhận.", "Could not accept the request.") });
+      pushNotification({ id: `err_${userId}`, title: t("Lỗi", "Error"), message: t("Lỗi khi chấp nhận.", "Could not accept the request.") }, true, 'error');
     }
   };
 

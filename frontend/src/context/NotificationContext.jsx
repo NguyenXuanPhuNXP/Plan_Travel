@@ -1,8 +1,8 @@
 import React, { createContext, useContext, useEffect, useCallback, useRef, useState } from 'react';
-import { Bell, X } from 'lucide-react';
 import { useTrips } from './TripContext';
 import { useAuth } from './AuthContext';
 import { friendService } from '../services/friendService';
+import { toast } from '../services/toast';
 import '../pages/Notifications.css';
 
 /* Preference hydration intentionally resets account-scoped state in this effect. */
@@ -41,7 +41,6 @@ export const NotificationProvider = ({ children }) => {
   const [notifications, setNotifications] = useState(() => user?.id ? readStored(STORAGE_KEY) : []);
   const [enabled, setEnabled] = useState(localStorage.getItem(ENABLED_KEY) !== 'false');
   const [emailEnabled, setEmailEnabled] = useState(localStorage.getItem(EMAIL_ENABLED_KEY) !== 'false');
-  const [toast, setToast] = useState(null);
   const seenUpdates = useRef(new Map());
   const seenCollaborators = useRef(new Map());
   const initialized = useRef(false);
@@ -56,7 +55,7 @@ export const NotificationProvider = ({ children }) => {
     setNotifications(user?.id ? readStored(STORAGE_KEY) : []);
   }, [user?.id]);
 
-  const pushNotification = useCallback((item, showPopup = true) => {
+  const pushNotification = useCallback((item, showPopup = true, tone = 'info') => {
     setNotifications((prev) => {
       const existingIndex = prev.findIndex((n) => n.id === item.id);
       let next;
@@ -84,9 +83,8 @@ export const NotificationProvider = ({ children }) => {
       return next;
     });
 
-    if (enabled && showPopup) {
-      setToast(item);
-      setTimeout(() => setToast(null), 4200);
+    if (showPopup && (enabled || tone !== 'info')) {
+      toast[tone](item.message, item.title);
     }
   }, [enabled, STORAGE_KEY]);
 
@@ -234,16 +232,6 @@ export const NotificationProvider = ({ children }) => {
   return (
     <NotificationContext.Provider value={value}>
       {children}
-      {enabled && toast && (
-        <div className="notification-toast">
-          <div className="notification-toast-icon"><Bell size={18} /></div>
-          <div>
-            <strong>{toast.title}</strong>
-            <p>{toast.message}</p>
-          </div>
-          <button onClick={() => setToast(null)} className="notification-toast-close"><X size={16} /></button>
-        </div>
-      )}
     </NotificationContext.Provider>
   );
 };

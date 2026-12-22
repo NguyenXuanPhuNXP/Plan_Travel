@@ -13,12 +13,13 @@ test('Community comments expose actions according to authorship, independently o
   });
   try {
     const { default: CommunityComments } = await vite.ssrLoadModule('/src/Components/CommunityComments.jsx');
+    const { PreferencesProvider } = await vite.ssrLoadModule('/src/context/PreferencesContext.jsx');
     const post = {
       id: '1', author: { id: '9' }, commentCount: 1,
       comments: [{ id: '2', author: { id: '3', name: 'Reader' }, content: 'Good trip', createdAt: '2026-11-15', likeCount: 2 }],
       ratings: [{ author: { id: '3' }, rating: 4 }],
     };
-    const render = user => renderToStaticMarkup(React.createElement(MemoryRouter, null, React.createElement(CommunityComments, { post, user })));
+    const render = user => renderToStaticMarkup(React.createElement(PreferencesProvider, null, React.createElement(MemoryRouter, null, React.createElement(CommunityComments, { post, user }))));
     const guest = render(null);
     assert.match(guest, /Good trip/);
     assert.match(guest, /2 lượt thích/);

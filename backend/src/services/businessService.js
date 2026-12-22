@@ -18,14 +18,14 @@ export const businessPlans = [
 ];
 export const businessPlanView = id => businessPlans.find(plan => plan.id === id) ?? null;
 
-export function registrationPlan(kind, requested, current = null) {
-  if (!['new', 'tax_code', 'location_info'].includes(kind)) {
-    if (requested !== undefined) fail(400, 'Chỉ chọn gói dịch vụ khi đăng ký cơ sở mới.');
-    return null;
-  }
-  const plan = requested === undefined ? current ?? 'basic' : requested;
-  if (!businessPlanView(plan)) fail(400, 'Gói dịch vụ không hợp lệ.');
-  return plan;
+export function businessRoleView(request) {
+  if (!request) return null;
+  return { userId: String(request.user_id), plan: businessPlanView(request.plan),
+    status: request.status, reason: request.reason, updatedAt: request.updated_at };
+}
+
+export function approvedRolePlan(request) {
+  return businessPlanView(request?.status === 'approved' ? request.plan : 'basic');
 }
 export const idOf = value => {
   if (!/^[1-9]\d*$/.test(String(value || ''))) fail(400, 'ID không hợp lệ.');
@@ -189,9 +189,6 @@ export async function applyApproval(tx, application) {
     }
     const activeOwner = await tx.business_managers.findFirst({ where: { business_id: businessId, status: 'active', NOT: { user_id: application.applicant_id } } });
     if (activeOwner) fail(409, 'Cơ sở đã có người quản lý. Hãy xử lý quyền hiện tại trước.');
-    if (application.service_plan) {
-      await tx.businesses.update({ where: { id: businessId }, data: { service_plan: application.service_plan } });
-    }
     await tx.business_managers.upsert({ where: { business_id_user_id: { business_id: businessId, user_id: application.applicant_id } }, create: { business_id: businessId, user_id: application.applicant_id }, update: { status: 'active' } });
   }
   return { businessId, locationId };

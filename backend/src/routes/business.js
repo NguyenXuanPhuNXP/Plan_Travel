@@ -2,7 +2,7 @@ import express from 'express';
 import prisma from '../config/db.js';
 import { authenticate, optionalAuth, requireRoles } from '../middleware/authMiddleware.js';
 import { asyncHandler } from '../middleware/asyncHandler.js';
-import { idOf, validateProfile, publicBusiness, applicationView, requireManager, saveEvidence, readEvidence, normalizePlaceName, businessPlans, businessPlanView, registrationPlan } from '../services/businessService.js';
+import { idOf, validateProfile, publicBusiness, applicationView, requireManager, saveEvidence, readEvidence, normalizePlaceName, businessPlans, businessPlanView, businessRoleView, approvedRolePlan } from '../services/businessService.js';
 import { checkBusinessInformation, verificationRequestView } from '../services/businessVerificationService.js';
 import { createNotification } from '../services/notificationService.js';
 
@@ -35,13 +35,52 @@ router.get('/', optionalAuth, asyncHandler(async (req, res) => {
   const rows = await prisma.businesses.findMany({ where: { is_active: true }, orderBy: { created_at: 'desc' }, take: 100 });
   res.json(rows.map(publicBusiness));
 }));
+router.get('/role', authenticate, requireRoles('user', 'business'), asyncHandler(async (req, res) => {
+  const request = await prisma.business_role_requests.findUnique({ where: { user_id: idOf(req.user.id) } });
+  const canRegister = req.user.role === 'business';
+  res.set('Cache-Control', 'no-store').json({ plans: businessPlans, request: businessRoleView(request),
+    activePlan: canRegister ? approvedRolePlan(request) : null, canRegister });
+}));
+router.post('/role', authenticate, requireRoles('user', 'business'), asyncHandler(async (req, res) => {
+  const userId = idOf(req.user.id);
+  const plan = req.body?.plan;
+  if (!businessPlanView(plan)) fail(400, 'Gói quyền Business không hợp lệ.');
+  const request = await prisma.$transaction(async tx => {
+    await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
+    const user = await tx.users.findUnique({ where: { id: userId }, select: { role: true, is_active: true } });
+    if (!user?.is_active || user.role !== 'user') fail(409, 'Tài khoản không thể gửi yêu cầu cấp vai trò Business.');
+    const existing = await tx.business_role_requests.findUnique({ where: { user_id: userId } });
+    if (existing?.status === 'pending' && existing.plan === plan) return existing;
+    if (existing?.status === 'pending') fail(409, 'Tài khoản đã có yêu cầu đang chờ duyệt.');
+    return tx.business_role_requests.upsert({
+      where: { user_id: userId },
+      create: { user_id: userId, plan },
+      update: { plan, status: 'pending', reason: null }
+    });
+  });
+  res.set('Cache-Control', 'no-store').json(businessRoleView(request));
+}));
+router.post('/role/cancel', authenticate, requireRoles('user', 'business'), asyncHandler(async (req, res) => {
+  const userId = idOf(req.user.id);
+  const request = await prisma.$transaction(async tx => {
+    await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
+    const existing = await tx.business_role_requests.findUnique({ where: { user_id: userId } });
+    if (!existing) fail(404, 'Không tìm thấy yêu cầu cấp vai trò Business.');
+    if (existing.status === 'cancelled') return existing;
+    if (existing.status !== 'pending') fail(409, 'Chỉ có thể hủy yêu cầu đang chờ duyệt.');
+    return tx.business_role_requests.update({ where: { user_id: userId }, data: { status: 'cancelled' } });
+  });
+  res.set('Cache-Control', 'no-store').json(businessRoleView(request));
+}));
 router.get('/mine', authenticate, requireRoles('user', 'business'), asyncHandler(async (req, res) => {
-  const [managers, applications] = await Promise.all([
+  const [managers, applications, roleRequest] = await Promise.all([
     prisma.business_managers.findMany({ where: { user_id: idOf(req.user.id) }, include: { business: true } }),
-    prisma.business_applications.findMany({ where: { applicant_id: idOf(req.user.id) }, orderBy: { created_at: 'desc' }, include: { evidence: true, events: { orderBy: { created_at: 'asc' } }, matching_results: true } })
+    prisma.business_applications.findMany({ where: { applicant_id: idOf(req.user.id) }, orderBy: { created_at: 'desc' }, include: { evidence: true, events: { orderBy: { created_at: 'asc' } }, matching_results: true } }),
+    prisma.business_role_requests.findUnique({ where: { user_id: idOf(req.user.id) } })
   ]);
   res.json({
     plans: businessPlans,
+    activePlan: req.user.role === 'business' ? approvedRolePlan(roleRequest) : null,
     businesses: managers.map(m => ({
       ...publicBusiness(m.business),
       managementStatus: m.status,
@@ -63,10 +102,10 @@ router.get('/:id', optionalAuth, asyncHandler(async (req, res) => {
     reviews: reviews.map(reviewView) });
 }));
 router.use(authenticate, requireRoles('user', 'business'));
+router.use(['/applications', '/verification-requests'], requireRoles('business'));
 router.post('/applications', asyncHandler(async (req, res) => {
   const kind = req.body.kind;
   if (!['new', 'claim', 'change', 'tax_code', 'location_info'].includes(kind)) fail(400, 'Loại hồ sơ không hợp lệ.');
-  const servicePlan = registrationPlan(kind, req.body.servicePlan);
   const payload = validateProfile(req.body, { registrationMethod: kind === 'location_info' ? 'location_info' : 'tax_code' });
   const locationId = req.body.locationId ? idOf(req.body.locationId) : null;
   const businessId = req.body.businessId ? idOf(req.body.businessId) : null;
@@ -89,7 +128,7 @@ router.post('/applications', asyncHandler(async (req, res) => {
     }
   }
   if (kind === 'change') await requireManager(req.user.id, businessId);
-  const created = await prisma.business_applications.create({ data: { applicant_id: idOf(req.user.id), business_id: businessId, location_id: locationId, kind, payload, service_plan: servicePlan } });
+  const created = await prisma.business_applications.create({ data: { applicant_id: idOf(req.user.id), business_id: businessId, location_id: locationId, kind, payload } });
   res.status(201).json(applicationView(created));
 }));
 router.put('/applications/:id', asyncHandler(async (req, res) => {
@@ -97,12 +136,11 @@ router.put('/applications/:id', asyncHandler(async (req, res) => {
   const app = await prisma.business_applications.findUnique({ where: { id } });
   if (!app || app.applicant_id !== idOf(req.user.id)) fail(404, 'Không tìm thấy hồ sơ.');
   if (!['draft', 'checked', 'needs_info'].includes(app.status)) fail(409, 'Hồ sơ đã nộp không thể sửa.');
-  const servicePlan = registrationPlan(app.kind, req.body.servicePlan, app.service_plan);
   const payload = validateProfile(req.body, { registrationMethod: app.kind === 'location_info' ? 'location_info' : 'tax_code' });
   const taxFieldsChanged = app.kind === 'tax_code' && ['taxCode', 'legalName', 'address'].some(field => String(app.payload?.[field] ?? '') !== String(payload[field] ?? ''));
   const changed = await prisma.business_applications.updateMany({
     where: { id, status: app.status },
-    data: { payload, service_plan: servicePlan, ...(taxFieldsChanged ? { status: 'draft', tax_lookup_status: null, tax_lookup_data: null, tax_lookup_at: null, matching_status: null, matching_summary: null, matching_at: null, ai_result: null, ai_status: 'idle', ai_error: null, ai_last_analyzed_at: null } : {}) }
+    data: { payload, ...(taxFieldsChanged ? { status: 'draft', tax_lookup_status: null, tax_lookup_data: null, tax_lookup_at: null, matching_status: null, matching_summary: null, matching_at: null, ai_result: null, ai_status: 'idle', ai_error: null, ai_last_analyzed_at: null } : {}) }
   });
   if (!changed.count) fail(409, 'Trạng thái hồ sơ đã thay đổi. Hãy tải lại hồ sơ.');
   const updated = await prisma.business_applications.findUnique({ where: { id }, include: { evidence: true, matching_results: true } });
@@ -224,6 +262,8 @@ router.get('/:id/dashboard', asyncHandler(async (req, res) => {
 router.get('/:id/report.csv', asyncHandler(async (req, res) => {
   const id = idOf(req.params.id);
   await requireManager(req.user.id, id);
+  const roleRequest = await prisma.business_role_requests.findUnique({ where: { user_id: idOf(req.user.id) } });
+  if (req.user.role !== 'business' || approvedRolePlan(roleRequest).id !== 'advanced') fail(403, 'Xuất CSV cần gói quyền Business Nâng cao.');
   const business = await prisma.businesses.findUnique({ where: { id } });
   if (!business) fail(404, 'Không tìm thấy cơ sở.');
   const { since, until, date } = parseRange(req.query, 90);

@@ -109,6 +109,34 @@ test('Mobile API integration on a disposable migrated database', { skip: !isolat
     assert.equal((await request('GET', '/weather?lat=21&lon=105')).status, 200);
     assert.equal((await request('GET', '/weather?lat=bad&lon=105')).status, 400);
     assert.equal((await request('GET', '/itineraries/summary', session.token)).status, 200);
+    const placeResponse = await request('POST', '/locations', session.token, {
+        name: 'Mobile design test place', latitude: 16.06, longitude: 108.22,
+    });
+    assert.equal(placeResponse.status, 201);
+    const place = await placeResponse.json();
+    const outsiderSession = await createAuthResponse(outsider);
+    assert.equal((await request('GET', '/locations/saved')).status, 401);
+    const savePath = `/locations/${place.id}/save`;
+    const saves = await Promise.all([0, 1].map(() => request('POST', savePath, session.token)));
+    assert.deepEqual(saves.map(response => response.status), [201, 201]);
+    assert.equal((await (await request('GET', '/locations/saved', session.token)).json())[0].id, place.id);
+    assert.deepEqual(await (await request('GET', '/locations/saved', outsiderSession.token)).json(), []);
+    assert.equal((await request('DELETE', savePath, session.token)).status, 200);
+    assert.deepEqual(await (await request('GET', '/locations/saved', session.token)).json(), []);
+
+    await db.itineraries.update({ where: { id: another.id }, data: { total_days: 3 } });
+    const itemsPath = `/itineraries/${another.id}/items`;
+    const confirmedPlace = { locationId: place.id, day: 2, confirmedPlace: true };
+    assert.equal((await request('POST', itemsPath, outsiderSession.token, confirmedPlace)).status, 403);
+    assert.equal((await request('POST', itemsPath, session.token, { ...confirmedPlace, day: 4 })).status, 400);
+    const repeats = await Promise.all([0, 1].map(() => request('POST', itemsPath, session.token, confirmedPlace)));
+    assert.deepEqual(repeats.map(response => response.status), [201, 201]);
+    const [stop, duplicateStop] = await Promise.all(repeats.map(response => response.json()));
+    assert.equal(stop.day, 2);
+    assert.equal(stop.id, duplicateStop.id);
+    const later = await (await request('POST', itemsPath, session.token, { ...confirmedPlace, day: 3 })).json();
+    assert.equal(later.day, 3);
+    assert.notEqual(later.id, stop.id);
     const running = await service.get(String(another.id), String(owner.id));
     const capability = await service.setSharing(running.id, String(owner.id), { enabled: true });
     assert.equal((await request('PUT', `/executions/${running.id}/location-upload`, capability.uploadToken, sample)).status, 200);

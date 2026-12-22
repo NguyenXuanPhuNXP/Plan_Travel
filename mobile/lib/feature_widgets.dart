@@ -16,6 +16,7 @@ class FeatureList extends StatelessWidget {
   final List<Widget> children;
   final bool busy;
   final Object? error;
+  final EdgeInsets padding;
 
   const FeatureList({
     super.key,
@@ -23,6 +24,7 @@ class FeatureList extends StatelessWidget {
     this.children = const [],
     this.busy = false,
     this.error,
+    this.padding = const EdgeInsets.all(20),
   });
 
   @override
@@ -30,7 +32,7 @@ class FeatureList extends StatelessWidget {
     onRefresh: refresh,
     child: ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.all(20),
+      padding: padding,
       children: [
         if (busy) const LinearProgressIndicator(),
         if (error != null)

@@ -28,7 +28,7 @@ const Sidebar = () => {
     { key: 'planner-manual', icon: MapIcon, label: t('Lập kế hoạch thủ công', "Plan manually"), path: '/planner/map', matchStartsWith: ['/planner/map', '/planner/manual'] },
     { key: 'planner-ai', icon: Sparkles, label: t('Lập kế hoạch (AI)', "Plan with AI"), path: '/planner', matchStartsWith: ['/planner', '/ai-planner'] },
     { key: 'explore', icon: CompassIcon, label: t('Khám phá điểm đến', "Explore destinations"), path: '/explore', matchStartsWith: ['/explore'] },
-    { key: 'community', icon: Newspaper, label: t('Bản tin chuyến đi', "Trip feed"), path: '/community', matchStartsWith: ['/community'] },
+    { key: 'community', icon: Newspaper, label: t('Diễn đàn du lịch', "Travel forum"), path: '/community', matchStartsWith: ['/community'] },
     { key: 'history', icon: History, label: t('Danh sách chuyến đi', "My trips"), path: '/history', matchStartsWith: ['/history', '/trip'] },
   ];
   const menuItems = [
@@ -44,7 +44,6 @@ const Sidebar = () => {
 
   const profileItems = [
     { icon: User, label: t('Hồ sơ cá nhân', "My profile"), path: '/profile' },
-    ...(isBusiness ? [] : [{ icon: Store, label: t('Đăng ký Business', "Register a business"), path: '/business/registration' }]),
   ];
 
   const isMenuItemActive = (item) => {
@@ -86,14 +85,15 @@ const Sidebar = () => {
         <div className="sidebar-section-title">{t("Tài khoản & Kết nối", "Account & connections")}</div>
         <nav className="sidebar-nav">
           {profileItems.map((item) => (
-            <NavLink
+            <Link
               key={item.path}
               to={item.path}
-              className={({ isActive }) => `sidebar-link ${isActive ? 'active' : ''}`}
+              aria-current={location.pathname + location.search === item.path ? 'page' : undefined}
+              className={`sidebar-link ${location.pathname + location.search === item.path ? 'active' : ''}`}
             >
               <item.icon size={18} className="sidebar-link-icon" />
               <span>{item.label}</span>
-            </NavLink>
+            </Link>
           ))}
         </nav>
       </div>

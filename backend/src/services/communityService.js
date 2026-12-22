@@ -6,7 +6,11 @@ import { createItinerary } from './itineraryService.js';
 import { publicPlan, dayOfPlan } from './itineraryPreview.js';
 
 const authorSelect = { id: true, full_name: true, avatar_url: true };
-const postInclude = { author: { select: authorSelect }, _count: { select: { comments: { where: { deleted_at: null } }, ratings: true, copies: true } } };
+const postInclude = viewerId => ({
+  author: { select: authorSelect },
+  _count: { select: { comments: { where: { deleted_at: null } }, ratings: true, copies: true, likes: true } },
+  ...(viewerId ? { likes: { where: { user_id: idValue(viewerId) }, select: { user_id: true } } } : {}),
+});
 const authorDTO = author => ({ id: String(author.id), name: author.full_name, avatarUrl: author.avatar_url });
 const commentInclude = viewerId => ({
   author: { select: authorSelect },
@@ -32,11 +36,17 @@ const text = (value, name, max) => {
   return value.trim();
 };
 
-function postInput(input) {
+function postContent(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) fail(400, 'Dữ liệu bài viết không hợp lệ.');
+  if (input.content === undefined) return '';
+  if (typeof input.content !== 'string' || input.content.trim().length > 10000) fail(400, 'Nội dung phải là văn bản tối đa 10000 ký tự.');
+  return input.content.trim();
+}
+
+function postInput(input) {
+  const content = postContent(input);
   const title = text(input.title, 'Tiêu đề', 200);
   const destination = text(input.destination, 'Điểm đến', 200);
-  const content = input.content === undefined ? '' : typeof input.content === 'string' && input.content.trim().length <= 10000 ? input.content.trim() : fail(400, 'Nội dung phải là văn bản tối đa 10000 ký tự.');
   const day = String(input.traveledOn || '');
   const date = new Date(`${day}T00:00:00Z`);
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
@@ -80,8 +90,9 @@ async function serializePosts(posts, viewerId) {
   const averageById = new Map(averages.map(row => [String(row.post_id), row._avg.rating]));
   const mineById = new Map(mine.map(row => [String(row.post_id), row.rating]));
   return posts.map(post => ({
-    id: String(post.id), title: post.title, destination: post.destination, content: post.content,
-    traveledOn: post.traveled_on.toISOString().slice(0, 10), coverImage: post.cover_image,
+    id: String(post.id), kind: post.kind, title: post.title, destination: post.destination, content: post.content,
+    traveledOn: post.traveled_on?.toISOString().slice(0, 10) ?? null, coverImage: post.cover_image,
+    likeCount: post._count.likes, liked: Boolean(post.likes?.length),
     photos: post.photos || [],
     plan: post.itinerary_snapshot && !Array.isArray(post.itinerary_snapshot) ? post.itinerary_snapshot : null,
     itinerary: Array.isArray(post.itinerary_snapshot) ? post.itinerary_snapshot : post.itinerary_snapshot?.items || [],
@@ -93,7 +104,13 @@ async function serializePosts(posts, viewerId) {
 }
 
 export async function listPosts(viewerId, before, filters = {}) {
+  // Keep the existing feed contract for clients that expect trip stories only.
+  const kind = filters.kind ?? 'trip';
+  if (!['all', 'trip', 'status', 'discussion', 'plans'].includes(kind)) fail(400, 'Loại bài viết không hợp lệ.');
   const and = [];
+  if (kind === 'discussion') and.push({ kind: 'status', itinerary_snapshot: { equals: Prisma.AnyNull } });
+  else if (kind === 'plans') and.push({ OR: [{ kind: 'trip' }, { kind: 'status', itinerary_snapshot: { not: Prisma.AnyNull } }] });
+  else if (kind !== 'all') and.push({ kind });
   const numeric = (key, max, integer = false) => {
     const value = filters[key];
     if (value === undefined || value === '') return null;
@@ -129,12 +146,12 @@ export async function listPosts(viewerId, before, filters = {}) {
     and.push({ id: { in: rated.map(row => row.post_id) } });
   }
   if (before) and.push({ id: { lt: idValue(before) } });
-  const posts = await prisma.trip_posts.findMany({ where: and.length ? { AND: and } : {}, include: postInclude, orderBy: { id: 'desc' }, take: 21 });
+  const posts = await prisma.trip_posts.findMany({ where: and.length ? { AND: and } : {}, include: postInclude(viewerId), orderBy: { id: 'desc' }, take: 21 });
   return { posts: await serializePosts(posts.slice(0, 20), viewerId), nextCursor: posts.length > 20 ? String(posts[19].id) : null };
 }
 
 export async function getPost(id, viewerId, beforeComment) {
-  const post = await prisma.trip_posts.findUnique({ where: { id: idValue(id) }, include: { ...postInclude, ratings: { include: { author: { select: authorSelect } }, orderBy: { id: 'desc' } } } });
+  const post = await prisma.trip_posts.findUnique({ where: { id: idValue(id) }, include: { ...postInclude(viewerId), ratings: { include: { author: { select: authorSelect } }, orderBy: { id: 'desc' } } } });
   if (!post) fail(404, 'Bài viết không còn tồn tại.');
   const include = commentInclude(viewerId);
   const comments = await prisma.trip_post_comments.findMany({
@@ -149,6 +166,8 @@ export async function getPost(id, viewerId, beforeComment) {
 }
 
 export async function createPost(userId, input) {
+  if (input?.kind === 'status') return saveStatus(userId, input);
+  if (input?.kind !== undefined && input.kind !== 'trip') fail(400, 'Loại bài viết không hợp lệ.');
   const data = postInput(input);
   if (Object.hasOwn(input, 'includeItinerary')) fail(409, 'Cách chia sẻ đã được cập nhật. Hãy tải lại trang để xem kế hoạch sẽ công khai trước khi đăng.');
   const trip = await ownTrip(input.itineraryId, userId);
@@ -164,6 +183,38 @@ async function ownTrip(id, userId) {
   const trip = await prisma.itineraries.findUnique({ where: { id: idValue(id) }, include: { itinerary_items: { orderBy: { sort_order: 'asc' }, include: { locations: true, businesses: true } } } });
   if (!trip || trip.user_id !== idValue(userId)) fail(403, 'Bạn chỉ được chia sẻ kế hoạch của mình.');
   return trip;
+}
+
+async function saveStatus(userId, input, post) {
+  const content = postContent(input);
+  const trip = input.itineraryId != null ? await ownTrip(input.itineraryId, userId) : null;
+  // Omitting itineraryId preserves the published snapshot. Null removes it.
+  const plan = trip ? publicPlan(trip) : input.itineraryId === undefined ? post?.itinerary_snapshot : null;
+  const { photos, created } = await saveCommunityPhotos(input.photos ?? post?.photos ?? [], post?.photos || []);
+  let saved;
+  try {
+    if (!content && !plan && !photos.length) fail(400, 'Hãy nhập nội dung, thêm ảnh hoặc đính kèm một kế hoạch.');
+    const data = {
+      kind: 'status', title: plan?.name || 'Thảo luận du lịch', destination: plan?.destination || '',
+      content, photos, cover_image: photos[0] || null, traveled_on: null,
+      ...(input.itineraryId !== undefined ? { itinerary_id: trip?.id ?? null, itinerary_snapshot: plan ?? Prisma.DbNull } : {}),
+    };
+    if (post) {
+      const updated = await prisma.trip_posts.updateMany({
+        where: { id: post.id, version: post.version },
+        data: { ...data, version: { increment: 1 } },
+      });
+      if (!updated.count) fail(409, 'Bài viết đã thay đổi. Hãy mở lại bài viết trước khi lưu.');
+      saved = post;
+    } else {
+      saved = await prisma.trip_posts.create({ data: { ...data, user_id: idValue(userId) } });
+    }
+  } catch (error) {
+    await removeCommunityPhotos(created);
+    throw error;
+  }
+  await removeCommunityPhotos((post?.photos || []).filter(photo => !photos.includes(photo)));
+  return getPost(saved.id, userId);
 }
 
 export async function copyPostPlan(postId, userId) {
@@ -190,6 +241,8 @@ export async function copyPostPlan(postId, userId) {
 export async function updatePost(id, userId, input) {
   const post = await requirePost(id);
   if (post.user_id !== idValue(userId)) fail(403, 'Chỉ tác giả được chỉnh sửa bài viết.');
+  if (input?.kind !== undefined && input.kind !== post.kind) fail(400, 'Không thể đổi loại bài viết.');
+  if (post.kind === 'status') return saveStatus(userId, input, post);
   const data = postInput(input);
   const trip = input.itineraryId ? await ownTrip(input.itineraryId, userId) : null;
   if (!trip && (!post.itinerary_snapshot || Array.isArray(post.itinerary_snapshot))) fail(400, 'Hãy chọn một kế hoạch đã tạo để đính kèm bài viết.');
@@ -309,6 +362,16 @@ export async function setCommentLike(postId, commentId, userId, liked) {
   });
 }
 
+export async function setPostLike(postId, userId, liked) {
+  return prisma.$transaction(async tx => {
+    const post = await lockPost(tx, postId);
+    const data = { post_id: post.id, user_id: idValue(userId) };
+    if (liked) await tx.trip_post_likes.createMany({ data: [data], skipDuplicates: true });
+    else await tx.trip_post_likes.deleteMany({ where: data });
+    return { liked, likeCount: await tx.trip_post_likes.count({ where: { post_id: post.id } }) };
+  });
+}
+
 export async function reportComment(postId, commentId, userId, input) {
   const reason = text(input?.reason, 'Lý do báo cáo', 500);
   await prisma.$transaction(async tx => {
@@ -329,6 +392,7 @@ export async function reportComment(postId, commentId, userId, input) {
 export async function ratePost(id, userId, value) {
   if (!Number.isInteger(value) || value < 1 || value > 5) fail(400, 'Đánh giá phải là số nguyên từ 1 đến 5 sao.');
   const post = await requirePost(id);
+  if (post.kind !== 'trip') fail(400, 'Chỉ có thể đánh giá bài chia sẻ trải nghiệm.');
   if (post.user_id === idValue(userId)) fail(403, 'Bạn không thể tự đánh giá bài viết của mình.');
   const where = { post_id_user_id: { post_id: post.id, user_id: idValue(userId) } };
   const previous = await prisma.trip_post_ratings.findUnique({ where });

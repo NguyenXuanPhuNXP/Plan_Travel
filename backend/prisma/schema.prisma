@@ -312,10 +312,12 @@ model users {
   trip_posts          trip_posts[]
   trip_post_comments  trip_post_comments[]
   trip_post_ratings   trip_post_ratings[]
+  trip_post_likes     trip_post_likes[]
   community_copies    trip_post_copies[]
   community_likes     trip_comment_likes[]
   community_reports   trip_comment_reports[]
   business_managers   business_managers[]
+  business_role_request business_role_requests?
   business_applications business_applications[]
   business_reviews_reported business_review_reports[]
   business_verification_user business_verification_requests[] @relation("business_verification_user")
@@ -330,7 +332,9 @@ model trip_posts {
   title              String               @db.VarChar(200)
   destination        String               @db.VarChar(200)
   content            String               @db.Text
-  traveled_on        DateTime             @db.Date
+  traveled_on        DateTime?            @db.Date
+  kind               trip_post_kind       @default(trip)
+  version            Int                  @default(0) @db.UnsignedInt
   cover_image        String?              @db.VarChar(500)
   photos             Json?
   itinerary_snapshot Json?
@@ -341,10 +345,27 @@ model trip_posts {
   comments           trip_post_comments[]
   ratings            trip_post_ratings[]
   copies             trip_post_copies[]
+  likes              trip_post_likes[]
 
   @@index([user_id])
   @@index([itinerary_id])
   @@index([created_at, id])
+  @@index([kind, id])
+}
+
+enum trip_post_kind {
+  trip
+  status
+}
+
+model trip_post_likes {
+  post_id BigInt @db.UnsignedBigInt
+  user_id BigInt @db.UnsignedBigInt
+  post    trip_posts @relation(fields: [post_id], references: [id], onDelete: Cascade)
+  user    users @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@id([post_id, user_id])
+  @@index([user_id])
 }
 
 model trip_post_comments {
@@ -507,6 +528,24 @@ model business_applications {
 enum business_service_plan {
   basic
   advanced
+}
+
+model business_role_requests {
+  user_id     BigInt                @id @db.UnsignedBigInt
+  plan        business_service_plan
+  status      business_role_status  @default(pending)
+  reason      String?               @db.VarChar(1000)
+  updated_at  DateTime              @updatedAt @db.Timestamp(0)
+  user        users                 @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([status, updated_at])
+}
+
+enum business_role_status {
+  pending
+  approved
+  rejected
+  cancelled
 }
 
 model business_matching_results {
