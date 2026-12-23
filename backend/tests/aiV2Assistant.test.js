@@ -38,8 +38,10 @@ test('assistant asks for a place instead of reusing a stale context place', asyn
 test('assistant carries an explicitly named city into place search without asking for it again', async () => {
   const originalPost = axios.post;
   const originalFindMany = prisma.locations.findMany;
+  const originalReviewGroupBy = prisma.reviews.groupBy;
   const calls = [];
   prisma.locations.findMany = async () => [{ id: 11n, external_id: 'dalat-1', name: 'Hồ Xuân Hương', address: 'Đà Lạt', region: 'Đà Lạt', city: 'Đà Lạt', country: 'Vietnam', category: 'tourism', subcategory: 'lake', latitude: 11.94, longitude: 108.44, rating: 4.5, tags: [] }];
+  prisma.reviews.groupBy = async () => [];
   axios.post = async (url, body) => {
     calls.push({ url, body });
     if (url.endsWith('/assistant/triage')) return { data: { inScope: true, intent: 'place', place: 'Đà Lạt', purpose: 'check-in', query: 'địa điểm check-in đẹp', missing: [] } };
@@ -56,6 +58,7 @@ test('assistant carries an explicitly named city into place search without askin
   } finally {
     axios.post = originalPost;
     prisma.locations.findMany = originalFindMany;
+    prisma.reviews.groupBy = originalReviewGroupBy;
   }
 });
 
@@ -72,6 +75,23 @@ test('assistant does not query weather with a stale place when the new place nam
     assert.match(result.answer, /ở đâu/i);
     assert.equal(result.context.place, null);
     assert.equal(calls.length, 1, 'must stop before weather, place, or answer requests');
+  } finally { axios.post = originalPost; }
+});
+
+test('assistant refuses to query a different city when triage place does not match an explicit request', async () => {
+  const originalPost = axios.post;
+  const calls = [];
+  axios.post = async (url, body) => {
+    calls.push(url);
+    assert.equal(body.question, 'Thời tiết Tây Ninh ngày mai');
+    return { data: { inScope: true, intent: 'weather', place: null, date: '2026-12-25', missing: ['place'], placeMismatch: true } };
+  };
+  try {
+    const result = await askAssistantV2({}, 'Thời tiết Tây Ninh ngày mai', { place: 'Sài Gòn', date: '2026-12-26' });
+    assert.equal(result.needsClarification, true);
+    assert.match(result.answer, /tránh trả nhầm thành phố/i);
+    assert.equal(result.context.place, null);
+    assert.equal(calls.length, 1, 'must not query weather or rank locations after an explicit place mismatch');
   } finally { axios.post = originalPost; }
 });
 
@@ -94,9 +114,10 @@ test('weather fetch compacts daily forecast into a short summary', async () => {
 
 
 test('conditional rain recommendation filters outdoor and quarantined records without weather calls', async () => {
- const post=axios.post,get=axios.get,find=prisma.locations.findMany;
+ const post=axios.post,get=axios.get,find=prisma.locations.findMany,reviewGroupBy=prisma.reviews.groupBy;
  const row=(id,sub,raw_json={})=>({id:BigInt(id),name:sub,external_id:'p'+id,category:'tourism',subcategory:sub,tags:[],raw_json});
  prisma.locations.findMany=async()=>[row(1,'museum'),row(2,'lake'),row(3,'museum',{classificationReview:{autoPlanEligible:false}})];
+ prisma.reviews.groupBy=async()=>[];
  axios.get=async()=>{throw new Error('Weather must not be called for conditional advice');};
  axios.post=async(url,body)=>{
   if(url.endsWith('/assistant/triage'))return {data:{inScope:true,intent:'place',place:'Đà Lạt',indoorPreferred:true,missing:[]}};
@@ -105,5 +126,63 @@ test('conditional rain recommendation filters outdoor and quarantined records wi
   throw new Error('Unexpected route');
  };
  try{const result=await askAssistantV2({},'Nếu trời mưa ở Đà Lạt nên đi đâu?',{});assert.equal(result.places.length,1);}
- finally{axios.post=post;axios.get=get;prisma.locations.findMany=find;}
+ finally{axios.post=post;axios.get=get;prisma.locations.findMany=find;prisma.reviews.groupBy=reviewGroupBy;}
+});
+
+test('system help is grounded in the editable Markdown guide', async () => {
+  const originalPost = axios.post;
+  const calls = [];
+  axios.post = async (url, body) => {
+    calls.push({ url, body });
+      if (url.endsWith('/assistant/triage')) return { data: { inScope: true, intent: 'system_help', purpose: 'revise_plan', missing: [] } };
+    if (url.endsWith('/assistant/respond')) return { data: { answer: 'Theo hướng dẫn: tạo bản nháp rồi kiểm tra trước khi lưu.', sources: [{ stableId: 'plantravel:system-help', fields: ['content'] }] } };
+    throw new Error(`Unexpected route ${url}`);
+  };
+  try {
+    const result = await askAssistantV2({}, 'Cách tạo lịch trình bằng AI?', {});
+      assert.match(calls[1].body.evidence[0].content, /## Lập lại kế hoạch/);
+      assert.equal(calls[1].body.context.purpose, 'revise_plan');
+      assert.doesNotMatch(calls[1].body.evidence[0].content, /## Dữ liệu tài khoản/);
+    assert.equal(result.sources[0].stableId, 'plantravel:system-help');
+  } finally { axios.post = originalPost; }
+});
+
+test('account questions only query the authenticated user and include only own visits/posts', async () => {
+  const originalPost = axios.post;
+  const originals = { trips: prisma.itineraries.findMany, visits: prisma.visit_history.findMany, posts: prisma.trip_posts.findMany };
+  const selectors = [];
+  prisma.itineraries.findMany = async args => { selectors.push(['trips', args.where]); return [{ id: 8n, user_id: 42n, name: 'Vũng Tàu', destination: 'Vũng Tàu', itinerary_items: [] }]; };
+  prisma.visit_history.findMany = async args => { selectors.push(['visits', args.where]); return [{ id: 9n, check_in_time: new Date(), locations: { name: 'Bãi Sau', city: 'Vũng Tàu' } }]; };
+  prisma.trip_posts.findMany = async args => { selectors.push(['posts', args.where]); return []; };
+  axios.post = async (url, body) => {
+    if (url.endsWith('/assistant/triage')) return { data: { inScope: true, intent: 'account', missing: [] } };
+    if (url.endsWith('/assistant/respond')) {
+      assert.equal(body.evidence[0].visited[0].location, 'Bãi Sau');
+      assert.equal(body.evidence[0].trips[0].id, '8');
+      return { data: { answer: 'Bạn đã ghé Bãi Sau.', sources: [{ stableId: 'account:42', fields: ['visited'] }] } };
+    }
+    throw new Error(`Unexpected route ${url}`);
+  };
+  try {
+    await askAssistantV2({ user: { id: 42n } }, 'Tôi đã ghé những đâu?', {});
+    assert.deepEqual(selectors.map(([kind, where]) => [kind, where.user_id]).slice(1), [['visits', 42n], ['posts', 42n]]);
+    assert.equal(selectors[0][1].OR[0].user_id, 42n);
+  } finally {
+    axios.post = originalPost;
+    prisma.itineraries.findMany = originals.trips;
+    prisma.visit_history.findMany = originals.visits;
+    prisma.trip_posts.findMany = originals.posts;
+  }
+});
+
+test('account questions require login and make no account database query', async () => {
+  const originalPost = axios.post;
+  const old = prisma.visit_history.findMany;
+  prisma.visit_history.findMany = async () => { throw new Error('must not query account without login'); };
+  axios.post = async () => ({ data: { inScope: true, intent: 'account', missing: [] } });
+  try {
+    const result = await askAssistantV2({}, 'Tôi đã đi đâu?', {});
+    assert.equal(result.needsClarification, true);
+    assert.match(result.answer, /Đăng nhập/);
+  } finally { axios.post = originalPost; prisma.visit_history.findMany = old; }
 });

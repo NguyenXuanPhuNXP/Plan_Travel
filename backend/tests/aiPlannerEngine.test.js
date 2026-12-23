@@ -297,9 +297,9 @@ test('AI planner keeps room cost unknown when the number of nights is missing', 
 
 test('AI planner retains closed attractions as unscheduled conflicts for user confirmation', () => {
     const plan = schedulePlan({ days: [{ dayNumber: 1, items: [
-        { locationName: 'Nhà lưu niệm Võ Thị Sáu', location: { name: 'Nhà lưu niệm Võ Thị Sáu', latitude: 9.3, longitude: 105.4 }, durationMinutes: 120 },
+        { locationName: 'Nhà lưu niệm Võ Thị Sáu', location: { name: 'Nhà lưu niệm Võ Thị Sáu', latitude: 9.3, longitude: 105.4, openingHours: '08:00-17:00' }, durationMinutes: 120 },
         { locationName: 'Địa điểm buổi tối', location: { name: 'Địa điểm buổi tối', latitude: 9.31, longitude: 105.41 }, durationMinutes: 60 }
-    ] }] }, { days: 1, departureTime: '21:00', startLocation: { latitude: 9.3, longitude: 105.4 } });
+    ] }] }, { days: 1, departureTime: '20:00', startLocation: { latitude: 9.3, longitude: 105.4 } });
     const conflict = plan.days[0].items.find(item => item.locationName === 'Nhà lưu niệm Võ Thị Sáu');
     assert.ok(conflict, 'the stop remains in the plan instead of being silently removed');
     assert.equal(conflict.startTime, null);
@@ -345,4 +345,12 @@ test('visit duration in minutes is not multiplied into hours', () => {
     assert.equal(plan.days[0].items[0].durationMinutes,90);
     assert.ok(plan.days[0].items[0].startTime);
     assert.equal(plan.days[0].items[0].scheduleConflict,null);
+});
+
+
+test('a museum name alone does not invent a closing time',()=>{
+ const plan=schedulePlan({days:[{dayNumber:1,items:[{locationId:'m',location:{name:'Bảo tàng',latitude:10.3,longitude:107},durationMinutes:60}]}]},
+ {days:1,departureTime:'18:00',startLocation:{latitude:10.3,longitude:107}});
+ assert.ok(plan.days[0].items[0].startTime);
+ assert.ok(!plan.days[0].items[0].scheduleConflict);
 });

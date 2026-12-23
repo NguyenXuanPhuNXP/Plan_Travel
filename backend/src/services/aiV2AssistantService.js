@@ -1,10 +1,45 @@
 import axios from 'axios';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import prisma from '../config/db.js';
 import { aiV2Internals } from './aiV2Service.js';
 
 const AI_V2_URL = process.env.AI_V2_URL || 'http://127.0.0.1:8002';
 const publicCountryFilter = { OR: [{ country: 'Vietnam' }, { country: null }] };
 const norm = aiV2Internals.norm;
+const SYSTEM_HELP_PATH = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../docs/assistant/system-help.md');
+
+async function systemHelpEvidence(purpose) {
+  try {
+    const markdown = await fs.readFile(SYSTEM_HELP_PATH, 'utf8');
+    const sections = [...markdown.matchAll(/^## (.+)\r?\n/gm)].map((match, index, all) => [match[0], match[1],
+      markdown.slice(match.index + match[0].length, all[index + 1]?.index ?? markdown.length).trim()]);
+    const titles = { introduction: 'Giới thiệu', create_ai_plan: 'Tạo lịch trình bằng AI', revise_plan: 'Lập lại kế hoạch',
+      manual_plan: 'Tạo lịch thủ công', verified_data: 'Tìm địa điểm và hỏi trợ lý', account_privacy: 'Dữ liệu tài khoản' };
+    const section = sections.find(([, title]) => title.trim() === titles[purpose]);
+    return [{ stableId: 'plantravel:system-help', source: 'Hướng dẫn PlanTravel',
+      content: section ? `## ${section[1].trim()}\n${section[2]}` : markdown }];
+  }
+  catch { return [{ stableId: 'plantravel:system-help', source: 'Hướng dẫn PlanTravel', message: 'Tệp hướng dẫn hệ thống chưa được cài đặt.' }]; }
+}
+
+async function accountEvidence(userId) {
+  if (!userId) return null;
+  const id = BigInt(userId);
+  const [trips, visits, posts] = await Promise.all([
+    prisma.itineraries.findMany({ where: { OR: [{ user_id: id }, { visibility: { in: ['public', 'public_edit'] } }, { profile_visibility: 'public' }] },
+      select: { id: true, user_id: true, name: true, destination: true, trip_date: true, total_days: true, status: true, visibility: true,
+        itinerary_items: { select: { custom_name: true, locations: { select: { name: true } } }, orderBy: { id: 'asc' } } }, orderBy: { updated_at: 'desc' }, take: 30 }),
+    prisma.visit_history.findMany({ where: { user_id: id }, select: { id: true, check_in_time: true, locations: { select: { name: true, city: true, province: true } } }, orderBy: { check_in_time: 'desc' }, take: 100 }),
+    prisma.trip_posts.findMany({ where: { user_id: id }, select: { id: true, title: true, destination: true, traveled_on: true, content: true }, orderBy: { created_at: 'desc' }, take: 30 })
+  ]);
+  return [{ stableId: `account:${String(id)}`, source: 'Dữ liệu PlanTravel của tài khoản hiện tại',
+    trips: trips.map(row => ({ id: String(row.id), name: row.name, destination: row.destination, date: row.trip_date, days: row.total_days, status: row.status,
+      places: row.itinerary_items.map(item => item.locations?.name || item.custom_name).filter(Boolean) })),
+    visited: visits.map(row => ({ id: String(row.id), date: row.check_in_time, location: row.locations?.name || null, city: row.locations?.city || row.locations?.province || null })),
+    posts: posts.map(row => ({ id: String(row.id), title: row.title, destination: row.destination, date: row.traveled_on, content: row.content?.slice(0, 500) })) }];
+}
 
 function safeContext(value = {}) {
   const source = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
@@ -28,8 +63,12 @@ async function placesFor(place) {
     category: true, subcategory: true, description: true, estimated_cost: true, suggested_duration: true,
     latitude: true, longitude: true, image_url: true, rating: true, tags: true, raw_json: true
   }, orderBy: [{ updated_at: 'desc' }, { id: 'desc' }], take: place ? 100 : 500 });
+  const ids = rows.map(row => row.id);
+  const reviewGroups = ids.length ? await prisma.reviews.groupBy({ by: ['location_id'], where: { location_id: { in: ids }, is_hidden: false }, _avg: { rating: true }, _count: { _all: true } }) : [];
+  const reviewsById = new Map(reviewGroups.map(item => [String(item.location_id), item]));
   return rows.map(row => {
     const raw = row.raw_json && typeof row.raw_json === 'object' ? row.raw_json : {};
+    const review = reviewsById.get(String(row.id));
     return { id: String(row.id), stableId: String(row.external_id || `db_${row.id}`), name: row.name,
       address: row.address, region: row.region, city: row.city, province: row.province, category: row.category,
       autoPlanEligible: raw.classificationReview?.autoPlanEligible !== false,
@@ -37,7 +76,8 @@ async function placesFor(place) {
       estimatedCost: Number(row.estimated_cost) > 0 ? Number(row.estimated_cost) : null,
       suggestedDuration: row.suggested_duration, latitude: row.latitude == null ? null : Number(row.latitude),
       longitude: row.longitude == null ? null : Number(row.longitude), imageUrl: row.image_url || null,
-      rating: row.rating == null ? null : Number(row.rating), openingHours: raw?.properties?.opening_hours || raw?.opening_hours || null,
+      rating: review?._avg.rating == null ? (row.rating == null ? null : Number(row.rating)) : Number(review._avg.rating),
+      reviewCount: Number(review?._count?._all || 0), openingHours: raw?.properties?.opening_hours || raw?.opening_hours || null,
       bestSeason: raw?.adminDisplay?.bestSeason || null };
   });
 }
@@ -81,11 +121,22 @@ export async function askAssistantV2(req, question, incomingContext = {}) {
   const place = String(triage.place || '').trim() || null;
   const date = String(triage.date || '').trim() || null;
   const missing = Array.isArray(triage.missing) ? triage.missing : [];
-  if (intent === 'weather' && (!place || !date)) return { answer: !place ? 'Bạn muốn xem thời tiết ở đâu?' : 'Bạn muốn xem thời tiết vào ngày nào?', outOfScope: false, needsClarification: true, sources: [], context: { ...context, place, date } };
+  if (intent === 'weather' && (!place || !date)) return { answer: triage.placeMismatch
+    ? 'Mình chưa khớp được địa điểm trong câu hỏi nên chưa tra cứu để tránh trả nhầm thành phố. Bạn xác nhận lại tỉnh/thành giúp mình nhé.'
+    : (!place ? 'Bạn muốn xem thời tiết ở đâu?' : 'Bạn muốn xem thời tiết vào ngày nào?'),
+    outOfScope: false, needsClarification: true, sources: [], context: { ...context, place, date } };
   if (intent === 'plan' && !place) return { answer: 'Bạn muốn đi đâu và trong bao nhiêu ngày?', outOfScope: false, needsClarification: true, sources: [], context };
-  if (intent === 'place' && !place && !triage.query) return { answer: 'Bạn muốn tìm địa điểm ở tỉnh hoặc thành phố nào?', outOfScope: false, needsClarification: true, sources: [], context: { ...context, place: null, date } };
+  if (intent === 'place' && !place && !triage.query) return { answer: triage.placeMismatch
+    ? 'Mình chưa khớp được địa điểm bạn vừa nêu nên chưa tra cứu để tránh gợi ý sai khu vực. Bạn xác nhận lại tỉnh/thành giúp mình nhé.'
+    : 'Bạn muốn tìm địa điểm ở tỉnh hoặc thành phố nào?',
+    outOfScope: false, needsClarification: true, sources: [], context: { ...context, place: null, date } };
 
   let evidence = [];
+    if (intent === 'system_help') evidence = await systemHelpEvidence(triage.purpose);
+  else if (intent === 'account') {
+    evidence = await accountEvidence(req.user?.id);
+    if (!evidence) return { answer: 'Đăng nhập để tôi xem chuyến đi và những nơi bạn đã ghé trong tài khoản của mình.', outOfScope: false, needsClarification: true, sources: [], context };
+  }
   if (intent === 'weather') {
     const rows = await placesFor(place);
     const ranked = await rankQuery(place, rows, 1);
@@ -95,11 +146,16 @@ export async function askAssistantV2(req, question, incomingContext = {}) {
       : [{ stableId: forecast.stableId, source: forecast.source, verified: true, observedAt: forecast.observedAt, place: forecast.place, date: forecast.date, summary: forecast.summary }];
   } else if (intent === 'place' || intent === 'plan') {
     const rows = await placesFor(place || '');
-    const venues = rows.filter(row => aiV2Internals.isAccessibleCandidate(row) && norm(row.name) !== norm(place))
+    const questionNorm = norm(clean);
+    let venues = rows.filter(row => aiV2Internals.isAccessibleCandidate(row) && norm(row.name) !== norm(place))
       .filter(row => !triage.indoorPreferred || /museum|gallery|aquarium|library|shopping_mall|cafe|coffee/.test(norm([row.category,row.subcategory].join(' '))));
-    if (venues.length) evidence = await rankQuery([place, clean].filter(Boolean).join('; '), venues, 5);
+    const minRating = questionNorm.match(/(?:tren|hon|tu)\s*(\d(?:[.,]\d)?)\s*sao/)?.[1];
+    if (minRating) venues = venues.filter(row => row.rating != null && row.rating > Number(minRating.replace(',', '.')));
+    if (venues.length) evidence = await rankQuery([triage.query, place, clean].filter(Boolean).join('; '), venues, 8);
   }
-  const result = await callLocal('/assistant/respond', { question: clean, context: { ...context, place, date, intent, missing, indoorPreferred: triage.indoorPreferred === true }, evidence }, 30000);
+  const result = await callLocal('/assistant/respond', { question: clean, context: { ...context, place, date, intent,
+    purpose: intent === 'system_help' ? (triage.purpose || null) : null, missing,
+    indoorPreferred: triage.indoorPreferred === true }, evidence }, 30000);
   const sources = (result.sources || []).map(source => ({ ...source, name: evidence.find(item => item.stableId === source.stableId)?.name || evidence.find(item => item.stableId === source.stableId)?.source || source.stableId }));
   return { ...result, outOfScope: false, context: { ...context, place, date }, sources,
     places: evidence.filter(item => item.id).map(item => ({ id: item.id, name: item.name, address: item.address, imageUrl: item.imageUrl, matchScore: item.score, reason: item.reason })) };

@@ -28,6 +28,14 @@ class PlaceReferenceModelTests(unittest.TestCase):
         result = classify_place_reference("thời tiết ninh bình 3 ngày tới?", "Vũng Tàu")
         self.assertEqual(result["mode"], "explicit")
 
+    def test_tay_ninh_is_explicit_even_with_stale_saigon_context(self):
+        result = classify_place_reference("Thời tiết Tây Ninh ngày mai", "Sài Gòn")
+        self.assertEqual(result["mode"], "explicit")
+
+    def test_ninh_fragment_stays_ambiguous_in_tomorrow_weather_wording(self):
+        result = classify_place_reference("Thời tiết tại ninh ngày mai", "Sài Gòn")
+        self.assertEqual(result["mode"], "ambiguous")
+
     @patch("backend.python_service.ai_v2.app.generate_json")
     def test_triage_clarifies_instead_of_reusing_old_city(self, generate):
         generate.return_value = {"inScope": True, "intent": "weather", "place": "Vũng Tàu",

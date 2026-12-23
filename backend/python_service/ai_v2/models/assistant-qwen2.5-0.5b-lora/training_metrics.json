@@ -1,8 +1,6 @@
 {
-  "train_runtime": 734.7124,
-  "train_samples_per_second": 1.361,
-  "train_steps_per_second": 1.361,
-  "total_flos": 1310256576797184.0,
-  "train_loss": 0.003910102099180222,
-  "epoch": 0.8333333333333334
+  "evalLoss": 0.040113870054483414,
+  "note": "Restored after evaluating the 360-step system-help topic run; its changes were not promoted because runtime intent tests regressed.",
+  "checkpointStep": 720,
+  "promotedCheckpoint": "models/runs/assistant-system-help-v2/checkpoint-720"
 }

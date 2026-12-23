@@ -400,12 +400,15 @@ const TimelineEditor = ({ plan, selectedLocations = [], totalDays = 3, destinati
                               onChange={(e) => handleEditTime(dayIdx, itemIdx, 'startTime', e.target.value)}
                             />
                             <span className="timeline-time-sep">→</span>
-                            <input
-                              type="time"
-                              className="timeline-time-input"
-                              value={item.endTime || ''}
-                              onChange={(e) => handleEditTime(dayIdx, itemIdx, 'endTime', e.target.value)}
-                            />
+                            {isAccommodationStop(item) && item.overnightRestContinuesNextDay
+                              ? <span className="timeline-overnight-end">{t('08:00 ngày hôm sau', '08:00 the next day')}</span>
+                              : <input
+                                  type="time"
+                                  className="timeline-time-input"
+                                  value={item.endTime || ''}
+                                  onChange={(e) => handleEditTime(dayIdx, itemIdx, 'endTime', e.target.value)}
+                                />}
+
                             {item.travelMinutesToNext > 0 && (
                               <span className="timeline-travel-badge">
                                 <Car size={13} aria-hidden="true" />{t(" Đến điểm tiếp theo: ", " To the next stop: ")}{item.travelMinutesToNext}{t(" phút", " min")}{item.travelIsEstimatedToNext ? t(' (ước tính)', "(estimated)") : t(' (theo tuyến)', "(route)")}

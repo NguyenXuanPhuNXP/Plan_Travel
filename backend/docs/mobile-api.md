@@ -42,7 +42,7 @@ Android starts the location foreground service only from an explicit action in t
 - Refresh-token consumption and replacement are one transaction with an atomic single-use claim. Clients must serialize refreshes; the Flutter and existing web clients do so.
 - A valid logout revokes that account's shared location sessions and clears their latest samples, including when the Android service has already stopped. A retained old upload capability can no longer publish after logout.
 - `POST /locations` requires traveler auth. `POST /locations/ensure` additionally permits 10/min/account. `POST /locations/cache` requires admin, capped at 5/min. `GET /locations/cache` returns 405 and performs no write.
-- `/weather` proxies the private Python service (`PYTHON_AI_URL`, 12-second timeout), returning a controlled 503 on upstream failure. Web weather now uses the same base URL as the rest of the API. Keep Python's AI/cache endpoints off the public network.
+- `/weather` and `/weather/forecast` call OpenWeatherMap directly from the Node backend using `OPEN_WEATHER_KEY`; weather no longer depends on the Python AI service URL or port. Keep provider credentials server-side.
 - Rate-limit counters are process-local. Use a shared limiter before multiple replicas; configure trusted proxy addresses explicitly if deploying behind a reverse proxy. Do not blindly enable `trust proxy`.
 
 Monitor aggregate 401/403, 409 conflicts, 429 limits, upstream weather failures and accepted sample age using deployment request metrics. Never log request bodies/authorization headers on location/auth routes. This change adds functional error codes, not a new telemetry service.

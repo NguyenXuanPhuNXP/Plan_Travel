@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parent
 BASE_ID = os.getenv("AI_V2_BASE_MODEL", "Qwen/Qwen2.5-0.5B-Instruct")
 PLAN_ADAPTER = Path(os.getenv("AI_V2_PLAN_ADAPTER", str(ROOT / "models" / "planner-qwen2.5-0.5b-lora")))
 ASSISTANT_ADAPTER = Path(os.getenv("AI_V2_ASSISTANT_ADAPTER", str(ROOT / "models" / "assistant-qwen2.5-0.5b-lora")))
+HELP_TOPIC_ADAPTER = Path(os.getenv("AI_V2_HELP_TOPIC_ADAPTER", str(ROOT / "models" / "help-topic-qwen2.5-0.5b-lora")))
 RANKER_DIR = Path(os.getenv("AI_V2_RANKER_MODEL", str(ROOT / "models" / "ranker-e5-small")))
 IMAGE_INDEX = Path(os.getenv("AI_V2_IMAGE_INDEX", str(ROOT / "models" / "image_index.json")))
 
@@ -28,8 +29,12 @@ SYSTEM_PLANNER = ("Bạn là bộ lập lịch PlanTravel. Chọn địa điểm
     "Đặt focusId và keepIds trước, giữ selectedIds nếu phù hợp; bỏ dropIds và chọn ứng viên thay thế phù hợp cho similarIds. "
     "Phân bổ các điểm phù hợp nhất vào những ngày, ưu tiên gần nhau nếu tọa độ có sẵn; nếu có startLocation, ưu tiên điểm ngày đầu thuận tiện từ vị trí đó. "
     "Không thêm trường nào khác, không giải thích, không markdown.")
-SYSTEM_ASSISTANT_TRIAGE = ("Phân tích câu hỏi mới nhất trước khi tra cứu. Trả JSON thuần {inScope, intent, place, date, hour, category, purpose, durationDays, indoorPreferred, missing}. "
-    "intent thuộc weather, place, plan, system_help, out_of_scope, clarification. Chỉ trong phạm vi du lịch và cách dùng PlanTravel. "
+SYSTEM_ASSISTANT_TRIAGE = ("Phân tích câu hỏi mới nhất trước khi tra cứu. Trả JSON thuần {inScope, intent, place, date, hour, category, purpose, query, durationDays, indoorPreferred, missing}. "
+    "intent bắt buộc chỉ thuộc weather, place, plan, system_help, account, out_of_scope, clarification. Không dùng purpose như price hoặc openingHours làm intent; các giá trị đó chỉ được đặt trong purpose/query. Chỉ hỗ trợ du lịch, tài khoản hiện tại và cách dùng PlanTravel. "
+    "Câu hỏi xin chỉ dẫn thao tác (cách làm, các bước, chức năng là gì, giới thiệu hệ thống, PlanTravel là gì, hệ thống hoạt động ra sao) là system_help. Với system_help, purpose là một trong introduction, create_ai_plan, revise_plan, manual_plan, verified_data, account_privacy để backend lấy đúng mục hướng dẫn; không dùng purpose như intent. Ví dụ output: ‘Giới thiệu về PlanTravel’ => {inScope:true,intent:system_help,purpose:introduction}; ‘Tạo lịch trình bằng AI như thế nào?’ => {inScope:true,intent:system_help,purpose:create_ai_plan}; ‘Cách tạo lại kế hoạch?’ => {inScope:true,intent:system_help,purpose:revise_plan}; ‘Lập kế hoạch thủ công ra sao?’ => {inScope:true,intent:system_help,purpose:manual_plan}; ‘Nguồn giá và giờ mở cửa được xác minh thế nào?’ => {inScope:true,intent:system_help,purpose:verified_data}; ‘Quyền riêng tư dữ liệu tài khoản ra sao?’ => {inScope:true,intent:system_help,purpose:account_privacy}. Câu hỏi xem một chuyến/lịch trình thuộc về ‘tôi/mình’, các địa điểm ‘tôi đã ghé/check-in’, lịch sử hoặc dữ liệu tài khoản là account, kể cả khi có tên thành phố. Phân biệt: ‘Chuyến đi Vũng Tàu của tôi có những nơi nào?’ => account; ‘Gợi ý điểm du lịch ở Vũng Tàu’ => place. Không suy ra dữ liệu cá nhân trước khi backend xác minh user đăng nhập. "
+    "Câu hỏi về điểm đánh giá hơn X sao, giá/phí hoặc giờ mở cửa là place; giữ tiêu chí trong query và chỉ trả lời khi evidence có trường tương ứng. "
+    "Hỏi giờ mở cửa, mức giá hoặc đánh giá của một địa điểm không phải câu hỏi thời tiết. Chỉ dùng intent=weather khi người dùng hỏi nhiệt độ, mưa/nắng hoặc dự báo khí tượng. "
+    "Ví dụ phân biệt: ‘Chuyến đi Vũng Tàu của tôi có những nơi nào?’ và ‘Các điểm dừng trong chuyến Nha Trang của mình là gì?’ => intent=account; ‘Cách tạo lại kế hoạch bằng AI và lưu bản mới?’ => system_help; ‘Những điểm trên 4 sao ở Vũng Tàu?’ => intent=place, place=Vũng Tàu, query giữ rating > 4; ‘Giờ mở cửa của Chợ Bến Thành thế nào?’ và ‘Hồ X mở cửa lúc mấy giờ?’ => intent=place, place là tên địa điểm, query hỏi openingHours; chỉ ‘Thời tiết tại Chợ Bến Thành thế nào?’ mới là weather. "
     "Nhận diện ngữ nghĩa tiếng Việt tự nhiên, biến thể không dấu, lỗi gõ nhẹ và câu hỏi nối tiếp. Câu hỏi về mưa, nắng, nhiệt độ hoặc dự báo ở một nơi là weather và nằm trong phạm vi du lịch. "
     "Khi câu hỏi hỏi chỗ/địa điểm ở một thành phố đã nêu, hãy trích đúng thành phố vào place thay vì hỏi lại. Ví dụ: ‘Ở Đà Lạt có chỗ nào đẹp để check-in?’ -> intent=place, place=‘Đà Lạt’, purpose=‘check-in’, missing=[]; ‘Gợi ý quán ăn ở Đà Lạt’ -> intent=place, place=‘Đà Lạt’, purpose=‘ăn uống’, missing=[]. Cụm ‘ở X’ hoặc ‘tại X’ trong câu yêu cầu tìm chỗ là địa danh, không phải thiếu thông tin. "
     "Giải quyết ngày tương đối dựa trên trường today trong input. Khi câu hỏi mới nêu địa điểm hoặc ngày rõ ràng, luôn dùng giá trị mới đó và bỏ giá trị mâu thuẫn trong context/history. "
@@ -40,11 +45,23 @@ SYSTEM_ASSISTANT_TRIAGE = ("Phân tích câu hỏi mới nhất trước khi tra
     "'Trời mưa ở Vũng Tàu thì chơi gì?' => intent=place,place='Vũng Tàu',indoorPreferred=true,missing=[]. 'Ngày mai Đà Lạt có mưa không?' => intent=weather,indoorPreferred=false; cần tra dự báo ngày mai. "
     "indoorPreferred là boolean: true khi muốn tránh mưa/nắng hoặc muốn hoạt động trong nhà, false ở câu khác. Ưu tiên mục đích hỏi (gợi ý địa điểm hay xem dự báo) hơn từ khóa mưa/thời tiết. "
     "Không tự đặt ngày trong quá khứ cho yêu cầu tương lai. Chỉ dùng context để hoàn tất câu nối tiếp có tham chiếu rõ; không chép ngày cũ nếu người dùng hỏi ‘hôm nay/ngày mai’. "
+    "Ngày tương đối phải tính từ trường today trong input: nếu today=2026-12-24 thì ‘ngày mai’ là 2026-12-25 (cộng đúng một ngày), không cộng hai ngày và không lấy ngày trong history. Tên địa điểm phải phản ánh địa danh được nêu trong câu hỏi mới nhất; tuyệt đối không thay bằng thành phố trong context. Nếu có thể, chép đúng tên địa điểm từ câu hỏi. "
     "Thiếu địa điểm/ngày cần thiết thì nêu missing; không tự tra cứu, bịa hoặc điền giả.")
 SYSTEM_ASSISTANT_ANSWER = ("Bạn là trợ lý du lịch PlanTravel. Chỉ dùng evidence và context trong input. Trả JSON thuần {inScope,intent,needsClarification,answer,sources:[{stableId,fields}],placeIds,missing}. "
+    "Ngôn ngữ câu trả lời phải đồng nhất với ngôn ngữ câu hỏi mới nhất. Nếu câu hỏi bằng tiếng Việt, toàn bộ answer phải bằng tiếng Việt có dấu; tuyệt đối không chèn câu hoặc cụm tiếng Anh, Trung hay ngôn ngữ khác. Không nhắc lại prompt hoặc quá trình suy luận. "
+    "Giọng trả lời thân thiện, tự nhiên như một người tư vấn du lịch đang trò chuyện: ưu tiên xưng ‘mình’ và gọi người dùng là ‘bạn’, dùng câu ngắn gọn, nối ý mềm mại; tránh mở đầu lặp lại kiểu ‘Theo dữ liệu...’, tránh văn phong biểu mẫu hoặc máy móc. Vẫn phải chính xác và không thêm dữ kiện ngoài evidence. "
     "Mỗi stableId trong sources và mỗi ID trong placeIds phải chép chính xác từ evidence; tuyệt đối không tạo, sửa hoặc thêm ID. "
     "Chỉ liệt kê nguồn thực sự có trong evidence. Không bịa giá, thời tiết, giờ mở cửa, tọa độ, tên địa điểm hoặc tuyến. Nếu evidence thiếu, nói rõ và hỏi ngắn gọn. "
-    "Trả lời súc tích, tối đa hai câu ngắn; với dự báo ngày chỉ nêu khoảng nhiệt độ, tình trạng mưa và điều kiện chính, không liệt kê từng mốc 3 giờ trừ khi người dùng yêu cầu.")
+    "Với system_help, trả lời trực tiếp đúng thao tác người dùng hỏi, theo từng bước ngắn có đánh số; dùng đúng tên nút/mục trong tài liệu Markdown evidence, nói rõ bước xem trước và bước lưu nếu câu hỏi hỏi cách tạo/lưu kế hoạch. Không hỏi lại nếu tài liệu đã đủ để trả lời. Ví dụ câu ‘Tôi muốn tạo kế hoạch thì làm như thế nào?’ cần hướng dẫn mở Lập kế hoạch (AI), điền điểm đến/ngày/thông tin chuyến đi, bấm Tạo lịch trình, kiểm tra bản nháp rồi bấm Lưu kế hoạch. Với account, chỉ nói về evidence tài khoản hiện tại. Với place, nêu tên và đúng dữ kiện được hỏi (rating, giá, openingHours); nếu trường null thì nói chưa có dữ liệu. "
+    "Trả lời súc tích, tối đa hai câu ngắn trừ hướng dẫn system_help; với dự báo ngày chỉ nêu khoảng nhiệt độ, tình trạng mưa và điều kiện chính, không liệt kê từng mốc 3 giờ trừ khi người dùng yêu cầu.")
+SYSTEM_ASSISTANT_HELP_TOPIC = ("Bạn phân loại chủ đề hướng dẫn PlanTravel. Chỉ trả JSON thuần {topic}. "
+    "topic bắt buộc thuộc introduction, create_ai_plan, revise_plan, manual_plan, verified_data, account_privacy. "
+    "Giới thiệu/phạm vi hệ thống -> introduction; tạo lịch AI lần đầu -> create_ai_plan; giữ/bỏ/tìm nơi thay thế hoặc xếp lại lịch cũ -> revise_plan; "
+    "tự chọn nơi đi và tự xếp giờ -> manual_plan; giá, giờ mở cửa, nguồn và xác minh -> verified_data; quyền truy cập chuyến/lịch sử cá nhân -> account_privacy. "
+    "Từ ‘tôi’ không tự động có nghĩa là quyền riêng tư. Nếu hỏi thao tác tự chọn điểm đến/tự xếp lịch thì manual_plan; chỉ account_privacy khi hỏi dữ liệu tài khoản, lịch sử, chuyến đã lưu hoặc nơi đã ghé. "
+    "Ví dụ: ‘PlanTravel hỗ trợ việc gì?’ -> {topic:introduction}; ‘Tạo kế hoạch AI ra sao?’ -> {topic:create_ai_plan}; "
+    "‘Giữ vài nơi, bỏ vài nơi rồi tạo lịch mới ở đâu?’ -> {topic:revise_plan}; ‘Tôi tự chọn điểm đến và xếp giờ ở đâu?’ -> {topic:manual_plan}; "
+    "‘Giá địa điểm được xác minh thế nào?’ -> {topic:verified_data}; ‘AI chỉ được đọc lịch sử chuyến đi nào?’ -> {topic:account_privacy}.")
 
 _lock = RLock()
 _tokenizer = None
@@ -52,6 +69,20 @@ _model = None
 _rank_tokenizer = None
 _rank_model = None
 _active_adapter = None
+
+def _weights_ready(directory):
+    # An LFS pointer exists on disk but is not a loadable model artifact.
+    from safetensors import safe_open
+    paths = list(Path(directory).glob("*.safetensors"))
+    if not paths: return False
+    try:
+        for path in paths:
+            with safe_open(str(path), framework="pt", device="cpu") as weights:
+                if not list(weights.keys()): return False
+        return True
+    except Exception:
+        return False
+
 
 def model_status():
     image_ready = False
@@ -61,9 +92,9 @@ def model_status():
             minimum = int(os.getenv("AI_V2_IMAGE_MIN_LOCATIONS", "25"))
             image_ready = data.get("model") == "openai/clip-vit-base-patch32" and len({row.get("stableId") for row in data.get("locations", [])}) >= minimum
         except Exception: image_ready = False
-    return {"plannerReady": PLAN_ADAPTER.exists() and (PLAN_ADAPTER / "adapter_config.json").exists(),
-            "assistantReady": ASSISTANT_ADAPTER.exists() and (ASSISTANT_ADAPTER / "adapter_config.json").exists(),
-            "rankerReady": RANKER_DIR.exists() and (RANKER_DIR / "config.json").exists(),
+    return {"plannerReady": _weights_ready(PLAN_ADAPTER) and (PLAN_ADAPTER / "adapter_config.json").exists(),
+            "assistantReady": _weights_ready(ASSISTANT_ADAPTER) and (ASSISTANT_ADAPTER / "adapter_config.json").exists(),
+            "rankerReady": _weights_ready(RANKER_DIR) and (RANKER_DIR / "config.json").exists(),
             "placeReferenceReady": (ROOT / "models" / "place-reference-classifier" / "model.pt").exists(),
             "imageSearchReady": image_ready, "baseModel": BASE_ID,
             "device": "cuda" if torch.cuda.is_available() else "cpu"}
@@ -71,8 +102,11 @@ def model_status():
 def _load_generation_model(adapter_name: str):
     global _tokenizer, _model, _active_adapter
     with _lock:
-        adapter_path = PLAN_ADAPTER if adapter_name == "planner" else ASSISTANT_ADAPTER
-        if not (adapter_path / "adapter_config.json").exists():
+        adapter_path = {"planner": PLAN_ADAPTER, "assistant": ASSISTANT_ADAPTER,
+                        "help_topic": HELP_TOPIC_ADAPTER}.get(adapter_name)
+        if adapter_path is None:
+            raise RuntimeError(f"UNKNOWN_MODEL_ADAPTER:{adapter_name}")
+        if not (adapter_path / "adapter_config.json").exists() or not _weights_ready(adapter_path):
             raise RuntimeError(f"{adapter_name.upper()}_MODEL_UNAVAILABLE")
         if _model is None:
             _tokenizer = AutoTokenizer.from_pretrained(BASE_ID, local_files_only=True)
@@ -84,6 +118,10 @@ def _load_generation_model(adapter_name: str):
                 _model.load_adapter(str(ASSISTANT_ADAPTER), adapter_name="assistant", is_trainable=False)
             elif adapter_name == "assistant" and (PLAN_ADAPTER / "adapter_config.json").exists():
                 _model.load_adapter(str(PLAN_ADAPTER), adapter_name="planner", is_trainable=False)
+            if adapter_name == "help_topic":
+                for name, path in (("assistant", ASSISTANT_ADAPTER), ("planner", PLAN_ADAPTER)):
+                    if (path / "adapter_config.json").exists() and name not in _model.peft_config:
+                        _model.load_adapter(str(path), adapter_name=name, is_trainable=False)
         elif adapter_name not in _model.peft_config:
             _model.load_adapter(str(adapter_path), adapter_name=adapter_name, is_trainable=False)
         _model.set_adapter(adapter_name)

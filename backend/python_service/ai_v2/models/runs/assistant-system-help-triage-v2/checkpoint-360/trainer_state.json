@@ -1,0 +1,62 @@
+{
+  "best_metric": 0.09181148558855057,
+  "best_model_checkpoint": "C:\\New folder\\Plan_Travel\\backend\\python_service\\ai_v2\\models\\runs\\assistant-system-help-triage-v2\\checkpoint-360",
+  "epoch": 1.0,
+  "eval_steps": 360,
+  "global_step": 360,
+  "is_hyper_param_search": false,
+  "is_local_process_zero": true,
+  "is_world_process_zero": true,
+  "log_history": [
+    {
+      "epoch": 0.2777777777777778,
+      "grad_norm": 0.20083238184452057,
+      "learning_rate": 1.1918429003021148e-05,
+      "loss": 0.0725,
+      "step": 100
+    },
+    {
+      "epoch": 0.5555555555555556,
+      "grad_norm": 0.048736296594142914,
+      "learning_rate": 7.386706948640483e-06,
+      "loss": 0.0066,
+      "step": 200
+    },
+    {
+      "epoch": 0.8333333333333334,
+      "grad_norm": 0.021950552240014076,
+      "learning_rate": 2.8549848942598187e-06,
+      "loss": 0.0011,
+      "step": 300
+    },
+    {
+      "epoch": 1.0,
+      "eval_loss": 0.09181148558855057,
+      "eval_runtime": 33.9996,
+      "eval_samples_per_second": 1.882,
+      "eval_steps_per_second": 1.882,
+      "step": 360
+    }
+  ],
+  "logging_steps": 100,
+  "max_steps": 360,
+  "num_input_tokens_seen": 0,
+  "num_train_epochs": 1,
+  "save_steps": 360,
+  "stateful_callbacks": {
+    "TrainerControl": {
+      "args": {
+        "should_epoch_stop": false,
+        "should_evaluate": false,
+        "should_log": false,
+        "should_save": true,
+        "should_training_stop": true
+      },
+      "attributes": {}
+    }
+  },
+  "total_flos": 1123537286803968.0,
+  "train_batch_size": 1,
+  "trial_name": null,
+  "trial_params": null
+}
