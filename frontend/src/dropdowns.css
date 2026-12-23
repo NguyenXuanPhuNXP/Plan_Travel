@@ -1,0 +1,150 @@
+:root {
+  --dropdown-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --dropdown-enter: 180ms;
+  --dropdown-exit: 110ms;
+  --dropdown-gap: 6px;
+}
+
+:is(.navbar-search-dropdown, .navbar-user-dropdown, .trip-place-search > ul, .community-comment-menu-items, .profile-itinerary-menu-body) {
+  padding: 5px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: var(--bg-card);
+  box-shadow: var(--shadow-lg);
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+:is(.navbar-search-dropdown, .navbar-user-dropdown, .community-comment-menu-items, .profile-itinerary-menu-body) :is(button, a):focus-visible {
+  outline: 2px solid var(--secondary);
+  outline-offset: -2px;
+}
+
+:is(.navbar-search-dropdown, .navbar-user-dropdown, .trip-place-search > ul)[data-open] {
+  visibility: hidden;
+  pointer-events: none;
+  opacity: 0;
+  translate: 0 -4px;
+  transition: opacity var(--dropdown-exit) ease, translate var(--dropdown-exit) ease,
+    visibility 0s var(--dropdown-exit);
+}
+
+:is(.navbar-search-dropdown, .navbar-user-dropdown, .trip-place-search > ul)[data-open="true"] {
+  visibility: visible;
+  pointer-events: auto;
+  opacity: 1;
+  translate: 0;
+  transition: opacity var(--dropdown-enter) var(--dropdown-ease),
+    translate var(--dropdown-enter) var(--dropdown-ease);
+}
+
+:is(.community-comment-menu, .profile-itinerary-menu, .landing-mobile-menu, .trip-workspace-actions)::details-content {
+  opacity: 0;
+  transition: opacity var(--dropdown-exit) ease, content-visibility var(--dropdown-exit) allow-discrete;
+}
+
+:is(.community-comment-menu, .profile-itinerary-menu, .landing-mobile-menu, .trip-workspace-actions)[open]::details-content {
+  opacity: 1;
+  transition: opacity var(--dropdown-enter) var(--dropdown-ease);
+}
+
+select:not([multiple], [size]:not([size="1"])) {
+  cursor: pointer;
+  max-inline-size: 100%;
+}
+
+select:disabled { cursor: not-allowed; }
+
+@media (forced-colors: none) {
+  @supports (appearance: base-select) and selector(select::picker(select)) {
+    select:not([multiple], [size]:not([size="1"])),
+    select:not([multiple], [size]:not([size="1"]))::picker(select) {
+      appearance: base-select;
+    }
+
+    select:not([multiple], [size]:not([size="1"])) {
+      gap: 8px;
+      color: var(--text-main);
+    }
+
+    select::picker-icon {
+      content: "";
+      inline-size: 7px;
+      block-size: 7px;
+      margin-inline: auto 3px;
+      align-self: center;
+      border: solid currentColor;
+      border-width: 0 1.5px 1.5px 0;
+      color: var(--forest);
+      rotate: 45deg;
+      transition: rotate var(--dropdown-enter) var(--dropdown-ease);
+    }
+
+    select:open::picker-icon { rotate: 225deg; }
+
+    select::picker(select) {
+      margin-block: var(--dropdown-gap);
+      max-block-size: min(18rem, 55dvh);
+      max-inline-size: calc(100vw - 24px);
+      padding: 5px;
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-md);
+      background: var(--bg-card);
+      color: var(--text-main);
+      box-shadow: var(--shadow-lg);
+      overscroll-behavior: contain;
+      scrollbar-width: thin;
+      opacity: 0;
+      translate: 0 -4px;
+      transition: opacity var(--dropdown-exit) ease, translate var(--dropdown-exit) ease,
+        display var(--dropdown-exit) allow-discrete, overlay var(--dropdown-exit) allow-discrete;
+    }
+
+    select:open::picker(select) {
+      opacity: 1;
+      translate: 0;
+      transition-duration: var(--dropdown-enter);
+      transition-timing-function: var(--dropdown-ease);
+    }
+
+    @starting-style {
+      select:open::picker(select) {
+        opacity: 0;
+        translate: 0 -4px;
+      }
+    }
+
+    :where(select:not([multiple], [size]:not([size="1"]))) option {
+      min-block-size: 36px;
+      padding: 7px 10px;
+      border-radius: var(--radius-sm);
+      font-weight: 400;
+      overflow-wrap: anywhere;
+    }
+
+    option:checked {
+      background: var(--forest-soft);
+      color: var(--forest);
+      font-weight: 700;
+    }
+
+    option::checkmark {
+      order: 1;
+      margin-inline-start: auto;
+      padding-inline-start: 8px;
+    }
+
+    option:not(:disabled):is(:hover, :focus-visible) { background: var(--bg-subtle); }
+    option:focus-visible { outline: 2px solid var(--secondary); outline-offset: -2px; }
+  }
+}
+
+@media (any-pointer: coarse) {
+  :where(select:not([multiple], [size]:not([size="1"]))) option { min-block-size: 44px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --dropdown-enter: 0s; --dropdown-exit: 0s; }
+  :is(.navbar-search-dropdown, .navbar-user-dropdown, .trip-place-search > ul)[data-open] { translate: none; }
+  select::picker(select) { translate: none; }
+}

@@ -1,0 +1,58 @@
+{
+  "modelStatus": {
+    "plannerReady": true,
+    "assistantReady": true,
+    "rankerReady": true,
+    "imageSearchReady": false,
+    "baseModel": "Qwen/Qwen2.5-0.5B-Instruct",
+    "device": "cuda"
+  },
+  "planner": {
+    "count": 10,
+    "checks": {
+      "validJson": 10,
+      "dayCount": 10,
+      "allIdsInInput": 10,
+      "maxStops": 10,
+      "noRepeatedIds": 10,
+      "focusPreserved": 10,
+      "selectedPrioritized": 10,
+      "keptPreserved": 10
+    },
+    "failures": []
+  },
+  "assistant": {
+    "count": 8,
+    "checks": {
+      "validJson": 8,
+      "scopeCorrect": 8,
+      "sourceIdsGrounded": 8,
+      "placeIdsGrounded": 8
+    },
+    "failures": []
+  },
+  "triage": {
+    "count": 15,
+    "byIntent": {
+      "out_of_scope": 3,
+      "place": 3,
+      "plan": 3,
+      "system_help": 3,
+      "weather": 3
+    },
+    "checks": {
+      "validJson": 15,
+      "inScope": 15,
+      "intent": 15,
+      "date": 15,
+      "durationDays": 15,
+      "place": 15
+    },
+    "failures": []
+  },
+  "rankerTest": {
+    "recall@3": 0.9866666666666667,
+    "count": 1650
+  },
+  "imageSearchReady": false
+}
