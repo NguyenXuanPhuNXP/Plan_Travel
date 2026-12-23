@@ -203,7 +203,7 @@ export default function LandingPage() {
     <div className="landing-page">
       <a className="landing-skip" href="#landing-content">{t("Đến nội dung chính", "Skip to main content")}</a>
       <header className={`landing-header${scrolled ? ' is-scrolled' : ''}`}>
-        <Link to="/" className="landing-brand" aria-label={t("PlanTravel — Trang chủ", "PlanTravel — Home")}>
+        <Link to="/landing" className="landing-brand" aria-label={t("PlanTravel — Trang chủ", "PlanTravel — Home")}>
           <BrandLogo />
         </Link>
         <nav className="landing-desktop-nav" aria-label={t("Điều hướng chính", "Main navigation")}>
@@ -315,7 +315,7 @@ export default function LandingPage() {
       </main>
 
       <footer className="landing-footer">
-        <div className="landing-footer-top"><Link to="/" className="landing-brand"><Compass size={27} strokeWidth={1.6} aria-hidden="true" /><span>{t("Hẹn ở một hành trình mới.", "See you on the next adventure.")}</span></Link><nav aria-label={t("Liên kết cuối trang", "Footer links")}><a href="#diem-den">{t("Điểm đến", "Destinations")}</a><Link to={accountHome}>{accountLabel}</Link></nav></div>
+        <div className="landing-footer-top"><Link to="/" className="landing-brand"><Compass size={27} strokeWidth={1.6} aria-hidden="true" /><span>{t("Hẹn ở một hành trình mới.", "See you on the next adventure.")}</span></Link><nav aria-label={t("Liên kết cuối trang", "Footer links")}><a href="#diem-den">{t("Điểm đến", "Destinations")}</a><a href="/images/credits.html">{t("Nguồn ảnh", "Photo credits")}</a><Link to={accountHome}>{accountLabel}</Link></nav></div>
         <div className="landing-footer-wordmark" aria-hidden="true">PlanTravel</div>
         <div className="landing-footer-bottom"><span>© {new Date().getFullYear()} PlanTravel</span><span>{t("Lên kế hoạch. Cùng nhau đi.", "Make a plan. Go together.")}</span></div>
       </footer>

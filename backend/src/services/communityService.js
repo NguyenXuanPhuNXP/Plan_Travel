@@ -150,6 +150,35 @@ export async function listPosts(viewerId, before, filters = {}) {
   return { posts: await serializePosts(posts.slice(0, 20), viewerId), nextCursor: posts.length > 20 ? String(posts[19].id) : null };
 }
 
+export async function listPopularPosts() {
+  // trip_posts is the public feed. Rank all published posts before selecting card fields.
+  const posts = await prisma.$queryRaw`
+    SELECT id, title, destination, excerpt, cover_image, likes, comments, ratings, copies
+    FROM (
+      SELECT p.id, p.title, p.destination, LEFT(p.content, 180) AS excerpt, p.cover_image, p.created_at,
+        (SELECT COUNT(*) FROM trip_post_likes WHERE post_id = p.id) AS likes,
+        (SELECT COUNT(*) FROM trip_post_comments WHERE post_id = p.id AND deleted_at IS NULL) AS comments,
+        (SELECT COUNT(*) FROM trip_post_ratings WHERE post_id = p.id) AS ratings,
+        (SELECT COUNT(*) FROM trip_post_copies WHERE post_id = p.id) AS copies
+      FROM trip_posts p
+    ) AS ranked_posts
+    WHERE likes + comments + ratings + copies > 0
+    ORDER BY likes + comments + ratings + copies DESC, created_at DESC, id DESC
+    LIMIT 8
+  `;
+  return { posts: posts.map(post => ({
+    id: String(post.id),
+    title: post.title,
+    destination: post.destination,
+    excerpt: post.excerpt,
+    coverImage: post.cover_image,
+    likeCount: Number(post.likes),
+    commentCount: Number(post.comments),
+    ratingCount: Number(post.ratings),
+    copyCount: Number(post.copies),
+  })) };
+}
+
 export async function getPost(id, viewerId, beforeComment) {
   const post = await prisma.trip_posts.findUnique({ where: { id: idValue(id) }, include: { ...postInclude(viewerId), ratings: { include: { author: { select: authorSelect } }, orderBy: { id: 'desc' } } } });
   if (!post) fail(404, 'Bài viết không còn tồn tại.');

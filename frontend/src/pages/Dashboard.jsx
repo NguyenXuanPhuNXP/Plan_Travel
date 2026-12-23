@@ -1,16 +1,20 @@
 import { usePreferences } from '../context/PreferencesContext';
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import Layout from '../Components/Layout/Layout';
 import { useAuth } from '../context/AuthContext';
 import { useTrips } from '../context/TripContext';
-import { TRENDING_DESTINATIONS } from '../utils/mockData';
+import { communityImageUrl, communityService } from '../services/communityService';
 import {
   Calendar,
   MapPin,
   ArrowRight,
   Plus,
   Clock,
-  Navigation
+  Navigation,
+  Heart,
+  MessageCircle,
+  Star,
+  Copy
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { format, differenceInCalendarDays } from 'date-fns';
@@ -22,6 +26,18 @@ const Dashboard = () => {
   const { t, language } = usePreferences();
   const { user } = useAuth();
   const { trips } = useTrips();
+  const [popularPosts, setPopularPosts] = useState(null);
+  const [popularError, setPopularError] = useState(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    communityService.popular(controller.signal).then(({ posts }) => {
+      if (!controller.signal.aborted) setPopularPosts(posts);
+    }).catch(() => {
+      if (!controller.signal.aborted) setPopularError(true);
+    });
+    return () => controller.abort();
+  }, []);
 
   const upcomingTrip = trips.find(t => t.status === 'generated') || trips.find(t => t.status === 'draft');
 
@@ -222,26 +238,51 @@ const Dashboard = () => {
           </div>
         </section>
 
-        {/* Trending Destinations */}
         <section className="dashboard-section">
           <div className="dashboard-section-header">
             <div>
-              <h2 className="dashboard-section-title">{t("Điểm đến nổi bật", "Featured destinations")}</h2>
-              <p className="dashboard-section-subtitle">{t("Các địa điểm du lịch phổ biến", "Popular places to visit")}</p>
+              <h2 className="dashboard-section-title">{t("Bài viết nhiều tương tác", "Most engaged posts")}</h2>
+              <p className="dashboard-section-subtitle">{t("Những bài viết được cộng đồng quan tâm nhất", "Posts drawing the most attention from the community")}</p>
             </div>
+            <Link to="/community" className="dashboard-view-all">
+              {t("Xem Bản tin", "View community feed")} <ArrowRight size={15} aria-hidden="true" />
+            </Link>
           </div>
 
-          <div className="dashboard-destinations-grid">
-            {TRENDING_DESTINATIONS.map((dest) => (
-              <Link to={`/explore?q=${encodeURIComponent(dest.name)}`} key={dest.id} className="dashboard-dest-card">
-                <img src={destinationImage(dest.name)} alt={dest.name} className="dashboard-dest-img" onError={handleImageError} loading="lazy" />
-                <div className="dashboard-dest-overlay" />
-                <div className="dashboard-dest-info">
-                  <h3 className="dashboard-dest-name">{dest.name}</h3>
-                </div>
-              </Link>
-            ))}
-          </div>
+          {popularError ? (
+            <p className="dashboard-section-subtitle" role="status">{t("Chưa thể tải bài viết. Bạn có thể mở Bản tin để xem thêm.", "Could not load posts. You can find more in the community feed.")}</p>
+          ) : popularPosts === null ? (
+            <p className="dashboard-section-subtitle" role="status">{t("Đang tải bài viết…", "Loading posts…")}</p>
+          ) : popularPosts.length === 0 ? (
+            <p className="dashboard-section-subtitle">{t("Chưa có bài viết nào nhận được tương tác.", "No posts have received engagement yet.")}</p>
+          ) : (
+            <div className="dashboard-popular-grid">
+              {popularPosts.map(post => (
+                <Link to={`/community?post=${post.id}`} key={post.id} className="card dashboard-trip-postcard dashboard-popular-card">
+                  <img src={communityImageUrl(post.coverImage) || destinationImage(post.destination)} alt="" className="dashboard-popular-cover"
+                    loading="lazy" onError={handleImageError} referrerPolicy="no-referrer" />
+                  <div className="dashboard-postcard-body">
+                    {post.destination && <p className="dashboard-popular-destination"><MapPin size={14} aria-hidden="true" />{post.destination}</p>}
+                    <h3 className="dashboard-postcard-title">{post.title}</h3>
+                    {post.excerpt && <p className="dashboard-popular-excerpt">{post.excerpt}</p>}
+                    <ul className="dashboard-popular-metrics">
+                      {[
+                        [Heart, post.likeCount, t("Lượt thích", "Likes")],
+                        [MessageCircle, post.commentCount, t("Bình luận", "Comments")],
+                        [Star, post.ratingCount, t("Đánh giá", "Ratings")],
+                        [Copy, post.copyCount, t("Lượt sao chép", "Copies")],
+                      ].map(([Icon, count, label]) => (
+                        <li key={label} title={label} aria-label={`${label}: ${count.toLocaleString(language)}`}>
+                          <Icon size={15} aria-hidden="true" />
+                          <span aria-hidden="true">{count.toLocaleString(language)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          )}
         </section>
       </div>
     </Layout>

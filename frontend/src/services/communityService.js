@@ -6,6 +6,7 @@ export function communityImageUrl(source) {
 
 export const communityService = {
   list: (before, filters = {}) => apiClient.get('/community', { params: { ...filters, before } }).then(response => response.data),
+  popular: signal => apiClient.get('/community/popular', { signal }).then(response => response.data),
   copy: id => apiClient.post(`/community/${id}/copy`).then(response => response.data),
   get: (id, beforeComment) => apiClient.get(`/community/${id}`, { params: { beforeComment } }).then(response => response.data),
   create: input => apiClient.post('/community', input).then(response => response.data),
