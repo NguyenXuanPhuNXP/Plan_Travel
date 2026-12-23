@@ -23,6 +23,7 @@
 .navbar-brand {
   display: flex;
   align-items: center;
+  min-height: 44px;
   gap: 0.65rem;
   min-width: 0;
 }
@@ -306,6 +307,7 @@
   .navbar-header { align-items: flex-start; padding-top: 8px; }
   .navbar-left { height: 44px; }
   .navbar-brand { gap: 0.4rem; }
+  .navbar-brand .brand-logo { width: clamp(76px, 22vw, 115px); }
   .navbar-brand-name { font-size: 1rem; }
   .navbar-brand-badge { width: 30px; height: 30px; }
   .navbar-chevron { display: none; }

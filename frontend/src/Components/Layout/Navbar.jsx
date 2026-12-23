@@ -109,10 +109,6 @@ const Navbar = ({ onOpenMenu }) => {
       <header className="glass navbar-header">
         <div className="navbar-left">
           <button type="button" className="navbar-menu-toggle" aria-label={t("Mở menu", "Open menu")} aria-haspopup="dialog" aria-controls="mobile-navigation" onClick={onOpenMenu}><Menu size={22} /></button>
-          <Link to="/" className="navbar-brand" aria-label={t("PlanTravel — Trang chủ", "PlanTravel — Home")}>
-            <BrandLogo />
-          </Link>
-
           <div className="navbar-search-container" ref={searchDropdownRef}
             onBlur={event => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setShowDropdown(false); }}
             onKeyDown={event => {
@@ -236,6 +232,9 @@ const Navbar = ({ onOpenMenu }) => {
               <Link to="/register" className="btn btn-primary">{t("Đăng ký", "Sign up")}</Link>
             </div>
           )}
+          <Link to="/landing" className="navbar-brand" aria-label={t("PlanTravel — Trang giới thiệu", "PlanTravel — Landing page")}>
+            <BrandLogo />
+          </Link>
         </div>
       </header>
 

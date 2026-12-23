@@ -52,15 +52,19 @@
 .dashboard-postcard-meta-line { display: flex; gap: 6px; align-items: center; font-size: 13px; color: var(--text-muted); }
 .dashboard-meta-icon { color: var(--forest); }
 .dashboard-trips-empty.card { grid-column: 1/-1; padding: 24px 0; background: transparent; border: 0; box-shadow: none; color: var(--text-muted); }
-.dashboard-destinations-grid { display: grid; grid-template-columns: 1.3fr 1fr 1fr 1fr; gap: 16px; }
-.dashboard-dest-card { display: block; position: relative; height: clamp(130px, 15vw, 188px); border-radius: 12px; overflow: hidden; background: var(--forest-fill); }
-.dashboard-dest-img { width: 100%; height: 100%; object-fit: cover; transition: transform 450ms cubic-bezier(.16,1,.3,1); }
-.dashboard-dest-card:hover .dashboard-dest-img { transform: scale(1.05); }
-.dashboard-dest-overlay { position: absolute; inset: 0; background: linear-gradient(0deg,rgba(14,38,31,.75),transparent 65%); }
-.dashboard-dest-info { position: absolute; bottom: 0; padding: 12px; }
-.dashboard-dest-name { color: white; font-size: clamp(18px, 2vw, 22px); }
+.dashboard-popular-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.dashboard-popular-card { display: flex; flex-direction: column; }
+.dashboard-popular-card .dashboard-postcard-body { display: grid; gap: 8px; align-content: start; flex: 1; }
+.dashboard-popular-cover { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
+.dashboard-popular-destination { display: flex; align-items: center; gap: 6px; color: var(--text-muted); font-size: 0.85rem; }
+.dashboard-popular-destination svg { flex: none; }
+.dashboard-popular-card .dashboard-postcard-title { overflow-wrap: anywhere; }
+.dashboard-popular-excerpt { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; color: var(--text-muted); font-size: 0.9rem; }
+.dashboard-popular-metrics { display: flex; flex-wrap: wrap; gap: 6px 12px; list-style: none; margin: 0; padding: 4px 0 0; color: var(--text-muted); font-size: 0.84rem; }
+.dashboard-popular-metrics li { display: flex; align-items: center; gap: 4px; }
 @keyframes travel-photo-reveal { from { clip-path: inset(0 0 18% 0); } to { clip-path: inset(0); } }
-@media (max-width: 1100px) { .dashboard-header { align-items: flex-start; } .dashboard-empty-actions { flex-direction: column; width: 100%; align-items: flex-start; } .dashboard-destinations-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+@media (max-width: 1100px) { .dashboard-header { align-items: flex-start; } .dashboard-empty-actions { flex-direction: column; width: 100%; align-items: flex-start; } .dashboard-popular-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+@media (max-width: 380px) { .dashboard-popular-grid { grid-template-columns: 1fr; } }
 @media (max-width: 600px) {
  .dashboard-container { gap: 24px; } .dashboard-header { gap: 18px; } .dashboard-title { font-size: 30px; }
  .dashboard-hero-empty { grid-template-columns: 1fr; } .dashboard-hero-empty-content { padding: 28px 24px; }

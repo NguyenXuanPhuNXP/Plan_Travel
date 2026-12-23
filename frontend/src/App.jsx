@@ -103,6 +103,7 @@ function AppRoutes() {
           <Route path="/group-invite/:token" element={<GroupInvite />} />
 
           <Route path="/" element={<RoleHomeRedirect />} />
+          <Route path="/landing" element={<LandingPage />} />
           <Route path="/community" element={<Community />} />
 
           <Route path="/dashboard" element={
@@ -250,7 +251,7 @@ function AppRoutes() {
       </Suspense>
 
       {/* Floating Real-time Messaging / Chat Widget */}
-      {location.pathname !== '/' && <ChatWidget />}
+      {!['/', '/landing'].includes(location.pathname) && <ChatWidget />}
     </ErrorBoundary>
   );
 }

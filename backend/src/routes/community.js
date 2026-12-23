@@ -5,6 +5,7 @@ import * as community from '../services/communityService.js';
 
 const router = express.Router();
 router.get('/', optionalAuth, asyncHandler(async (req, res) => res.json(await community.listPosts(req.user?.id, req.query.before, req.query))));
+router.get('/popular', asyncHandler(async (_req, res) => res.json(await community.listPopularPosts())));
 router.get('/:id', optionalAuth, asyncHandler(async (req, res) => res.json(await community.getPost(req.params.id, req.user?.id, req.query.beforeComment))));
 router.use(authenticate);
 router.post('/', asyncHandler(async (req, res) => res.status(201).json(await community.createPost(req.user.id, req.body))));

@@ -149,6 +149,7 @@ test('Home is public, dashboard stays protected, and planner sign-in retains the
   try {
     for (const [path, page, from] of [
       ['/', './pages/LandingPage', undefined],
+      ['/landing', './pages/LandingPage', undefined],
       ['/community', './pages/Community', undefined],
       ['/dashboard', './pages/Login', '/dashboard'],
       ['/planner?destination=Da%20Lat&totalDays=3', './pages/Login', '/planner?destination=Da%20Lat&totalDays=3'],
@@ -157,7 +158,7 @@ test('Home is public, dashboard stays protected, and planner sign-in retains the
       try {
         await act(async () => { renderer = create(React.createElement(MemoryRouter, { initialEntries: [path] }, React.createElement(App), React.createElement(Location))); });
         assert.equal(renderer.root.findAll(node => node.props['data-page'] === page).length, 1);
-        assert.equal(renderer.root.findAllByType('aside').filter(node => node.props['data-chat']).length, path === '/' ? 0 : 1, 'Chat never mounts on the landing page');
+        assert.equal(renderer.root.findAllByType('aside').filter(node => node.props['data-chat']).length, page === './pages/LandingPage' ? 0 : 1, 'Chat never mounts on the landing page');
         assert.equal(renderer.root.findByType('output').props['data-location'].state?.from, from);
       } finally {
         if (renderer) await act(async () => renderer.unmount());
