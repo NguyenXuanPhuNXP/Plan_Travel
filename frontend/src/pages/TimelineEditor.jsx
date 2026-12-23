@@ -20,6 +20,8 @@ const dayDeparture = (plan, dayIdx) => {
   return stay?.location || stay || previousItems.slice().reverse().find(item => item.location)?.location || null;
 };
 
+const scheduleSlotLabel = (slot, t) => ({ lunch: t('Ăn trưa', 'Lunch'), dinner: t('Ăn tối', 'Dinner'), rest: t('Nghỉ ngơi', 'Rest') }[slot] || null);
+
 const TimelineEditor = ({ plan, selectedLocations = [], totalDays = 3, destination, onPlanChange, onAddCustomLocation, maxStopsPerDay = 8, acknowledgedLongTravel = new Set(), onLongTravelAction }) => {
   const { t } = usePreferences();
   const [editingPlan, setEditingPlan] = useState(null);
@@ -324,12 +326,12 @@ const TimelineEditor = ({ plan, selectedLocations = [], totalDays = 3, destinati
               >
                 <div className="timeline-line" />
                 {day.summary && <p className="timeline-plan-desc">{day.summary}</p>}
-                {getPlanDayWarnings(day, { maxStopsPerDay }).length > 0 && <ul role="alert" className="timeline-schedule-conflict">{getPlanDayWarnings(day, { maxStopsPerDay }).map((message, index) => <li key={`${day.dayNumber}-${index}`}>{message}</li>)}</ul>}
+                {[...getPlanDayWarnings(day, { maxStopsPerDay }), ...(day.rhythmWarnings || [])].length > 0 && <ul role="alert" className="timeline-schedule-conflict">{[...getPlanDayWarnings(day, { maxStopsPerDay }), ...(day.rhythmWarnings || [])].map((message, index) => <li key={`${day.dayNumber}-${index}`}>{message}</li>)}</ul>}
                 {day.items.some(item => item.estimatedCost != null) && <p>{t("Ăn uống và hoạt động cả nhóm: ", "Food and activities for the group: ")}<strong>{day.items.reduce((sum, item) => sum + Number(item.estimatedCost || 0), 0).toLocaleString('vi-VN')}{t(" VNĐ", " VND")}</strong>{t(" · Di chuyển, lưu trú và dự phòng tính riêng ở phần tổng chi phí.", " · Transport, lodging, and contingency are included separately in the total.")}</p>}
                 {(() => {
                   const departure = dayDeparture(editingPlan, dayIdx); const firstItem = day.items.find(item => item.startTime || item.travelMinutesFromPrevious != null); const travelMinutes = firstItem?.travelMinutesFromPrevious ?? firstItem?.travelMinutesFromStart; return <div className="timeline-departure-card">
                     <div className="timeline-departure-icon"><Navigation size={16} /></div>
-                    <div className="timeline-departure-content"><strong>{dayIdx === 0 ? t('Khởi hành', "Departure") : t('Bắt đầu từ nơi lưu trú', "Start from lodging")}</strong><span>{departure?.address || departure?.name || (dayIdx === 0 ? t('Chưa xác định vị trí khởi hành', "Starting point undecided") : t('Chưa xác định nơi lưu trú ngày trước', "Previous night’s lodging undecided"))}</span><small>{dayIdx === 0 ? t(`Giờ khởi hành ${editingPlan.departureTime || '08:00'}`, `Departure at ${editingPlan.departureTime || '08:00'}`) : t('Bắt đầu lúc 08:00 sau thời gian nghỉ qua đêm', "Starts at 08:00 after an overnight break")}</small>{travelMinutes > 0 && <small><Car size={13} />{t(" Di chuyển đến điểm đầu: ", " Travel to the first stop: ")}{travelMinutes}{t(" phút", " min")}{firstItem?.travelIsEstimatedFromPrevious ?? firstItem?.travelIsEstimated ? t(' (ước tính)', "(estimated)") : t(' (theo tuyến)', "(route)")}</small>}</div>
+                    <div className="timeline-departure-content"><strong>{dayIdx === 0 ? t('Khởi hành', "Departure") : (editingPlan.days[dayIdx - 1]?.items?.some(isAccommodationStop) ? t('Bắt đầu từ nơi lưu trú', 'Start from lodging') : t('Tạm xuất phát từ điểm cuối ngày trước', 'Estimated departure from previous day’s last stop'))}</strong><span>{departure?.address || departure?.name || (dayIdx === 0 ? t('Chưa xác định vị trí khởi hành', "Starting point undecided") : t('Chưa xác định nơi lưu trú ngày trước', "Previous night’s lodging undecided"))}</span><small>{dayIdx === 0 ? t(`Giờ khởi hành ${editingPlan.departureTime || '08:00'}`, `Departure at ${editingPlan.departureTime || '08:00'}`) : (editingPlan.days[dayIdx - 1]?.items?.some(isAccommodationStop) ? t('Bắt đầu lúc 08:00 sau thời gian nghỉ qua đêm', "Starts at 08:00 after an overnight break") : t('Tạm tính từ 08:00; cần chọn nơi lưu trú để xác định tuyến chính xác', "Estimated from 08:00; choose lodging to confirm the route"))}</small>{travelMinutes > 0 && <small><Car size={13} />{t(" Di chuyển đến điểm đầu: ", " Travel to the first stop: ")}{travelMinutes}{t(" phút", " min")}{firstItem?.travelIsEstimatedFromPrevious ?? firstItem?.travelIsEstimated ? t(' (ước tính)', "(estimated)") : t(' (theo tuyến)', "(route)")}</small>}</div>
                   </div>;
                 })()}
                 <div className="timeline-day-actions">
@@ -437,7 +439,7 @@ const TimelineEditor = ({ plan, selectedLocations = [], totalDays = 3, destinati
                               )}
                               {item.location.category && (
                                 <span className="timeline-detail-tag">
-                                  <MapPin size={13} aria-hidden="true" /> {item.location.category}
+                                  <MapPin size={13} aria-hidden="true" /> {scheduleSlotLabel(item.scheduleSlot, t) || item.location.category}
                                 </span>
                               )}
                             </div>

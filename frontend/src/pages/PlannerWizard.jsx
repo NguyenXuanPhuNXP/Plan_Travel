@@ -256,14 +256,6 @@ const PlannerWizard = () => {
       setPlanNotice([plan.generationMethod === 'rule-based' ? t('Lịch trình được sắp xếp từ các địa điểm thực có sẵn; dịch vụ AI hiện chưa phản hồi.', "The AI service didn’t respond. This itinerary uses the available places.") : plan.description, recommendation].filter(Boolean).join(' '));
       setStep(3);
     } catch (error) { setToast(error.response?.data?.message || error.message || t('Chưa lấy được dữ liệu địa điểm. Hãy thử lại.', "Could not load places. Try again.")); }
-    finally { setLoading(false); }
-      const recommendation = plan.recommendedStopsPerDay ? `AI gợi ý khoảng ${plan.recommendedStopsPerDay} điểm hoạt động mỗi ngày dựa trên thời lượng và thời gian di chuyển.` : '';
-      const methodNotice = plan.generationMethod === 'rule-based'
-        ? 'Đang dùng chế độ dự phòng: dịch vụ AI chưa phản hồi, lịch trình được sắp xếp từ các địa điểm thực có sẵn.'
-        : 'Đã dùng AI để sắp xếp lịch trình.';
-      setPlanNotice([methodNotice, plan.generationMethod !== 'rule-based' ? plan.description : '', recommendation].filter(Boolean).join(' '));
-      setStep(3);
-    } catch (error) { setToast(error.response?.data?.message || error.message || 'Chưa lấy được dữ liệu địa điểm. Hãy thử lại.'); }
     finally { setLoading(false); setGenerationStatus(''); }
   };
 
@@ -331,7 +323,7 @@ const PlannerWizard = () => {
       setToast('Vui lòng nhập địa điểm mới trước khi tạo lại kế hoạch.');
       return;
     }
-    setRevisionLoading(true); setToast(''); setGenerationStatus('Đang dùng chế độ dự phòng để tạo lại kế hoạch từ yêu cầu đã chỉnh sửa…');
+    setRevisionLoading(true); setToast(''); setGenerationStatus('Đang tạo bản xem trước theo yêu cầu đã chỉnh sửa…');
     try {
       const statePriority = { normal: 1, similar: 2, keep: 3, drop: 4 };
       const statesForBackend = revisionEntries.reduce((result, entry) => {
@@ -341,7 +333,7 @@ const PlannerWizard = () => {
       }, {});
       const result = await locationService.reviseTrip({
         plan: currentPlan, region: tripInfo.destination, description: revisionDescription,
-        states: statesForBackend, expectedUpdatedAt: currentPlan.revision?.expectedUpdatedAt || null,
+        preferences: tripInfo.preferences, states: statesForBackend, expectedUpdatedAt: currentPlan.revision?.expectedUpdatedAt || null,
         travelerCount: Number(tripInfo.travelerCount) || 1, departureTime: tripInfo.departureTime,
         startLocation: tripInfo.startLocation, addedLocationIds: revisionAddedLocations.map(location => String(location.id)), maxStopsPerDay: tripInfo.maxStopsPerDay === 'auto' ? 8 : Number(tripInfo.maxStopsPerDay),
         transportMode: tripInfo.transportMode, budget: getEffectiveBudget()
@@ -349,8 +341,6 @@ const PlannerWizard = () => {
       setRevisionPreview(result);
     } catch (error) {
       setToast(error.response?.data?.message || t('Không thể tạo bản xem trước lập lại lịch trình. Lịch hiện tại vẫn được giữ.', "Could not preview the revised itinerary. Your current itinerary is still available."));
-    } finally { setRevisionLoading(false); }
-      setToast(error.response?.data?.message || 'Không thể tạo bản xem trước lập lại lịch trình. Lịch hiện tại vẫn được giữ.');
     } finally { setRevisionLoading(false); setGenerationStatus(''); }
   };
   const applyRevision = () => {
@@ -360,8 +350,6 @@ const PlannerWizard = () => {
     setSelectedLocations([...new Map(locations.map(item => [String(item.id || item.name), item])).values()]);
     const method = revisionPreview.newPlan.generationMethod === 'rule-based' ? t(' theo bộ quy tắc dự phòng', ' using fallback rules') : t(' bằng AI', ' with AI');
     setPlanNotice(t(`Đã áp dụng bản lập lại${method}: giữ ${revisionPreview.diff.kept.length}, thêm ${revisionPreview.diff.added.length}, bỏ ${revisionPreview.diff.removed.length} điểm.`, `Revision applied${method}: kept ${revisionPreview.diff.kept.length}, added ${revisionPreview.diff.added.length}, and removed ${revisionPreview.diff.removed.length} stops.`));
-    const method = revisionPreview.newPlan.generationMethod === 'rule-based' ? ' theo bộ quy tắc dự phòng' : ' bằng AI';
-    setPlanNotice(`Đã áp dụng bản lập lại${method}: giữ ${revisionPreview.diff.kept.length}, thêm ${revisionPreview.diff.added.length}, bỏ ${revisionPreview.diff.removed.length} điểm.`);
     setGenerationStatus('');
     setShowRevision(false); setRevisionPreview(null);
   };
@@ -618,8 +606,7 @@ const PlannerWizard = () => {
               className="wizard-step-content"
             >
               {planNotice && <p role="status" className="card" style={{ padding: '1rem', marginBottom: '1rem' }}>{planNotice}</p>}
-              {currentPlan?.warnings?.some(warning => !warning.location || warning.longTravel) && <section className="card" style={{ padding: '1rem', marginBottom: '1rem' }} role="alert"><strong>{t("Lịch trình cần bạn xác nhận", "Review your itinerary")}</strong>{currentPlan.warnings.filter(warning => !warning.location || warning.longTravel).map((warning, index) => {
-              {visiblePlanWarnings.length > 0 && <section className="card" style={{ padding: '1rem', marginBottom: '1rem' }} role="alert"><strong>Lịch trình cần bạn xác nhận</strong>{visiblePlanWarnings.map((warning, index) => {
+              {visiblePlanWarnings.length > 0 && <section className="card" style={{ padding: '1rem', marginBottom: '1rem' }} role="alert"><strong>{t("Lịch trình cần bạn xác nhận", "Review your itinerary")}</strong>{visiblePlanWarnings.map((warning, index) => {
                 if (warning.longTravel && acknowledgedLongTravel.has(warningKey(warning))) return null;
                 const dayItems = currentPlan.days?.find(day => Number(day.dayNumber) === Number(warning.day))?.items || [];
                 const affectedItem = dayItems.find(item => {
@@ -706,14 +693,11 @@ const PlannerWizard = () => {
                           <div className="revision-day-filter" role="group" aria-label={t("Lọc điểm dừng theo ngày", "Filter stops by day")}>
                             <button type="button" className={revisionDay === 'all' ? 'active' : ''} aria-pressed={revisionDay === 'all'} onClick={() => { setRevisionDay('all'); setRevisionFocusedLocation(null); }}>{t("Tất cả", "All")}</button>
                             {revisionDays.map(day => <button type="button" key={day} className={Number(revisionDay) === day ? 'active' : ''} aria-pressed={Number(revisionDay) === day} onClick={() => { setRevisionDay(day); const firstEntry = revisionEntries.find(entry => Number(entry.day) === day); if (firstEntry) focusRevisionEntry(firstEntry); }}>{t(`Ngày ${day}`, `Day ${day}`)}</button>)}
+                          </div>
                           <p className="planner-revision-intro">Yêu cầu hiện tại: <strong>{currentPlan?.region || tripInfo.destination}</strong>. Chọn điểm dừng và cập nhật địa điểm hoặc mô tả; bản cũ chỉ thay đổi sau khi bạn áp dụng bản xem trước.</p>
                           <label className="wizard-label" htmlFor="revision-destination"><span>Địa điểm mới</span><small>Giữ nguyên nếu không đổi</small></label>
                           <input id="revision-destination" className="wizard-input" value={tripInfo.destination} onChange={event => { setTripInfo(previous => ({ ...previous, destination: event.target.value })); setRevisionPreview(null); }} placeholder="Ví dụ: Đà Nẵng" aria-describedby="revision-destination-help" />
                           <small id="revision-destination-help" className="planner-revision-help">Nếu đổi địa điểm, các điểm dừng của điểm đến cũ sẽ không được trộn vào kế hoạch mới.</small>
-                          <div className="revision-day-filter" role="group" aria-label="Lọc điểm dừng theo ngày">
-                            <button type="button" className={revisionDay === 'all' ? 'active' : ''} aria-pressed={revisionDay === 'all'} onClick={() => { setRevisionDay('all'); setRevisionFocusedLocation(null); }}>Tất cả</button>
-                            {revisionDays.map(day => <button type="button" key={day} className={Number(revisionDay) === day ? 'active' : ''} aria-pressed={Number(revisionDay) === day} onClick={() => { setRevisionDay(day); const firstEntry = revisionEntries.find(entry => Number(entry.day) === day); if (firstEntry) focusRevisionEntry(firstEntry); }}>{`Ngày ${day}`}</button>)}
-                          </div>
                           <div className="revision-stop-list" aria-label={t("Danh sách điểm dừng hiện tại", "Current stops")}>{revisionEntries.length > 0 ? revisionEntries.map(entry => {
                             const details = entry.item?.location || entry.item || {};
                             const entryLocation = revisionMapLocation(entry.item, entry.day, revisionEntries.filter(item => Number(item.day) === Number(entry.day)).indexOf(entry) + 1);
@@ -736,12 +720,6 @@ const PlannerWizard = () => {
                           <textarea id="revision-description" className="wizard-input" rows={4} value={revisionDescription} onChange={event => { setRevisionDescription(event.target.value); setRevisionPreview(null); }} placeholder={t("Ví dụ: bỏ bảo tàng, ưu tiên quán ăn địa phương…", "For example, skip museums and prioritize local restaurants…")} />
                           {revisionAddedLocations.length > 0 && <div className="revision-added-list" aria-label={t("Địa điểm thêm từ bản đồ", "Places added from the map")}><strong>{t("Địa điểm thêm từ bản đồ", "Places added from the map")}</strong>{revisionAddedLocations.map(location => <div className="revision-added-row" key={location.id}><span>{location.name}</span><button type="button" onClick={() => removeRevisionLocation(location.id)}>{t("Bỏ", "Remove")}</button></div>)}</div>}
                           {revisionPreview && <div className="revision-preview-summary" aria-live="polite" aria-label={t("So sánh bản xem trước", "Compare preview")}><strong>{t("Thay đổi dự kiến", "Proposed changes")}</strong><div className="revision-preview-counts"><span className="is-kept">{t("Giữ ", "Keep ")}<b>{revisionPreview.diff.kept.length}</b></span><span className="is-added">{t("Thêm ", "Add ")}<b>{revisionPreview.diff.added.length}</b></span><span className="is-removed">{t("Bỏ ", "Remove ")}<b>{revisionPreview.diff.removed.length}</b></span></div>{revisionPreview.newPlan.warnings?.length > 0 && <p role="alert">{t("Có ", "There are ")}{revisionPreview.newPlan.warnings.length}{t(" cảnh báo cần điều chỉnh.", " warnings to review.")}</p>}</div>}
-                          }) : <p className="planner-revision-empty">Kế hoạch hiện tại chưa có điểm dừng để điều chỉnh.</p>}</div>
-                          <label className="wizard-label" htmlFor="revision-description"><span>Mô tả nhu cầu mới</span><small>Tùy chọn</small></label>
-                          <textarea id="revision-description" className="wizard-input" rows={4} maxLength={2000} value={revisionDescription} onChange={event => { setRevisionDescription(event.target.value); setRevisionPreview(null); }} placeholder="Ví dụ: bỏ bảo tàng, ưu tiên quán ăn địa phương…" aria-describedby="revision-description-help" />
-                          <small id="revision-description-help" className="planner-revision-help">Tối đa 2.000 ký tự. Mô tả chỉ chứa khoảng trắng sẽ được xem như không có yêu cầu mới.</small>
-                          {revisionAddedLocations.length > 0 && <div className="revision-added-list" aria-label="Địa điểm thêm từ bản đồ"><strong>Địa điểm thêm từ bản đồ</strong>{revisionAddedLocations.map(location => <div className="revision-added-row" key={location.id}><span>{location.name}</span><button type="button" onClick={() => removeRevisionLocation(location.id)}>Bỏ</button></div>)}</div>}
-                          {revisionPreview && <div className="revision-preview-summary" aria-live="polite" aria-label="So sánh bản xem trước"><strong>Thay đổi dự kiến</strong><div className="revision-preview-counts"><span className="is-kept">Giữ <b>{revisionPreview.diff.kept.length}</b></span><span className="is-added">Thêm <b>{revisionPreview.diff.added.length}</b></span><span className="is-removed">Bỏ <b>{revisionPreview.diff.removed.length}</b></span></div>{revisionPreview.newPlan.warnings?.length > 0 && <p role="alert">Có {revisionPreview.newPlan.warnings.length} cảnh báo cần điều chỉnh.</p>}</div>}
                         </div>
                         <section className="planner-revision-map-column" aria-labelledby="planner-revision-map-title">
                           <div className="planner-revision-map-heading"><div><span className="planner-section-kicker">{t("Đối chiếu vị trí", "Compare locations")}</span><h3 id="planner-revision-map-title">{t("Bản đồ hành trình", "Itinerary map")}</h3></div><span>{revisionDay === 'all' ? t('Toàn chuyến', "All days") : t(`Ngày ${revisionDay}`, `Day ${revisionDay}`)}</span></div>

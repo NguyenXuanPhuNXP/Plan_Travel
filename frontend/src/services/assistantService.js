@@ -17,5 +17,5 @@ export function createAssistantRequestId() {
 }
 
 export const assistantService = {
-  ask: async (question, context, requestId) => (await apiClient.post('/assistant', { question, context, requestId }, { timeout: 30000 })).data
+  ask: async (question, context, requestId) => (await apiClient.post('/ai-v2/assistant', { question, context, requestId }, { timeout: 30000 })).data
 };

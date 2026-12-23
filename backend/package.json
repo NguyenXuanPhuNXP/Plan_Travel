@@ -4,6 +4,7 @@
   "type": "module",
   "main": "src/server.js",
   "scripts": {
+    "ai:v2": "powershell -NoProfile -ExecutionPolicy Bypass -File python_service/ai_v2/start_ai_v2.ps1",
     "start": "node src/server.js",
     "prestart": "prisma generate",
     "dev": "nodemon src/server.js",

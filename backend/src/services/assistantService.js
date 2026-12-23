@@ -1,5 +1,6 @@
 import axios from 'axios';
 import prisma from '../config/db.js';
+import { assistantAnalysisPrompt, assistantAnalysisSchema, friendlyAnalysisFailure, parseAssistantAnalysis } from './assistantLanguage.js';
 
 export const OUT_OF_SCOPE = 'Câu hỏi này nằm ngoài phạm vi hỗ trợ của trợ lý du lịch PlanTravel. Bạn có thể hỏi về điểm đến, ăn uống, check-in, thời tiết hoặc lịch trình.';
 const MAX_QUESTION_LENGTH = 1000;
@@ -158,6 +159,20 @@ function extractDateRange(question, now = new Date()) {
     return { start: saturday, end: addVietnamDays(saturday, 1) };
 }
 function extractPlace(question) {
+    const cleaned = String(question || '').trim().replace(/[?？!！.,;:]+$/g, '').replace(/\s+/g, ' ');
+    if (/^(?:(?:hôm nay|hom nay|ngày mai|ngay mai|mai|ngày kia|ngay kia|mốt|mot)\s+)*(?:(?:có|co)\s+)?(?:mưa|mua|nắng|nhiệt độ|nhiet do)(?:\s|$)/i.test(cleaned)) return null;
+    // Deterministically remove weather intent and relative time before using any
+    // model extracted fields. This covers both "Hà Nội ngày mai" and
+    // "ngày mai Hà Nội có mưa không" without sending the whole sentence to geocoding.
+    let simple = cleaned
+        .replace(/^(?:(?:cho\s+)?(?:mình\s+)?(?:xem\s+)?(?:thời tiết|thoi tiet|dự báo|du bao)(?:\s+(?:ở|ở|tai|tại))?\s+)/i, '')
+        .replace(/^(?:(?:hôm nay|hom nay|ngày mai|ngay mai|mai|ngày kia|ngay kia|mốt|mot)\s+)+/i, '')
+        .replace(/\s+(?:hôm nay|hom nay|ngày mai|ngay mai|mai|ngày kia|ngay kia|mốt|mot)(?:\s+.*)?$/i, '')
+        .replace(/\s+(?:có\s+|co\s+)?(?:mưa|mua|nắng|thời tiết|thoi tiet|dự báo|du bao|nhiệt độ|nhiet do)\b.*$/i, '')
+        .replace(/^(?:có|co)\s+(?:mưa|mua|nắng|thời tiết|thoi tiet|dự báo|du bao|nhiệt độ|nhiet do)(?:\s|$).*$/i, '')
+        .replace(/^(?:ở|tại|đến)\s+/i, '')
+        .replace(/^[\s,.;:]+|[\s,.;:]+$/g, '').trim();
+    if (!/^(?:nếu|neu|trời|troi)\b/i.test(cleaned) && simple && simple.length <= 80 && simple.split(/\s+/).length <= 6 && !/\b(?:không|khong|nào|sao|thế|giúp|cho|tôi|mình|muốn|xem)\b/i.test(simple)) return simple.toLowerCase();
     const match = question.match(/(?:ở|tại|đến)\s+([^,.;!?]+?)(?=\s+(?:có|nào|chỗ|quán|nhà|để|cho|thì|nên|hôm nay|ngày mai|mai|ngày kia|mốt|lúc|khoảng|vào)(?:\s|$)|[,.;!?]|$)/i)
         || question.match(/(?:thời tiết|dự báo|du lịch(?!\s+\d+\s+ngày))\s+([^,.;!?]+?)(?=\s+(?:hôm nay|ngày mai|mai|ngày kia|mốt|lúc|khoảng|vào)\b|[,.;!?]|$)/i);
     const leadingPlaceMatch = question.match(/^\s*([^,.;!?]+?)(?=\s+có\s+(?:chỗ|điểm|nơi|quán)(?:\s|$))/i);
@@ -172,17 +187,26 @@ function sanitizeAnalyzedPlace(value) {
     const candidate = typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '';
     return candidate && !/^(đó|đây|đấy|này|kia|thế nào|ở đâu|nào|ngày|mai|hôm nay|ngày mai|chiều mai|sáng mai|tối mai)$/i.test(candidate) && candidate.length <= 80 ? candidate.toLowerCase() : null;
 }
-function weatherLocationMatches(requested, actual) {
-    const wanted = normalizeLocationText(requested);
-    const returned = normalizeLocationText(actual);
-    if (!wanted || !returned) return false;
-    if (wanted === returned || wanted.includes(returned) || returned.includes(wanted)) return true;
+function weatherLocationRelationship(requested, actual, hierarchy = {}) {
+    const wanted = locationKey(requested);
+    const returned = locationKey(actual);
+    if (!wanted || !returned) return 'unknown';
+    if (wanted === returned || wanted === locationKey(withoutAdministrativePrefix(actual))) return 'same';
+    const parents = [hierarchy.city, hierarchy.province].filter(Boolean).map(locationKey);
+    if (parents.includes(wanted)) return 'same';
+    if (parents.length) return 'different';
     const administrativeParents = {
-        'thu duc': ['ho chi minh', 'thanh pho ho chi minh'],
-        'sai gon': ['ho chi minh', 'thanh pho ho chi minh'],
-        'ho chi minh': ['thong tay hoi']
+        thuduc: ['hochiminh'],
+        saigon: ['hochiminh'],
+        hochiminh: ['thuduc']
     };
-    return administrativeParents[wanted]?.some(parent => returned === normalizeLocationText(parent)) || false;
+    if ((administrativeParents[wanted] || []).some(parent => returned === locationKey(parent))) return 'same';
+    return 'unknown';
+}
+function weatherLocationMatches(requested, actual, hierarchy = {}) { return weatherLocationRelationship(requested, actual, hierarchy) === 'same'; }
+function locationKey(value) { return normalizeLocationText(value).replace(/\s+/g, ''); }
+function withoutAdministrativePrefix(value) {
+    return normalizeLocationText(value).replace(/^(?:huyen|quan|thi xa|thi tran|phuong|xa|thanh pho|tp)\s+/, '');
 }
 function normalizeLocationText(value) {
     return String(value || '')
@@ -194,6 +218,7 @@ function normalizeLocationText(value) {
         // Treat both spellings as the same location for comparison only.
         .replace(/[đð]/g, 'd')
         .replace(/^(thanh pho|tinh)\s+/, '')
+        .replace(/\s+city$/, '')
         .replace(/\s+/g, ' ')
         .trim();
 }
@@ -202,17 +227,24 @@ function repairLocationDisplay(value) {
 }
 function rankLocationRows(rows, place) {
     const target = normalizeLocationText(place);
+    const targetWords = target.split(/\s+/).filter(Boolean);
     const score = row => {
         const fields = [row.city, row.district, row.province, row.region, row.name].map(normalizeLocationText);
         return fields.reduce((best, field, index) => {
             if (!field) return best;
             const weight = index === 0 ? 50 : index === 1 ? 45 : index === 2 ? 40 : index === 3 ? 25 : 10;
-            if (field === target) return Math.max(best, weight + 20);
-            if (field.includes(target) || target.includes(field)) return Math.max(best, weight);
+            if (locationKey(withoutAdministrativePrefix(field)) === locationKey(withoutAdministrativePrefix(target))) return Math.max(best, weight + 20);
+            // Permit a full requested administrative name as a word sequence
+            // (e.g. "Đà Nẵng" in "TP Đà Nẵng"), but never accept a short
+            // substring of the request such as "Ap Ba" for "Hà Nội".
+            const fieldWords = field.split(/\s+/).filter(Boolean);
+            const containsWholePhrase = targetWords.length >= 2 && fieldWords.some((_, start) => targetWords.every((word, offset) => fieldWords[start + offset] === word));
+            if (containsWholePhrase) return Math.max(best, weight + 10);
             return best;
         }, 0);
     };
-    return [...rows].sort((a, b) => score(b) - score(a));
+    return [...rows].map(row => ({ row, score: score(row) })).filter(item => item.score > 0)
+        .sort((a, b) => b.score - a.score).map(item => item.row);
 }
 function extractHour(question) {
     const match = question.match(/\b(?:lúc|khoảng|tầm)\s*(\d{1,2})(?::(\d{2}))?\s*(?:h|giờ)?\s*(sáng|trưa|chiều|tối)?\b|\b(\d{1,2})(?::(\d{2}))\s*(?:h|giờ)?\s*(sáng|trưa|chiều|tối)?\b/i);
@@ -244,9 +276,24 @@ async function resolvePlace(place) {
     try {
         const rows = await prisma.locations.findMany({ where: { AND: [publicCountryFilter, { OR: [{ name: { contains: place } }, { city: { contains: place } }, { district: { contains: place } }, { province: { contains: place } }, { region: { contains: place } }] }] }, select: { latitude: true, longitude: true, city: true, district: true, province: true, region: true, name: true }, take: 30 });
         const row = rankLocationRows(rows || [], place)[0];
-        if (row) return { latitude: Number(row.latitude), longitude: Number(row.longitude), name: row.city || row.district || row.province || row.region || row.name || place, ambiguous: rows.length > 1 && !row.city && !row.district && !row.province };
+        if (row) return { latitude: Number(row.latitude), longitude: Number(row.longitude), name: row.city || row.district || row.province || row.region || row.name || place, city: row.city, district: row.district, province: row.province, ambiguous: rows.length > 1 && !row.city && !row.district && !row.province };
     } catch { /* fallback only provides coordinates, never fabricated place facts */ }
     return null;
+}
+async function resolveWeatherAdministrativeArea(actualName) {
+    const searchName = withoutAdministrativePrefix(actualName);
+    if (!searchName) return null;
+    try {
+        const names = [...new Set([actualName, searchName])];
+        const rows = await prisma.locations.findMany({
+            where: { AND: [publicCountryFilter, { OR: names.flatMap(name => [
+                { city: { contains: name } }, { district: { contains: name } },
+                { province: { contains: name } }, { name: { contains: name } }
+            ]) }] },
+            select: { city: true, district: true, province: true, region: true, name: true }, take: 100
+        });
+        return rankLocationRows(rows || [], actualName)[0] || null;
+    } catch { return null; }
 }
 function locationSource(row) { return { type: 'location', id: String(row.id), title: row.name, url: `/explore?locationId=${encodeURIComponent(row.id)}`, kind: 'Dữ liệu địa điểm công khai' }; }
 function placePayload(row) { return { id: String(row.id), name: row.name, address: row.address, rating: row.rating, category: row.category, region: row.region, city: row.city, province: row.province }; }
@@ -420,11 +467,11 @@ function formatPlanClarification(rows, destination) {
 function formatSeasonAnswer(place) {
     return { answer: `Mình chưa có dữ liệu mùa du lịch công khai đủ tin cậy để khẳng định tháng cụ thể cho ${place}. Mình không nên tự đặt ra tháng phù hợp. Nếu bạn cho biết khoảng thời gian dự kiến, mình có thể kiểm tra dự báo thời tiết trong phạm vi API hoặc tìm kế hoạch công khai tương ứng.`, sources: [] };
 }
-async function answerWeather(question, session) {
-    const place = extractPlace(question) || session.context.place;
-    const dateRange = extractDateRange(question);
-    const date = extractDate(question) || session.context.date || (session.context.deviceLocation ? vietnamDate() : null);
-    const hour = hasExplicitHour(question) ? extractHour(question) : (session.context.hour ?? 12);
+async function answerWeather(question, session, fields = {}) {
+    const place = fields.place || session.context.place;
+    const dateRange = fields.dateRange || session.context.dateRange || null;
+    const date = fields.date || session.context.date || null;
+    const hour = fields.hour ?? session.context.hour ?? 12;
     const deviceLocation = session.context.deviceLocation;
     if (!place && !deviceLocation) return { answer: 'Bạn muốn xem thời tiết ở địa điểm nào? Mình sẽ dùng vị trí hiện tại nếu bạn cấp quyền.', context: session.context };
     if (!date) return { answer: `Bạn muốn xem thời tiết ở ${place || 'vị trí hiện tại'} vào ngày nào? Có thể ghi “hôm nay”, “ngày mai” hoặc ngày YYYY-MM-DD.`, context: { ...session.context, place } };
@@ -435,14 +482,29 @@ async function answerWeather(question, session) {
     try {
         const { data } = await axios.get(`${process.env.PYTHON_AI_URL || 'http://localhost:8001'}/api/weather/forecast`, { params: { lat: resolved.latitude, lon: resolved.longitude, date, hour }, timeout: 12000 });
         const weather = { city: repairLocationDisplay(data.city || resolved.name), date: data.date || date, hour: data.hour ?? hour, condition: data.condition, temp: data.temp, rainMm: data.rain_mm, forecastAt: data.forecast_at, source: data.source, url: data.source_url || data.sourceUrl || 'https://openweathermap.org/forecast5' };
-        if (place && weather.city && !weatherLocationMatches(place, weather.city)) {
-            return { answer: `API trả về địa điểm “${weather.city}”, không khớp với “${place}”. Mình chưa dùng dự báo này; hãy cho biết rõ tỉnh/thành phố cần tra cứu.`, context: { ...session.context, place, date }, weatherError: true };
+        let actualAdministrativeArea = null;
+        let relationship = place && weather.city ? weatherLocationRelationship(place, weather.city) : 'unknown';
+        if (place && weather.city && relationship !== 'same') {
+            actualAdministrativeArea = await resolveWeatherAdministrativeArea(weather.city);
+            relationship = weatherLocationRelationship(place, weather.city, actualAdministrativeArea || {});
         }
+        if (place && weather.city && relationship !== 'same') {
+            if (relationship === 'different') {
+                const actualParent = [actualAdministrativeArea?.city, actualAdministrativeArea?.province]
+                    .find(value => value && locationKey(value) !== locationKey(weather.city));
+                return { answer: `API trả về dự báo cho ${weather.city}${actualParent ? `, ${actualParent}` : ''}, không thuộc ${place}. Mình không dùng dự báo khác khu vực này.`, context: { ...session.context, place, date }, weatherError: true };
+            }
+            return { answer: `Mình chưa xác minh được ${weather.city} có thuộc ${place} hay không nên chưa dùng dự báo. Bạn vui lòng nhập rõ tỉnh/thành phố hoặc quận/huyện cần tra cứu.`, context: { ...session.context, place, date }, weatherError: true, needsClarification: true };
+        }
+        const parentName = actualAdministrativeArea
+            ? [actualAdministrativeArea.city, actualAdministrativeArea.province].find(value => value && locationKey(value) !== locationKey(weather.city) && locationKey(value) === locationKey(place))
+            : null;
+        weather.locationLabel = [weather.city, parentName].filter(Boolean).join(', ');
         const rangeText = dateRange ? ` trong khoảng ${dateRange.start} đến ${dateRange.end}` : '';
         const rainy = Number(weather.rainMm) > 0 || /mưa/i.test(weather.condition || '');
         const indoor = rainy ? await findIndoorPlaces(place || resolved.name) : [];
         const indoorText = rainy && indoor.length ? `\n\nKhung thời gian này có dấu hiệu mưa. Bạn có thể tham khảo hoạt động trong nhà: ${indoor.map(item => item.name).join(', ')}. Đây là gợi ý tham khảo; chỉ xác nhận giờ mở cửa nếu bản ghi có dữ liệu.` : rainy ? '\n\nKhung thời gian này có dấu hiệu mưa nhưng chưa tìm thấy địa điểm trong nhà công khai phù hợp trong cơ sở dữ liệu.' : '';
-        return { answer: `Dự báo tại ${weather.city} ngày ${weather.date}${rangeText}${weather.hour ? ` khoảng ${weather.hour}:00` : ''}: ${weather.condition || 'chưa có mô tả'}, ${weather.temp || 'chưa có nhiệt độ'}${weather.rainMm != null ? `, lượng mưa khoảng ${weather.rainMm} mm` : ''}. Dữ liệu lúc ${weather.forecastAt || 'chưa được API cung cấp'}; nguồn: ${weather.source || 'API thời tiết'}.${indoorText}`, weather, sources: [{ type: 'weather', title: `Dự báo ${weather.city} ngày ${weather.date}${rangeText}`, url: weather.url, kind: 'API thời tiết' }, ...indoor.map(locationSource)], places: indoor.map(item => ({ id: String(item.id), name: item.name, address: item.address, rating: item.rating })), context: { ...session.context, place, date, dateRange, weatherLocation: resolved.name } };
+        return { answer: `Dự báo tại ${weather.locationLabel} ngày ${weather.date}${rangeText}${weather.hour ? ` khoảng ${weather.hour}:00` : ''}: ${weather.condition || 'chưa có mô tả'}, ${weather.temp || 'chưa có nhiệt độ'}${weather.rainMm != null ? `, lượng mưa khoảng ${weather.rainMm} mm` : ''}. Dữ liệu lúc ${weather.forecastAt || 'chưa được API cung cấp'}; nguồn: ${weather.source || 'API thời tiết'}.${indoorText}`, weather, sources: [{ type: 'weather', title: `Dự báo ${weather.locationLabel} ngày ${weather.date}${rangeText}`, url: weather.url, kind: 'API thời tiết' }, ...indoor.map(locationSource)], places: indoor.map(item => ({ id: String(item.id), name: item.name, address: item.address, rating: item.rating })), context: { ...session.context, place, date, dateRange, weatherLocation: resolved.name } };
     } catch (error) {
         const message = error.response?.data?.detail || 'nguồn dự báo không khả dụng';
         return { answer: `Mình chưa thể đưa số liệu thời tiết cho ${place || 'vị trí hiện tại'} ngày ${date} khoảng ${hour}:00: ${message} Không nên dùng số liệu ước đoán.`, context: { ...session.context, place, date, hour, weatherLocation: resolved.name }, weatherError: true };
@@ -515,32 +577,25 @@ function parseAnalysis(text) {
     } catch { return null; }
 }
 const placeAnalysisInstructions = [
-    'place fields: area, placeName, landmarkQuery, landmarkAddress, spatialRelation (near|inside|null), city, province, category, purpose, criteria[], requiredCriteria[], budgets[], rating, preferHighRating, missing[].',
-    'Dùng criteria cho ưu tiên và requiredCriteria cho điều kiện bắt buộc khác.',
-    'Mỗi budget có {amount, operator, currency, unit, required}. operator là lt|lte|gt|gte|eq. Giữ ngưỡng nghiêm ngặt (dưới là lt, tối đa là lte) và giữ các ngưỡng nếu có khoảng.',
-    'Chuẩn hóa số tiền sang đơn vị gốc, currency theo ISO, unit person|total|night|ticket hoặc đơn vị được nêu, null nếu chưa rõ.',
-    'rating có {amount, operator, required} khi có ngưỡng số trên thang 5, hoặc null. Dùng preferHighRating cho ưu tiên đánh giá cao.',
-    'Với mục đích chung như check-in chỉ điền purpose. Điền area cho phạm vi hành chính, city/province cho khu vực cha; chỉ lấy các khu vực có trong câu.',
-    'Dùng near khi người dùng muốn tìm quanh một mốc; landmarkQuery chỉ là tên mốc. Đưa số nhà, đường hoặc phần địa chỉ để phân biệt mốc vào landmarkAddress nếu người dùng có nêu.',
+    'Với search_place, dùng location cho khu vực cần tìm; tách city và province khi người dùng nêu rõ. category là loại nơi muốn tìm, preferences là ưu tiên, description là yêu cầu/mục đích bằng lời tự nhiên.',
+    'Khi người dùng muốn tìm quanh một mốc, đặt spatialRelation=near và landmark chỉ chứa tên mốc. Dùng inside khi họ muốn tìm bên trong một khu vực.',
+    'Với câu hỏi địa điểm thiếu khu vực hoặc loại nơi, hỏi một câu ngắn thay vì đoán.',
     'Không tự tạo tọa độ, ID, tên địa điểm hoặc dữ liệu riêng. Để null khi chưa xác định.'
 ].join(' ');
 
 async function analyzeQuestion(question, session, requestId, manualPlaceSearch = false) {
-    const fallbackIntent = isRainContingencyQuestion(question) ? 'place' : isWeatherQuestion(question) ? 'weather' : isSeasonQuestion(question) ? 'season' : isPlaceQuestion(question) ? 'place' : isPlanQuestion(question) ? 'plan' : 'clarification';
-    const fallbackTopic = topicFromIntent(fallbackIntent);
-    const fallbackFields = fallbackTopic === 'weather'
-        ? { place: extractPlace(question), date: extractDate(question), dateRange: extractDateRange(question), hour: extractHour(question), missing: [] }
-        : fallbackTopic === 'place'
-            ? { area: extractPlace(question), city: extractAreaParent(question), province: null, landmarkQuery: extractNearbyTarget(question), spatialRelation: extractNearbyTarget(question) ? 'near' : null, placeName: null, category: null, purpose: extractPlacePurpose(question), criteria: isRainContingencyQuestion(question) ? ['trong nhà hoặc có mái che'] : [], missing: [] }
-            : { destination: extractPlace(question), departure: extractDeparture(question), startDate: extractDate(question), totalDays: extractDurationDays(question), travelerCount: extractTravelerCount(question), budget: extractBudget(question), budgetPerPerson: null, interests: [], selectedPlaces: [], missing: [] };
-    const fallback = { topic: fallbackTopic, intent: fallbackIntent, fields: fallbackFields, place: fallbackFields.place || fallbackFields.area || fallbackFields.destination || null, date: fallbackFields.date || fallbackFields.startDate || null, hour: fallbackFields.hour ?? null, budget: fallbackFields.budget ?? null, travelerCount: fallbackFields.travelerCount ?? null, departure: fallbackFields.departure || null, missing: [] };
+    const safeFailure = (retryable = true) => ({ ...friendlyAnalysisFailure(retryable), fields: {}, manualPlaceSearch });
     const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
-    if (!apiKey) return manualPlaceSearch ? { analysisError: true } : fallback;
+    if (!apiKey) return safeFailure(false);
     try {
-        const { data } = await callGemini(geminiUrl(apiKey), { systemInstruction: { parts: [{ text: (manualPlaceSearch ? 'Đây là ô tìm địa điểm trong lịch trình. Phân loại yêu cầu tìm địa điểm là place, kể cả khi thiếu phạm vi. Dùng category cụ thể như cafe, restaurant hoặc museum. ' : '') + 'Phân tích câu hỏi du lịch theo hai bước logic trong cùng một JSON: (1) xác định topic là weather, place, plan, out_of_scope hoặc clarification; (2) chỉ trích xuất fields thuộc topic đó. Trả JSON một dòng theo schema: {"topic":"weather|place|plan|out_of_scope|clarification","fields":{...}}. weather fields: place, date YYYY-MM-DD hoặc null, dateRange {start,end} hoặc null, hour 0-23 hoặc null, missing[]. ' + placeAnalysisInstructions }] }, contents: [...session.history.slice(-6), { role: 'user', parts: [{ text: question }] }] }, 8000, 'analysis', requestId);
-        const parsed = parseAnalysis(data?.candidates?.[0]?.content?.parts?.map(part => part.text || '').join(''));
-        return parsed || { ...fallback, analysisError: true };
-    } catch (error) { return { ...fallback, analysisError: true, analysisRetryable: isRetryableGeminiError(error) }; }
+        const { data } = await callGemini(geminiUrl(apiKey), {
+            systemInstruction: { parts: [{ text: `${assistantAnalysisPrompt}\n${placeAnalysisInstructions}${manualPlaceSearch ? ' This message came from the itinerary place finder; classify the request semantically and ask for a destination/category if missing.' : ''}` }] },
+            contents: [...session.history.slice(-6), { role: 'user', parts: [{ text: question }] }],
+            generationConfig: { responseMimeType: 'application/json', responseSchema: assistantAnalysisSchema, temperature: 0.1, maxOutputTokens: 500 }
+        }, 8000, 'analysis', requestId);
+        const parsed = parseAssistantAnalysis(data?.candidates?.[0]?.content?.parts?.map(part => part.text || '').join(''));
+        return parsed || safeFailure(true);
+    } catch (error) { return safeFailure(isRetryableGeminiError(error)); }
 }
 export async function analyzeManualPlaceQuery(question) {
     assertInput(question);
@@ -553,49 +608,60 @@ async function processAssistant(req, question, incomingContext = {}, requestId =
     const session = getSession(keyFor(req));
     session.context = { ...session.context, ...safeContext(incomingContext) };
     const text = question.trim();
-    // Explicit values in the newest message win over older conversational context.
-    const explicitPlace = extractPlace(text);
-    const explicitDate = extractDate(text);
-    const explicitDeparture = extractDeparture(text);
-    const analysis = await analyzeQuestion(text, session, requestId);
-    const analyzedPlace = analysis.place && !explicitPlace ? analysis.place.toLowerCase() : null;
-    const analyzedDate = analysis.date && !explicitDate ? analysis.date : null;
-    const analyzedDeparture = analysis.departure && !explicitDeparture ? analysis.departure : null;
-    if (analyzedPlace) session.context.place = analyzedPlace;
-    if (analyzedDate) session.context.date = analyzedDate;
-    if (analyzedDeparture) session.context.departure = analyzedDeparture;
-    if (analysis.hour != null && !hasExplicitHour(text)) session.context.hour = analysis.hour;
-    if (explicitPlace) session.context.place = explicitPlace;
-    if (explicitDate) session.context.date = explicitDate;
-    if (explicitDeparture) session.context.departure = explicitDeparture;
-    if (isWeatherQuestion(text) && explicitPlace && !explicitDate) session.context.date = vietnamDate();
-    if (!inScope(text, session.context) || analysis.intent === 'out_of_scope') return { answer: OUT_OF_SCOPE, outOfScope: true, session: req.user ? 'account' : 'temporary', sources: [] };
     if (session.count >= 60 && session.windowUntil > Date.now()) throw { status: 429, code: 'ASSISTANT_RATE_LIMITED', message: 'Bạn đã dùng hết lượt trợ lý trong thời gian ngắn. Vui lòng thử lại sau.' };
     if (session.windowUntil <= Date.now()) { session.count = 0; session.windowUntil = Date.now() + 60 * 60 * 1000; }
     session.count += 1;
+    const analysis = await analyzeQuestion(text, session, requestId);
+    if (analysis.analysisError) return {
+        answer: analysis.clarification || 'Mình chưa phân tích chắc yêu cầu nên chưa tra cứu dữ liệu. Bạn có thể nói rõ muốn tìm địa điểm, xem thời tiết hay lập lịch trình không?',
+        outOfScope: false, session: req.user ? 'account' : 'temporary', context: session.context,
+        analysis: { intent: 'clarification', confidence: 0 }, sources: [], places: [], plans: [], weather: null,
+        weatherError: false, needsClarification: true, analysisError: true, retryable: Boolean(analysis.analysisRetryable), requestId: requestId || null
+    };
+    if (analysis.intent === 'out_of_scope') return { answer: OUT_OF_SCOPE, outOfScope: true, session: req.user ? 'account' : 'temporary', sources: [] };
+    const fields = analysis.fields || {};
+    if (analysis.confidence < 0.55 || analysis.needsClarification || analysis.intent === 'clarification') {
+        const question = analysis.clarifyingQuestion || 'Bạn muốn tìm địa điểm, xem thời tiết hay lập lịch trình? Nếu cần tra cứu, hãy cho mình biết tỉnh/thành phố.';
+        session.context = { ...session.context, pendingAssistantIntent: analysis.intent, pendingAssistantFields: fields };
+        return { answer: question, outOfScope: false, session: req.user ? 'account' : 'temporary', context: session.context, analysis: { intent: analysis.intent, confidence: analysis.confidence }, sources: [], places: [], plans: [], weather: null, needsClarification: true, analysisError: false, requestId: requestId || null };
+    }
+    const location = fields.place || analysis.location || analysis.destination || analysis.city || analysis.province;
+    if (location) session.context.place = location;
+    if (analysis.date) session.context.date = analysis.date;
+    if (analysis.dateRange) session.context.dateRange = analysis.dateRange;
+    if (analysis.hour != null) session.context.hour = analysis.hour;
+    if (analysis.departure) session.context.departure = analysis.departure;
+    if (analysis.durationDays) session.context.totalDays = analysis.durationDays;
+    if (analysis.travelerCount) session.context.travelerCount = analysis.travelerCount;
+    if (analysis.budget != null) session.context.budget = analysis.budget;
     let result;
-    const explicitWeatherQuestion = isWeatherQuestion(text);
-    const explicitPlaceQuestion = isPlaceQuestion(text);
-    const weatherFollowUp = isWeatherFollowUp(text, session.context);
-    // A model classification must not override an explicit topic in the newest
-    // message. This prevents a stale/wrong weather analysis from sending place
-    // searches to the weather API (and leaking a previous weather error).
-    if ((explicitWeatherQuestion && !isRainContingencyQuestion(text)) || weatherFollowUp || (analysis.intent === 'weather' && !explicitPlaceQuestion && !isRainContingencyQuestion(text))) result = await answerWeather(text, session);
-    else if (analysis.topic === 'place' || isPlaceQuestion(text) || session.context.placeSearch?.area) {
+    if (analysis.semanticIntent === 'add_place') {
+        result = { answer: 'Mình đã hiểu bạn muốn thêm địa điểm. Hãy chọn chuyến đi và ngày trong giao diện để xác nhận trước khi lưu.', sources: [], places: [], needsClarification: true };
+    }
+    else if (analysis.intent === 'weather') {
+        const weatherPlace = fields.place || session.context.place;
+        const weatherDate = fields.date || session.context.date;
+        if (!weatherPlace && !session.context.deviceLocation) {
+            result = { answer: 'Bạn muốn xem thời tiết ở tỉnh/thành phố nào? Hãy nhập tên cụ thể để mình tra cứu.', context: session.context, needsClarification: true };
+        } else if (!weatherDate) {
+            result = { answer: `Bạn muốn xem thời tiết ở ${weatherPlace || 'vị trí hiện tại'} vào ngày nào?`, context: session.context, needsClarification: true };
+        } else result = await answerWeather(text, session, { ...fields, place: weatherPlace, date: weatherDate });
+    }
+    else if (analysis.intent === 'place') {
         const previousSearch = session.context.placeSearch || {};
         const fields = {
             ...previousSearch,
             ...(analysis.fields || {}),
-            area: explicitPlace || analysis.fields?.area || previousSearch.area || null,
-            city: analysis.fields?.city || extractAreaParent(text) || previousSearch.city || null,
+            area: analysis.fields?.area || analysis.location || analysis.city || analysis.province || previousSearch.area || null,
+            city: analysis.fields?.city || analysis.city || previousSearch.city || null,
             province: analysis.fields?.province || previousSearch.province || null,
-            landmarkQuery: analysis.fields?.landmarkQuery || extractNearbyTarget(text) || previousSearch.landmarkQuery || null,
-            spatialRelation: analysis.fields?.spatialRelation || (extractNearbyTarget(text) ? 'near' : null) || previousSearch.spatialRelation || null,
+            landmarkQuery: analysis.fields?.landmarkQuery || analysis.landmark || previousSearch.landmarkQuery || null,
+            spatialRelation: analysis.fields?.spatialRelation || analysis.spatialRelation || previousSearch.spatialRelation || null,
             category: analysis.fields?.category && !isGenericPlaceCategory(analysis.fields.category)
                 ? analysis.fields.category
-                : (/check[- ]?in/i.test(text) ? null : previousSearch.category || null),
-            purpose: extractPlacePurpose(text) || analysis.fields?.purpose || previousSearch.purpose || null,
-            criteria: isRainContingencyQuestion(text) ? ['trong nhà hoặc có mái che'] : (analysis.fields?.criteria?.length ? analysis.fields.criteria : (previousSearch.criteria || []))
+                : (analysis.category || previousSearch.category || null),
+            purpose: analysis.fields?.purpose || analysis.description || previousSearch.purpose || null,
+            criteria: analysis.fields?.criteria?.length ? analysis.fields.criteria : (analysis.preferences?.length ? analysis.preferences : (previousSearch.criteria || []))
         };
         session.context.placeSearch = fields;
         const area = normalizedText(fields.area);
@@ -608,7 +674,9 @@ async function processAssistant(req, question, incomingContext = {}, requestId =
                 session.context.placeSearch = fields;
             }
         }
-        if (fields.spatialRelation === 'near' && fields.landmarkQuery) {
+        if (!fields.area && !fields.landmarkQuery && !session.context.place) {
+            result = { answer: 'Bạn muốn tìm loại địa điểm nào và ở tỉnh/thành phố nào? Cho mình tên khu vực cụ thể nhé.', sources: [], places: [], needsClarification: true };
+        } else if (fields.spatialRelation === 'near' && fields.landmarkQuery) {
             const candidates = await findLandmarkCandidates(fields.landmarkQuery);
             const wanted = normalizedSearchText(fields.landmarkQuery);
             const exactCandidates = candidates.filter(row => normalizedSearchText(row.name) === wanted || candidateHasAlias(row, fields.landmarkQuery));
@@ -625,44 +693,41 @@ async function processAssistant(req, question, incomingContext = {}, requestId =
                 places: [],
                 needsClarification: true
             };
-        } else if (isRainContingencyQuestion(text)) {
-            result = formatPlaceAnswer(await findIndoorPlaces(fields.area || explicitPlace || session.context.place));
         } else {
             result = formatPlaceAnswer(await findPublicPlaces(text, session.context, fields));
         }
     }
-    else if (analysis.topic === 'plan' || analysis.intent === 'season' || isPlanQuestion(text)) {
-        if (isSeasonQuestion(text)) result = formatSeasonAnswer(session.context.place || explicitPlace || 'điểm đến này');
-        else if (/một mình|solo|chi phí|ngân sách|dưới\s+[\d.,]+\s*(?:triệu|tr|k|đồng|đ)/i.test(text) && (session.context.place || explicitPlace)) result = formatBudgetFeasibility(await findPublicPlaces(text, session.context), session.context.place || explicitPlace, extractBudget(text) || 1000000);
+    else if (analysis.intent === 'plan') {
+        if (!analysis.destination && !session.context.place) result = { answer: 'Bạn muốn lập hoặc điều chỉnh lịch trình ở tỉnh/thành phố nào?', sources: [], places: [], needsClarification: true };
+        else if (analysis.semanticIntent === 'regenerate_plan') result = { answer: 'Mình đã hiểu bạn muốn tạo lại kế hoạch. Hãy mở chuyến đi cần chỉnh sửa để xác nhận kế hoạch đích trước khi thay đổi.', sources: [], places: [], needsClarification: true };
+        else if (analysis.preferences?.includes('season')) result = formatSeasonAnswer(session.context.place || analysis.destination || 'điểm đến này');
+        else if (analysis.budget != null && (session.context.place || analysis.destination)) result = formatBudgetFeasibility(await findPublicPlaces(text, session.context), session.context.place || analysis.destination, analysis.budget);
         else {
             const plans = await findPublicPlans(text, session.context);
             if (plans.length) result = formatPlanAnswer(plans);
-            else if (/du lịch\s+\d+\s*ngày|lịch trình|kế hoạch/i.test(text)) result = formatOneDaySuggestion(await findPublicPlaces(text, session.context), session.context.place || explicitPlace || 'điểm đến');
-            else result = formatPlanClarification(await findPublicPlaces(text, session.context), session.context.place || explicitPlace || 'điểm đến');
+            else if (analysis.durationDays || analysis.semanticIntent === 'create_itinerary' || analysis.semanticIntent === 'regenerate_plan') result = formatOneDaySuggestion(await findPublicPlaces(text, session.context), session.context.place || analysis.destination || 'điểm đến');
+            else result = formatPlanClarification(await findPublicPlaces(text, session.context), session.context.place || analysis.destination || 'điểm đến');
         }
     }
     else {
         const generated = await generateWithModel(text, session, requestId);
         result = { answer: generated.text, generationError: generated.generationError, sources: [] };
     }
-    if (isPlanQuestion(text)) {
+    if (analysis.topic === 'plan') {
         const planningDefaults = {
-            destination: session.context.place || explicitPlace || null,
-            departure: session.context.departure || explicitDeparture || null,
-            startDate: session.context.date || explicitDate || null,
-            budget: extractBudget(text),
-            travelerCount: extractTravelerCount(text) || 1,
-            totalDays: extractDurationDays(text) || 1,
-            needsDuration: !extractDurationDays(text),
-            needsDeparture: !(session.context.departure || explicitDeparture)
+            destination: session.context.place || analysis.destination || null,
+            departure: session.context.departure || null,
+            startDate: session.context.date || null,
+            budget: analysis.budget ?? null,
+            travelerCount: analysis.travelerCount ?? null,
+            totalDays: analysis.durationDays ?? null,
+            needsDuration: !analysis.durationDays,
+            needsDeparture: !session.context.departure
         };
-        if (planningDefaults.needsDeparture && !/xuất phát|khởi hành/i.test(result.answer)) result.answer += '\n\nĐể ước tính quãng đường và chi phí hợp lý hơn, bạn dự định xuất phát từ đâu?';
+        if (planningDefaults.needsDeparture) result.answer += '\n\nĐể ước tính quãng đường và chi phí hợp lý hơn, bạn dự định xuất phát từ đâu?';
         result.planningDefaults = planningDefaults;
     }
     session.context = result.context || session.context;
-    if (analysis.analysisError) result.answer += analysis.analysisRetryable
-        ? '\n\nLưu ý: bộ phân tích AI đang tạm thời không khả dụng; mình đã dùng bộ phân tích dự phòng. Bạn có thể gửi lại câu hỏi để thử lại.'
-        : `\n\nLưu ý: model AI “${GEMINI_MODEL}” không khả dụng (HTTP 404). Hệ thống đã dùng bộ phân tích dự phòng; cần kiểm tra GEMINI_MODEL/BUSINESS_AI_MODEL.`;
     if (result.generationError) result.answer += '\n\nLưu ý: phần soạn câu trả lời AI đang tạm thời không khả dụng. Bạn có thể thử lại lượt này.';
     session.history.push({ role: 'user', parts: [{ text }] }, { role: 'model', parts: [{ text: result.answer }] });
     session.history = session.history.slice(-MAX_HISTORY);

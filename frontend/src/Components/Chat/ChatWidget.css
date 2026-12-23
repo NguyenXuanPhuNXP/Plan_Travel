@@ -438,6 +438,9 @@
     bottom: 12px;
     left: 12px;
     align-items: stretch;
+    flex-direction: row-reverse;
+    justify-content: flex-start;
+    gap: 10px;
   }
 
   .chat-panel {
@@ -446,6 +449,10 @@
   }
 
   .chat-widget-button {
+    align-self: flex-end;
+  }
+
+  .chat-assistant-mascot {
     align-self: flex-end;
   }
 }

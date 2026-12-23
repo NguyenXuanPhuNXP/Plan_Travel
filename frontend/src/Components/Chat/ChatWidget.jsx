@@ -441,16 +441,7 @@ const ChatWidget = () => {
       : [...previous, { id: userMessageId, role: 'user', text: displayQuestion.trim() }, { id: assistantMessageId, role: 'assistant', text: t('Đang tìm thông tin du lịch…', "Looking up travel information…"), pending: true, question: value, requestId }]);
     setAssistantLoading(true);
     try {
-      let context = contextOverride || assistantContext;
-      // Ask for device location only for a weather request, and only pass it after success.
-      if (/thời tiết|mưa|nắng|nhiệt độ|dự báo/i.test(value) && navigator.geolocation && !context.deviceLocation) {
-        try {
-          const position = await new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: false, timeout: 5000, maximumAge: 300000 }));
-          context = { ...context, locationPermissionGranted: true, deviceLocation: { latitude: position.coords.latitude, longitude: position.coords.longitude } };
-        } catch (_locationError) {
-          // The backend will ask for a city when permission is denied/unavailable.
-        }
-      }
+      const context = contextOverride || assistantContext;
       setAssistantMessages(previous => previous.map(message => message.id === assistantMessageId ? { ...message, question: value, requestId, requestContext: context } : message));
       const result = await assistantService.ask(value, context, requestId);
       if (requestGeneration !== assistantRequestGenerationRef.current || requestSessionKey !== assistantSessionRef.current) return;
