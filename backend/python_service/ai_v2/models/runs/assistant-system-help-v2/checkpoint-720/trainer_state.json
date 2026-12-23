@@ -1,0 +1,90 @@
+{
+  "best_metric": 0.040113870054483414,
+  "best_model_checkpoint": "C:\\New folder\\Plan_Travel\\backend\\python_service\\ai_v2\\models\\runs\\assistant-system-help-v2\\checkpoint-720",
+  "epoch": 1.0,
+  "eval_steps": 720,
+  "global_step": 720,
+  "is_hyper_param_search": false,
+  "is_local_process_zero": true,
+  "is_world_process_zero": true,
+  "log_history": [
+    {
+      "epoch": 0.1388888888888889,
+      "grad_norm": 0.11683835834264755,
+      "learning_rate": 7.540785498489426e-06,
+      "loss": 0.0142,
+      "step": 100
+    },
+    {
+      "epoch": 0.2777777777777778,
+      "grad_norm": 0.008253422565758228,
+      "learning_rate": 6.332326283987915e-06,
+      "loss": 0.0007,
+      "step": 200
+    },
+    {
+      "epoch": 0.4166666666666667,
+      "grad_norm": 0.010163354687392712,
+      "learning_rate": 5.1238670694864045e-06,
+      "loss": 0.0005,
+      "step": 300
+    },
+    {
+      "epoch": 0.5555555555555556,
+      "grad_norm": 0.004262949340045452,
+      "learning_rate": 3.915407854984894e-06,
+      "loss": 0.0004,
+      "step": 400
+    },
+    {
+      "epoch": 0.6944444444444444,
+      "grad_norm": 0.007589236833155155,
+      "learning_rate": 2.7069486404833836e-06,
+      "loss": 0.0003,
+      "step": 500
+    },
+    {
+      "epoch": 0.8333333333333334,
+      "grad_norm": 0.006774016655981541,
+      "learning_rate": 1.498489425981873e-06,
+      "loss": 0.0003,
+      "step": 600
+    },
+    {
+      "epoch": 0.9722222222222222,
+      "grad_norm": 0.022840481251478195,
+      "learning_rate": 2.9003021148036253e-07,
+      "loss": 0.0003,
+      "step": 700
+    },
+    {
+      "epoch": 1.0,
+      "eval_loss": 0.040113870054483414,
+      "eval_runtime": 20.0979,
+      "eval_samples_per_second": 3.582,
+      "eval_steps_per_second": 3.582,
+      "step": 720
+    }
+  ],
+  "logging_steps": 100,
+  "max_steps": 720,
+  "num_input_tokens_seen": 0,
+  "num_train_epochs": 1,
+  "save_steps": 720,
+  "stateful_callbacks": {
+    "TrainerControl": {
+      "args": {
+        "should_epoch_stop": false,
+        "should_evaluate": false,
+        "should_log": false,
+        "should_save": true,
+        "should_training_stop": true
+      },
+      "attributes": {}
+    }
+  },
+  "total_flos": 1627200702703872.0,
+  "train_batch_size": 1,
+  "trial_name": null,
+  "trial_params": null
+}

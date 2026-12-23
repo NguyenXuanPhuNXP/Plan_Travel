@@ -122,3 +122,11 @@ Integration and verification of the locally trained planner, assistant, and text
 - Ranker training and runtime scores include user needs/preferences, semantic fit, available rank/rating, and an optional budget fit when a location has an estimated cost. Unknown cost does not add a budget penalty. Three scoring unit cases pass.
 - Tokenization preflight confirmed planner and assistant train examples retain assistant target tokens. Planner uses up to 2,048 tokens because some valid revision examples exceed 1,024.
 - Full training is in progress on the RTX 3050 Ti with 7,700 steps each for planner and assistant, followed by the 7,700-row ranker split. The planner run was active at the last status check; final adapter metrics and model evaluation are pending.
+
+## Assistant system, account, and place detail follow-up
+
+- Added editable PlanTravel guidance in `docs/assistant/system-help.md`. The backend loads it only after local triage chooses `system_help`, then sends the document as evidence for grounded instructions.
+- Added `account` intent support. The backend only runs account queries after triage and binds visit history and authored posts to the authenticated `req.user.id`; itinerary evidence is limited to the same owner or explicitly public visibility/profile visibility. Unauthenticated account questions prompt sign-in without querying account tables.
+- Place evidence now includes the non-hidden review average/count, available estimated cost, and source opening-hours field. Requests asking for a minimum rating filter out records without a qualifying known rating. The answer renderer names missing fields rather than fabricating them.
+- Targeted verification: Node Assistant bridge tests 9/9; Python AI route tests 13/13; Node/Python syntax checks and `git diff --check` pass. One malformed-plan test logs the expected validation error while passing.
+- Chrome smoke was attempted on the existing PlanTravel tab. The prompt remained at “Đang tìm thông tin du lịch…” because the backend, AI service, and MySQL ports had no listeners at inspection time; no live model/API behavior is claimed for these changes yet.

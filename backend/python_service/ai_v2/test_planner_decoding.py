@@ -72,4 +72,13 @@ class PlannerFailureTests(unittest.TestCase):
                 with self.assertRaises(HTTPException) as caught: endpoint(req)
                 self.assertEqual(caught.exception.status_code,502)
 
+class ArtifactReadinessTests(unittest.TestCase):
+    def test_lfs_pointer_is_not_reported_as_ready(self):
+        import tempfile
+        from pathlib import Path
+        from ai_v2.model_runtime import _weights_ready
+        with tempfile.TemporaryDirectory() as directory:
+            Path(directory,'adapter_model.safetensors').write_text('version https://git-lfs.github.com/spec/v1\n')
+            self.assertFalse(_weights_ready(directory))
+
 if __name__ == '__main__': unittest.main()

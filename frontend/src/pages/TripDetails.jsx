@@ -136,6 +136,8 @@ const TripDetails = () => {
   }, [trip]);
 
   const [weatherData, setWeatherData] = useState({});
+  const [tripForecastDays, setTripForecastDays] = useState([]);
+  const [tripForecastLoading, setTripForecastLoading] = useState(false);
   const [activeWeatherLoc, setActiveWeatherLoc] = useState(null);
   const [isConfirming, setIsConfirming] = useState(false);
   const [completionResult, setCompletionResult] = useState(null);
@@ -377,6 +379,46 @@ const TripDetails = () => {
       fetchWeather(first.id, first.lat, first.lng);
     }
   }, [trip, locations]);
+
+  useEffect(() => {
+    let cancelled = false;
+    // Trip locations can be stored as itinerary items with coordinates nested
+    // under `location`; use the normalized stop list shared with the map UI.
+    const point = groupedLocationsByDay.flatMap(day => day.items.map(item => item.loc))
+      .find(item => item.lat != null && item.lng != null && Number.isFinite(Number(item.lat)) && Number.isFinite(Number(item.lng)));
+    if (!trip || !(liveDraft?.startDate || trip.startDate) || !(liveDraft?.endDate || trip.endDate)) { setTripForecastDays([]); setTripForecastLoading(false); return undefined; }
+    const parseLocalDate = value => {
+      const raw = String(value || '').slice(0, 10);
+      const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
+      return match ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12) : null;
+    };
+    const start = parseLocalDate(liveDraft?.startDate || trip.startDate);
+    const end = parseLocalDate(liveDraft?.endDate || trip.endDate);
+    if (!start || !end || end < start) { setTripForecastDays([]); setTripForecastLoading(false); return undefined; }
+    const todayParts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date()).map(part => [part.type, part.value]));
+    const today = new Date(Number(todayParts.year), Number(todayParts.month) - 1, Number(todayParts.day), 12);
+    // Before departure show the whole trip; during the trip show today onward.
+    // Once ended, show current weather only. The provider has a short forecast
+    // horizon, so unavailable dates are omitted and current conditions remain.
+    const from = today < start ? start : today;
+    if (today > end) { setTripForecastDays([]); setTripForecastLoading(false); return undefined; }
+    const dates = [];
+    for (let cursor = new Date(from); cursor <= end && dates.length < 31; cursor.setDate(cursor.getDate() + 1)) {
+      dates.push(`${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, '0')}-${String(cursor.getDate()).padStart(2, '0')}`);
+    }
+    const forecastEnd = new Date(today);
+    forecastEnd.setDate(forecastEnd.getDate() + 5);
+    const forecastEndDate = `${forecastEnd.getFullYear()}-${String(forecastEnd.getMonth() + 1).padStart(2, '0')}-${String(forecastEnd.getDate()).padStart(2, '0')}`;
+    setTripForecastDays(dates.map(date => ({ date, forecast: null })));
+    setTripForecastLoading(true);
+    Promise.all(dates.map(async date => {
+      if (!point || date > forecastEndDate) return { date, forecast: null };
+      try { return { date, forecast: await WeatherService.getForecast(Number(point.lat), Number(point.lng), date) }; }
+      catch { return { date, forecast: null }; }
+    })).then(results => { if (!cancelled) setTripForecastDays(results); })
+      .finally(() => { if (!cancelled) setTripForecastLoading(false); });
+    return () => { cancelled = true; };
+  }, [trip?.startDate, trip?.endDate, liveDraft?.startDate, liveDraft?.endDate, locations]);
 
   useEffect(() => {
     if (trip) {
@@ -1036,9 +1078,9 @@ const TripDetails = () => {
               <div className="trip-details-weather-header">
                 <div className="trip-details-weather-title-box">
                   <Thermometer size={18} className="trip-details-weather-icon" />
-                  <h3 className="trip-details-weather-title">{t("Thời tiết hiện tại", "Current weather")}</h3>
+                  <h3 className="trip-details-weather-title">{tripForecastDays.length ? t("Thời tiết chuyến đi", "Trip weather") : t("Thời tiết hiện tại", "Current weather")}</h3>
                 </div>
-                <span className="trip-details-weather-badge">{t("Trực tiếp", "Live")}</span>
+                <span className="trip-details-weather-badge">{tripForecastDays.length ? t("Theo ngày", "Daily") : t("Hiện tại", "Current")}</span>
               </div>
 
               <AnimatePresence mode="wait">
@@ -1068,7 +1110,7 @@ const TripDetails = () => {
                     <div className="trip-details-weather-grid">
                       <div className="trip-details-weather-stat">
                         <div className="trip-details-weather-label">{t("Lượng mưa", "Rainfall")}</div>
-                        <div className="trip-details-weather-val">{weatherData[activeWeatherLoc].rain_mm} mm</div>
+                        <div className="trip-details-weather-val">{weatherData[activeWeatherLoc].rain_mm == null ? '--' : `${weatherData[activeWeatherLoc].rain_mm} mm`}</div>
                       </div>
                       <div className="trip-details-weather-stat">
                         <div className="trip-details-weather-label">{t("Vị trí điểm dừng", "Stop location")}</div>
@@ -1100,6 +1142,14 @@ const TripDetails = () => {
                   </div>
                 )}
               </AnimatePresence>
+              {tripForecastLoading && <p className="trip-details-weather-loading">{t("Đang tải dự báo cho ngày đi…", "Loading trip forecast…")}</p>}
+              {tripForecastDays.length > 0 && <div className="trip-details-weather-forecast-list" aria-label={t("Dự báo thời tiết theo ngày", "Daily weather forecast")}>
+                {tripForecastDays.map(({ date, forecast }) => <div className="trip-details-weather-forecast-row" key={date}>
+                  <strong>{safeFormatDate(date)}</strong>
+                  {forecast ? <><span>{forecast.condition}</span><span>{forecast.temp}</span>{Number(forecast.rain_mm) > 0 && <span>{t("Mưa", "Rain")}: {forecast.rain_mm} mm</span>}</>
+                    : <span className="trip-details-weather-no-forecast">{tripForecastLoading ? t("Đang tải…", "Loading…") : t("Chưa có dữ liệu dự báo", "Forecast unavailable")}</span>}
+                </div>)}
+              </div>}
             </div>
 
             {/* Packing Checklist Card */}

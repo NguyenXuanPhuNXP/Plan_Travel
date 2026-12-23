@@ -32,7 +32,7 @@ def load_rows(file, tokenizer, predicate=None):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("task", choices=("planner", "assistant"))
+    parser.add_argument("task", choices=("planner", "assistant", "help_topic"))
     parser.add_argument("--max-steps", type=int, default=0, help="Optional bounded fine-tuning run (0 uses the full configured epochs).")
     parser.add_argument("--resume-adapter", action="store_true", help="Continue fine-tuning the existing task adapter.")
     parser.add_argument("--learning-rate", type=float, default=5e-5)
@@ -40,6 +40,10 @@ def main():
     parser.add_argument("--eval-samples", type=int, default=0, help="Optionally evaluate a deterministic subset to keep local fine-tuning practical.")
     parser.add_argument("--focus-ambiguous-place", action="store_true", help="Fine-tune only verified ambiguous place-fragment context cases from the assistant train split.")
     parser.add_argument("--focus-daily-rhythm", action="store_true", help="Fine-tune only real-location planner examples that fill meals, rest, and attractions across a day.")
+    parser.add_argument("--focus-account-place", action="store_true", help="Fine-tune only held-out-safe Assistant account and location-detail triage examples.")
+    parser.add_argument("--focus-account-semantics", action="store_true", help="Fine-tune only first-person trip and visit intent examples.")
+    parser.add_argument("--focus-system-help", action="store_true", help="Fine-tune only grounded PlanTravel system-help answer examples.")
+    parser.add_argument("--focus-system-help-triage", action="store_true", help="Fine-tune only system-help intent/topic triage examples.")
     args = parser.parse_args()
     if not torch.cuda.is_available():
         raise RuntimeError("CUDA GPU unavailable; this recipe requires the local RTX 3050 class GPU")
@@ -48,7 +52,7 @@ def main():
     tokenizer.pad_token = tokenizer.pad_token or tokenizer.eos_token
     model = AutoModelForCausalLM.from_pretrained(BASE_MODEL, torch_dtype=torch.float16, low_cpu_mem_usage=True, local_files_only=True)
     model.config.use_cache = False
-    output = HERE / "models" / f"{args.task}-qwen2.5-0.5b-lora"
+    output = HERE / "models" / ("help-topic-qwen2.5-0.5b-lora" if args.task == "help_topic" else f"{args.task}-qwen2.5-0.5b-lora")
     if args.resume_adapter:
         if not (output / "adapter_config.json").exists():
             raise FileNotFoundError(f"Cannot resume: adapter not found at {output}")
@@ -77,8 +81,25 @@ def main():
         if args.task != "planner":
             raise ValueError("--focus-daily-rhythm is available only for the planner task")
         predicate = lambda row: row.get("metadata", {}).get("source") == "daily_rhythm_v1"
-    train = load_rows(HERE / "datasets" / f"{args.task}_train.jsonl", tokenizer, predicate)
-    valid = load_rows(HERE / "datasets" / f"{args.task}_validation.jsonl", tokenizer)
+    if args.focus_account_place:
+        if args.task != "assistant":
+            raise ValueError("--focus-account-place is available only for the assistant task")
+        predicate = lambda row: row.get("metadata", {}).get("source") in {"assistant_account_place_v1", "assistant_account_semantics_v2"}
+    if args.focus_account_semantics:
+        if args.task != "assistant":
+            raise ValueError("--focus-account-semantics is available only for the assistant task")
+        predicate = lambda row: row.get("metadata", {}).get("source") == "assistant_account_semantics_v2"
+    if args.focus_system_help:
+        if args.task != "assistant":
+            raise ValueError("--focus-system-help is available only for the assistant task")
+        predicate = lambda row: row.get("metadata", {}).get("source") == "assistant_system_help_v1"
+    if args.focus_system_help_triage:
+        if args.task != "assistant":
+            raise ValueError("--focus-system-help-triage is available only for the assistant task")
+        predicate = lambda row: row.get("metadata", {}).get("source") == "assistant_system_help_v1" and json.loads(row["messages"][1]["content"]).get("task") == "assistant_triage"
+    dataset_task = "assistant_help_topic" if args.task == "help_topic" else args.task
+    train = load_rows(HERE / "datasets" / f"{dataset_task}_train.jsonl", tokenizer, predicate)
+    valid = load_rows(HERE / "datasets" / f"{dataset_task}_validation.jsonl", tokenizer)
     if args.eval_samples > 0 and len(valid) > args.eval_samples:
         valid = random.Random(17).sample(valid, args.eval_samples)
     run_name = args.run_tag or (f"{args.task}-finetune" if args.resume_adapter else args.task)

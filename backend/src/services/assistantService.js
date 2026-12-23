@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { getWeatherForecast } from './weatherService.js';
 import prisma from '../config/db.js';
 import { assistantAnalysisPrompt, assistantAnalysisSchema, friendlyAnalysisFailure, parseAssistantAnalysis } from './assistantLanguage.js';
 
@@ -480,7 +481,7 @@ async function answerWeather(question, session, fields = {}) {
     const resolved = place ? await resolvePlace(place) : { ...deviceLocation, name: 'vị trí hiện tại' };
     if (!resolved) return { answer: `Mình chưa xác định được địa điểm “${place}”. Hãy ghi rõ tên thành phố hoặc tỉnh.`, context: { ...session.context, place, date } };
     try {
-        const { data } = await axios.get(`${process.env.PYTHON_AI_URL || 'http://localhost:8001'}/api/weather/forecast`, { params: { lat: resolved.latitude, lon: resolved.longitude, date, hour }, timeout: 12000 });
+        const data = await getWeatherForecast(resolved.latitude, resolved.longitude, date, Number(hour));
         const weather = { city: repairLocationDisplay(data.city || resolved.name), date: data.date || date, hour: data.hour ?? hour, condition: data.condition, temp: data.temp, rainMm: data.rain_mm, forecastAt: data.forecast_at, source: data.source, url: data.source_url || data.sourceUrl || 'https://openweathermap.org/forecast5' };
         let actualAdministrativeArea = null;
         let relationship = place && weather.city ? weatherLocationRelationship(place, weather.city) : 'unknown';

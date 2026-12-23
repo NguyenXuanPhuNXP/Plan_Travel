@@ -18,6 +18,7 @@ import { locationService } from '../../services/locationService';
 import './ChatWidget.css';
 import './TravelAssistant.css';
 import { assistantStorageKey, parseAssistantState, serializeAssistantState } from '../../utils/assistantSession';
+import { addressByName, familiarUserName, friendlyAssistantAnswer, friendlyAssistantFailure, normalizeAssistantQuestionCase } from '../../utils/assistantPersonalization';
 
 const OPENING_PLANNER = Symbol('opening planner');
 const SAVING_PLACE = Symbol('saving place');
@@ -442,20 +443,21 @@ const ChatWidget = () => {
       : [...previous, { id: userMessageId, role: 'user', text: displayQuestion.trim() }, { id: assistantMessageId, role: 'assistant', text: t('Đang tìm thông tin du lịch…', "Looking up travel information…"), pending: true, question: value, requestId }]);
     setAssistantLoading(true);
     try {
-      const context = contextOverride || assistantContext;
+      const name = familiarUserName(user);
+      const context = { ...(contextOverride || assistantContext), userName: name || null };
       setAssistantMessages(previous => previous.map(message => message.id === assistantMessageId ? { ...message, question: value, requestId, requestContext: context } : message));
-      const result = await assistantService.ask(value, context, requestId);
+      const result = await assistantService.ask(normalizeAssistantQuestionCase(value), context, requestId);
       if (requestGeneration !== assistantRequestGenerationRef.current || requestSessionKey !== assistantSessionRef.current) return;
       setAssistantContext(result.context || assistantContext);
       assistantScrollRequestedRef.current = true;
       setAssistantMessages(previous => previous.map(message => message.id === assistantMessageId
-        ? { ...message, text: result.answer, pending: false, error: false, retryable: Boolean(result.retryable), analysisError: Boolean(result.analysisError), sources: result.sources || [], places: result.places || [], plans: result.plans || [], planningDefaults: result.planningDefaults || null }
+        ? { ...message, text: addressByName(friendlyAssistantAnswer(result.answer, value, t), name), pending: false, error: false, retryable: Boolean(result.retryable), analysisError: Boolean(result.analysisError), sources: result.sources || [], places: result.places || [], plans: result.plans || [], planningDefaults: result.planningDefaults || null }
         : message));
     } catch (error) {
       if (requestGeneration !== assistantRequestGenerationRef.current || requestSessionKey !== assistantSessionRef.current) return;
       assistantScrollRequestedRef.current = true;
       setAssistantMessages(previous => previous.map(message => message.id === assistantMessageId
-        ? { ...message, text: error.response?.data?.message || t('Trợ lý hiện chưa phản hồi. Vui lòng thử lại sau.', "The travel assistant is unavailable. Try again later."), pending: false, error: true, retryable: true }
+        ? { ...message, text: addressByName(friendlyAssistantFailure(error, t), familiarUserName(user)), pending: false, error: true, retryable: true }
         : message));
     } finally {
       if (requestGeneration === assistantRequestGenerationRef.current && requestSessionKey === assistantSessionRef.current) {
@@ -696,8 +698,8 @@ const ChatWidget = () => {
                 {message.retryable && !message.pending && message.question && <button type="button" className="assistant-retry" onClick={() => retryAssistant(message)} disabled={assistantLoading}>{t("Thử lại", "Retry")}</button>}
                 {message.sources?.length > 0 && <details className="assistant-sources">
                   <summary>{t('Nguồn tham khảo', 'Sources')} <span>{message.sources.length}</span></summary>
-                  <ul>{message.sources.map(source => <li key={`${source.type}-${source.id || source.title}`}>
-                    {source.url ? <a href={source.url} target={source.url.startsWith('http') ? '_blank' : undefined} rel="noreferrer"><ExternalLink size={13} aria-hidden="true" />{source.title}</a> : <span>{source.title}</span>}
+                  <ul>{message.sources.map((source, sourceIndex) => <li key={source.stableId || source.id || source.url || `${source.type || 'source'}-${source.title || source.name || sourceIndex}`}>
+                    {source.url ? <a href={source.url} target={source.url.startsWith('http') ? '_blank' : undefined} rel="noreferrer"><ExternalLink size={13} aria-hidden="true" />{source.title || source.name || source.stableId}</a> : <span>{source.title || source.name || source.stableId}</span>}
                     {source.kind && <small>{source.kind}</small>}
                   </li>)}</ul>
                 </details>}

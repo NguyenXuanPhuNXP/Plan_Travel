@@ -394,61 +394,37 @@ export function isAccommodationItem(item) {
         .filter(Boolean).join(' ').toLowerCase();
     return /khách sạn|khach san|hotel|hostel|resort|homestay|guest.?house|accommodation|nhà nghỉ|nha nghi|lưu trú|luu tru/.test(text);
 }
-function optimizeDayOrder(items, startLocation, startMinutes, routeEstimates, transportMode, focusLocationId, selectedLocationOrder = []) {
-    const remaining = items.filter(item => !isAccommodationItem(item)).map((item, originalIndex) => ({ item, originalIndex }));
+function optimizeDayOrder(items, startLocation, startMinutes, routeEstimates, transportMode, focusLocationId, selectedLocationOrder) {
+    const activities = items.filter(item => !isAccommodationItem(item));
     const stays = items.filter(isAccommodationItem);
-    const ordered = [];
-    let previous = startLocation;
-    let cursor = startMinutes;
-    while (remaining.length) {
-        let bestIndex = 0;
-        let bestScore = Number.POSITIVE_INFINITY;
-        remaining.forEach(({ item, originalIndex }, index) => {
-            const location = item.location || item;
-            const key = previous && location ? routeEstimateKey(previous, location) : null;
-            const leg = key && routeEstimates[key] ? routeEstimates[key] : estimateTravel(haversineDistanceKm(previous, location), transportMode);
-            const arrival = cursor + (leg.minutes ?? 0);
-            const notBefore = item.notBeforeTime ? parseClock(item.notBeforeTime) : null;
-            const latestStart = item.latestStartTime ? parseClock(item.latestStartTime) : null;
-            const start = Math.max(arrival, getOpeningMinutes(location) ?? arrival, notBefore ?? arrival);
-            const duration = Math.max(15, Number(item.durationMinutes) || parseSuggestedDuration(location?.suggestedDuration) || 90);
-            const closing = getClosingMinutes(location);
-            let score = (leg.minutes ?? 0) + Math.max(0, start - arrival) * 1.0 + originalIndex * 0.001;
-            if (closing != null && (start >= closing || start + duration > closing)) score += 1000 + Math.max(0, start + duration - closing);
-            if (start + duration > DAY_END) score += 500 + start + duration - DAY_END;
-            if (isMealItem(item, location)) score += mealTimingPenalty(start);
-            if (latestStart != null && start > latestStart) score += 1000 + (start - latestStart) * 10;
-            if (notBefore != null) score += Math.max(0, start - arrival) * 0.05;
-            if (notBefore != null && latestStart != null && arrival >= notBefore - 45 && arrival <= latestStart) {
-                score -= 10 + (DAY_END - latestStart) * 0.25;
-            }
-            const id = item.locationId || location?.id;
-            for (const other of remaining) {
-                if (other.item === item) continue;
-                const next = other.item.location || other.item;
-                const otherDuration = Math.max(15, Number(other.item.durationMinutes) || parseSuggestedDuration(next?.suggestedDuration) || 90);
-                const close = getClosingMinutes(next);
-                const deadline = Math.min(other.item.latestStartTime ? parseClock(other.item.latestStartTime) : Infinity,
-                    close != null ? close - otherDuration : Infinity);
-                if (!Number.isFinite(deadline) || cursor > deadline) continue;
-                const route = routeEstimates[routeEstimateKey(location, next)] ?? estimateTravel(haversineDistanceKm(location, next), transportMode);
-                if (start + duration + (route.minutes ?? 0) > deadline) score += 1500;
-            }
-            const selectedIndex = selectedLocationOrder.findIndex(selectedId => String(selectedId) === String(id));
-            if (selectedIndex >= 0) score += selectedIndex * 0.02;
-            if (focusLocationId != null && String(id) === String(focusLocationId) && ordered.length === 0) score -= 200;
-            if (score < bestScore) { bestScore = score; bestIndex = index; }
-        });
-        const [chosen] = remaining.splice(bestIndex, 1);
-        ordered.push(chosen.item);
-        const location = chosen.item.location || chosen.item;
-        const key = previous && location ? routeEstimateKey(previous, location) : null;
-        const leg = key && routeEstimates[key] ? routeEstimates[key] : estimateTravel(haversineDistanceKm(previous, location), transportMode);
-        const arrival = cursor + (leg.minutes ?? 0);
-        cursor = Math.max(arrival, getOpeningMinutes(location) ?? arrival, chosen.item.notBeforeTime ? parseClock(chosen.item.notBeforeTime) : arrival) + Math.max(15, Number(chosen.item.durationMinutes) || parseSuggestedDuration(location?.suggestedDuration) || 90);
-        previous = location;
+    // Compare complete partial routes, not just the nearest next stop. A nearby
+    // viewpoint must not consume the only window in which a museum is open.
+    let beam = [{ order: [], remaining: activities.map((_,i)=>i), previous: startLocation, cursor:startMinutes, score:0 }];
+    for (let depth=0; depth<activities.length; depth++) {
+        const nextStates=[];
+        for(const state of beam) for(const index of state.remaining){
+            const item=activities[index], location=item.location||item;
+            const key=state.previous&&location?routeEstimateKey(state.previous,location):null;
+            const leg=key&&routeEstimates[key]?routeEstimates[key]:estimateTravel(haversineDistanceKm(state.previous,location),transportMode);
+            const arrival=state.cursor+(leg.minutes??0);
+            const start=Math.max(arrival,getOpeningMinutes(location)??arrival,item.notBeforeTime?parseClock(item.notBeforeTime):arrival);
+            const duration=Math.max(15,Number(item.durationMinutes)||parseSuggestedDuration(location?.suggestedDuration)||90);
+            const closing=getClosingMinutes(location);
+            const latest=item.latestStartTime?parseClock(item.latestStartTime):null;
+            const invalid=(closing!=null&&(start>=closing||start+duration>closing))||(latest!=null&&start>latest)||start+duration>DAY_END;
+            let score=state.score+(invalid?10000000:0)+(leg.minutes??0)+Math.max(0,start-arrival);
+            if(isMealItem(item,location)&&item.scheduleSlot!=='rest')score+=mealTimingPenalty(start);
+            const id=item.locationId||location?.id;
+            if(depth===0&&focusLocationId!=null&&String(id)!==String(focusLocationId))score+=200;
+            score+=index*0.0001;
+            nextStates.push({order:[...state.order,index],remaining:state.remaining.filter(i=>i!==index),
+                previous:invalid?state.previous:location,cursor:invalid?state.cursor:start+duration,score});
+        }
+        nextStates.sort((a,b)=>a.score-b.score);
+        beam=nextStates.slice(0,128);
     }
-    return [...ordered, ...stays];
+    const order=beam[0]?.order||activities.map((_,i)=>i);
+    return [...order.map(i=>activities[i]),...stays];
 }
 function preserveDayOneOrder(items, selectedLocationOrder = []) {
     const orderIndex = new Map((Array.isArray(selectedLocationOrder) ? selectedLocationOrder : []).map((id, index) => [String(id), index]));
@@ -499,8 +475,6 @@ function getClosingMinutes(location) {
     const text = typeof raw === 'string' ? raw : '';
     const match = text.match(/(?:-|–|to)\s*(\d{1,2})(?::(\d{2}))?/i);
     if (match) return Number(match[1]) * 60 + Number(match[2] || 0);
-    const name = `${location?.name || ''} ${location?.category || ''}`.toLowerCase();
-    if (/nhà lưu niệm|bảo tàng|di tích|lăng|đền|chùa|museum|memorial|monument/.test(name)) return 17 * 60;
     return null;
 }
 function getOpeningMinutes(location) {

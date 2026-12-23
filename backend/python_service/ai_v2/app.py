@@ -5,7 +5,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 load_dotenv(Path(__file__).resolve().parents[2] / ".env")
 from fastapi import FastAPI, HTTPException
-from .model_runtime import (IMAGE_INDEX, SYSTEM_ASSISTANT_ANSWER, SYSTEM_ASSISTANT_TRIAGE,
+from .model_runtime import (IMAGE_INDEX, SYSTEM_ASSISTANT_ANSWER, SYSTEM_ASSISTANT_HELP_TOPIC, SYSTEM_ASSISTANT_TRIAGE,
     SYSTEM_PLANNER, generate_json, model_status, rank_candidates, norm_text)
 from .image_search import search_image
 from .schemas import AssistantRequest, ImageSearchRequest, PlannerRequest, RankRequest
@@ -13,13 +13,67 @@ from .place_reference_model import classify_place_reference
 
 app = FastAPI(title="PlanTravel independent local AI v2", version="2.0.0")
 
-def _unavailable(error: Exception):
+def _normalize_mixed_word_case(text: str) -> str:
+    """Normalize accidental inner capitals (e.g. `THời`) for model input only."""
+    def normalize(match):
+        word = match.group(0)
+        tail = word[1:]
+        if any(char.isupper() for char in tail) and any(char.islower() for char in word):
+            return word[0].upper() + tail.lower()
+        return word
+    return re.sub(r"[^\W\d_]+", normalize, str(text), flags=re.UNICODE)
+
+def _place_preparation_advice(question: str) -> str:
+    lowered = question.casefold()
+    if any(term in lowered for term in ("check-in", "check in", "chụp ảnh", "chụp hình", "cảnh đẹp", "ngắm cảnh", "sống ảo")):
+        return " Nếu ghé những nơi này, bạn nhớ sạc điện thoại hoặc máy ảnh để chụp hình nhé; giày thoải mái cũng sẽ tiện khi đi tham quan."
+    return " Nếu định ghé, bạn nên mang giày thoải mái và nước uống; nhớ kiểm tra giờ hoạt động trước khi đi nếu lịch của bạn phụ thuộc vào giờ mở cửa."
+
+def _weather_preparation_advice(summary: dict) -> str:
+    advice = []
+    conditions = " ".join(str(value) for value in (summary.get("conditions") or [])).casefold()
+    rain = summary.get("maxRainMm3h")
+    if summary.get("anyRain") is True or (isinstance(rain, (int, float)) and rain > 0):
+        advice.append("mang ô hoặc áo mưa gọn nhẹ vì dự báo có mưa")
+    high = summary.get("maxTemperatureC")
+    if isinstance(high, (int, float)) and high >= 32 or any(term in conditions for term in ("nắng gắt", "nắng nóng", "hot", "sunny")):
+        advice.append("chuẩn bị kính mát, kem chống nắng và nước uống vì trời có thể nắng nóng")
+    low = summary.get("minTemperatureC")
+    if isinstance(low, (int, float)) and low <= 18:
+        advice.append("mang thêm áo khoác mỏng nếu đi vào sáng sớm hoặc buổi tối")
+    return " Nếu bạn đi hôm đó, " + "; đồng thời ".join(advice) + "." if advice else " Nếu bạn ra ngoài, mang theo nước uống và xem lại dự báo gần giờ đi để chuẩn bị phù hợp nhé."
+
+def _verified_weather_reply(evidence: list[dict]) -> dict:
+    forecasts = [item for item in evidence if item.get("verified") and isinstance(item.get("summary"), dict)]
+    if not forecasts:
+        message = next((item.get("message") for item in evidence if item.get("message")), "Chưa có nguồn dự báo thời tiết đã xác minh cho yêu cầu này.")
+        return {"inScope": True, "intent": "weather", "needsClarification": False, "answer": message,
+                "sources": [], "placeIds": [], "missing": ["verified_weather_source"]}
+    item = forecasts[0]
+    summary = item["summary"]
+    low, high = summary.get("minTemperatureC"), summary.get("maxTemperatureC")
+    temperature = f"Nhiệt độ khoảng {low}–{high}°C" if low is not None and high is not None else ""
+    conditions = ", ".join(str(value) for value in (summary.get("conditions") or [])[:2])
+    rain = f"Lượng mưa cao nhất khoảng {summary.get('maxRainMm3h')} mm/3 giờ" if summary.get("maxRainMm3h") is not None else ""
+    details = "; ".join(value for value in (temperature, conditions, rain) if value)
+    answer = (f"Dự báo tại {item.get('place', 'địa điểm đã hỏi')} ngày {item.get('date')}: "
+              f"{details or 'nguồn chưa có đủ chi tiết'} (OpenWeatherMap, cập nhật {item.get('observedAt')})."
+              f"{_weather_preparation_advice(summary)}")
+    return {"inScope": True, "intent": "weather", "needsClarification": False, "answer": answer,
+            "sources": [{"stableId": item["stableId"], "fields": ["summary", "observedAt"]}],
+            "placeIds": [], "missing": []}
+
+def _unavailable(error: Exception, task: str = "planner"):
+    logging.error("AI request failed: %s", type(error).__name__, exc_info=True)
     reason = str(error)
     if "_MODEL_UNAVAILABLE" in reason or "RANKER_MODEL_UNAVAILABLE" in reason:
-        raise HTTPException(status_code=503, detail={"code": reason, "message": "Model local chưa được huấn luyện hoặc chưa được cài."})
+        message = "Trợ lý đang gặp trục trặc kết nối. Bạn thử lại sau ít phút nhé." if task == "assistant" else "AI lập kế hoạch đang gặp trục trặc kết nối. Bạn thử lại sau ít phút nhé."
+        raise HTTPException(status_code=503, detail={"code": reason, "message": message})
     if isinstance(error, ValueError) or reason == "MODEL_INVALID_JSON":
-        raise HTTPException(status_code=502, detail={"code": reason, "message": "Model trả cấu trúc JSON không hợp lệ; chưa tạo bản nháp."})
-    raise HTTPException(status_code=503, detail={"code": "AI_V2_UNAVAILABLE", "message": "Model local chưa sẵn sàng."})
+        message = "Mình chưa thể xử lý câu hỏi này lúc này. Bạn thử lại giúp mình nhé." if task == "assistant" else "Mình chưa tạo được bản nháp lần này vì kết quả AI chưa đúng định dạng. Lịch hiện tại vẫn được giữ; bạn thử lại giúp mình nhé."
+        raise HTTPException(status_code=502, detail={"code": reason, "message": message})
+    message = "Mình chưa thể trả lời lúc này. Bạn thử lại sau ít phút nhé." if task == "assistant" else "AI lập kế hoạch tạm thời chưa phản hồi. Bạn thử lại sau ít phút nhé."
+    raise HTTPException(status_code=503, detail={"code": "AI_V2_UNAVAILABLE", "message": message})
 
 def _validated_plan(result: dict, req: PlannerRequest):
     canonical = {loc.id: loc for loc in req.candidateLocations}
@@ -164,40 +218,102 @@ def revise_plan(req: PlannerRequest):
 @app.post("/assistant/triage")
 def triage_assistant(req: AssistantRequest):
     from datetime import datetime, timedelta, timezone
-    payload = {"task": "assistant_triage", "question": req.question, "context": {key: value for key, value in req.context.items() if value not in (None, "", [], {})},
+    payload = {"task": "assistant_triage", "question": _normalize_mixed_word_case(req.question), "context": {key: value for key, value in req.context.items() if value not in (None, "", [], {})},
         # Vietnam has a fixed UTC+7 offset. Using a fixed offset avoids requiring
         # the external tzdata package on Windows Python installations.
         "today": datetime.now(timezone(timedelta(hours=7))).date().isoformat(),
         "latestMessageOverridesHistory": True, "evidence": []}
     try:
         result = generate_json("assistant", SYSTEM_ASSISTANT_TRIAGE, payload, 400)
-        if not isinstance(result.get("inScope"), bool) or not isinstance(result.get("intent"), str): raise ValueError("invalid triage shape")
+        if re.search(r"(?<!\w)ngay\s+mai(?!\w)", norm_text(req.question)):
+            result["date"] = (datetime.fromisoformat(payload["today"]).date() + timedelta(days=1)).isoformat()
+        allowed_intents = {"weather", "place", "plan", "system_help", "account", "out_of_scope", "clarification"}
+        system_help_topics = {"introduction", "create_ai_plan", "revise_plan", "manual_plan", "verified_data", "account_privacy"}
+        if result.get("intent") in system_help_topics:
+            result["purpose"] = result["intent"]
+            result["intent"] = "system_help"
+        if result.get("intent") == "plan" and result.get("purpose") == "manual_plan":
+            result["intent"] = "system_help"
+        if not isinstance(result.get("inScope"), bool) or result.get("intent") not in allowed_intents:
+            raise HTTPException(502, detail={"code": "INVALID_ASSISTANT_TRIAGE_SCHEMA", "message": "Model chưa trả đúng intent; chưa gửi truy vấn dữ liệu."})
+        if result["intent"] == "system_help" and result.get("purpose") not in system_help_topics:
+            topic = generate_json("help_topic", SYSTEM_ASSISTANT_HELP_TOPIC,
+                {"task": "assistant_help_topic", "question": req.question,
+                 "context": {key: value for key, value in req.context.items() if value not in (None, "", [], {})}}, 120)
+            if topic.get("topic") in system_help_topics:
+                result["purpose"] = topic["topic"]
         reference = classify_place_reference(req.question, req.context.get("place"))
         result["placeReferenceMode"] = reference["mode"]
         place = str(result.get("place") or "").strip().casefold()
-        grounded = len(place.split()) >= 2 and re.search(r"(?<!\w)" + re.escape(place) + r"(?!\w)", req.question.casefold())
+        grounded = bool(place) and bool(re.search(r"(?<!\w)" + re.escape(place) + r"(?!\w)", req.question.casefold()))
         if grounded:
             result["placeReferenceMode"] = "explicit"
             result["missing"] = [field for field in result.get("missing", []) if field != "place"]
+        elif reference["mode"] == "explicit":
+            # Never query or answer for a different place when the current
+            # message explicitly names one but the model emits another.
+            result["placeMismatch"] = bool(place)
+            result["place"] = None
+            result["placeReferenceMode"] = "explicit"
+            result["missing"] = list(dict.fromkeys([*(result.get("missing") or []), "place"]))
         elif reference["mode"] == "ambiguous" and reference["confidence"] >= 0.65:
             result["place"] = None
             result["missing"] = list(dict.fromkeys([*(result.get("missing") or []), "place"]))
         return result
-    except Exception as exc: _unavailable(exc)
+    except HTTPException:
+        raise
+    except Exception as exc: _unavailable(exc, "assistant")
 
 @app.post("/assistant/respond")
 def respond_assistant(req: AssistantRequest):
     payload = {"question": req.question, "context": req.context, "evidence": req.evidence[-30:]}
     try:
         intent = req.context.get("intent")
+        if intent == "system_help":
+            help_doc = next((item for item in req.evidence if item.get("content")), None)
+            if help_doc is None:
+                return {"inScope": True, "intent": "system_help", "needsClarification": False,
+                        "answer": "Tài liệu hướng dẫn PlanTravel hiện chưa khả dụng.", "sources": [], "missing": ["system_help_document"]}
+            purpose = str(req.context.get("purpose") or "")
+            content = str(help_doc["content"])
+            # The guide is stored as Markdown, while the chat currently renders
+            # plain text. Turn its formatting into a warmer, readable reply.
+            content = re.sub(r"^##\s+[^\n]+\n+", "", content, count=1)
+            content = content.replace("**", "")
+            if purpose == "introduction":
+                content = ("Mình có thể giúp bạn tìm địa điểm, tạo hoặc chỉnh lịch trình, theo dõi chuyến đi "
+                           "và hướng dẫn cách dùng PlanTravel. Bạn muốn tìm hiểu phần nào trước?")
+            elif re.match(r"\s*1\.\s", content):
+                content = "Bạn có thể làm theo các bước này:\n" + content.strip()
+            return {"inScope": True, "intent": "system_help", "needsClarification": False,
+                    "answer": content, "sources": [{"stableId": help_doc["stableId"], "fields": ["content"]}],
+                    "placeIds": [], "missing": []}
         if intent == "place":
             rows = [row for row in req.evidence if row.get("name") and row.get("stableId")][:5]
+            if not rows:
+                return {"inScope": True, "intent": intent, "needsClarification": True, "answer": "Chưa tìm thấy địa điểm phù hợp có dữ liệu xác minh.", "sources": [], "placeIds": [], "missing": ["places"]}
+            question = req.question.casefold()
+            wants_rating = any(term in question for term in ("sao", "đánh giá", "rating"))
+            wants_cost = any(term in question for term in ("giá", "chi phí", "bao nhiêu tiền", "phí"))
+            wants_hours = any(term in question for term in ("mở cửa", "đóng cửa", "giờ hoạt động", "giờ mở"))
+            rendered = []
+            for row in rows:
+                details = [row["name"]]
+                if wants_rating: details.append(f"đánh giá {row['rating']} sao" if row.get("rating") is not None else "chưa có dữ liệu đánh giá")
+                if wants_cost: details.append(f"chi phí tham khảo {int(row['estimatedCost']):,}".replace(",", ".") + " VND" if row.get("estimatedCost") is not None else "chưa có dữ liệu giá")
+                if wants_hours: details.append(f"giờ mở cửa: {row['openingHours']}" if row.get("openingHours") else "chưa có dữ liệu giờ mở cửa")
+                if not (wants_rating or wants_cost or wants_hours): details.append(row.get("address") or "")
+                rendered.append(" — ".join(value for value in details if value))
+            fields = ["name"] + (["rating"] if wants_rating else []) + (["estimatedCost"] if wants_cost else []) + (["openingHours"] if wants_hours else [])
+            popularity_note = " Mức độ đông khách chưa được xác minh từ dữ liệu hiện có." if any(term in question for term in ("đông khách", "nhiều người", "phổ biến", "nổi tiếng")) else ""
+            preparation = _place_preparation_advice(req.question)
             return {"inScope": True, "intent": intent, "needsClarification": False,
-                    "answer": (("Nếu muốn tránh mưa, bạn có thể cân nhắc " if req.context.get("indoorPreferred") else "Theo dữ liệu PlanTravel: ") + "; ".join(row["name"] for row in rows) + (". Đây là gợi ý theo loại địa điểm; cần xác nhận khu vực có mái che và giờ mở cửa trước khi đi." if req.context.get("indoorPreferred") else ".")
-                               if rows else "Chưa có dữ liệu địa điểm phù hợp cho khu vực bạn hỏi."),
-                    "sources": [{"stableId": row["stableId"], "fields": ["name"]} for row in rows],
-                    "placeIds": [row["stableId"] for row in rows], "missing": [] if rows else ["places"]}
-        result = generate_json("assistant", SYSTEM_ASSISTANT_ANSWER, payload, 700)
+                    "answer": ("Nếu muốn tránh mưa, có thể cân nhắc " if req.context.get("indoorPreferred") else "Mình tìm thấy trong dữ liệu PlanTravel: ") + "; ".join(rendered) + "." + popularity_note + preparation,
+                    "sources": [{"stableId": row["stableId"], "fields": fields} for row in rows],
+                    "placeIds": [row["stableId"] for row in rows], "missing": []}
+        if intent == "weather":
+            return _verified_weather_reply(req.evidence)
+        result = generate_json("assistant", SYSTEM_ASSISTANT_ANSWER, payload, 420)
         allowed = {str(item.get("stableId") or item.get("id")) for item in req.evidence}
         sources = result.get("sources", [])
         if any(str(source.get("stableId")) not in allowed for source in sources if isinstance(source, dict)):
@@ -216,36 +332,20 @@ def respond_assistant(req: AssistantRequest):
                 result["needsClarification"] = True
                 result["sources"] = []
                 result["placeIds"] = []
-        elif intent == "weather":
-            forecasts = [item for item in req.evidence if item.get("verified") and (isinstance(item.get("summary"), dict) or isinstance(item.get("forecasts"), list))]
-            if forecasts:
-                item = forecasts[0]
-                summary = item.get("summary")
-                if isinstance(summary, dict):
-                    low, high = summary.get("minTemperatureC"), summary.get("maxTemperatureC")
-                    temperature = f"Nhiệt độ khoảng {low}–{high}°C" if low is not None and high is not None else ""
-                    conditions = ", ".join(str(value) for value in (summary.get("conditions") or [])[:2])
-                    rain = f"Lượng mưa cao nhất khoảng {summary.get('maxRainMm3h')} mm/3 giờ" if summary.get("maxRainMm3h") is not None else ""
-                    details = "; ".join(value for value in (temperature, conditions, rain) if value)
-                    result["answer"] = f"Dự báo tại {item.get('place', 'địa điểm đã hỏi')} ngày {item.get('date')}: {details or 'nguồn chưa có đủ chi tiết'} (OpenWeatherMap, cập nhật {item.get('observedAt')})."
-                    result["sources"] = [{"stableId": item["stableId"], "fields": ["summary", "observedAt"]}]
-                else:
-                    result["answer"] = "Nguồn thời tiết đã xác minh nhưng dữ liệu chưa có bản tóm tắt an toàn để hiển thị."
-                    result["sources"] = []
-            else:
-                result["answer"] = next((item.get("message") for item in req.evidence if item.get("message")), "Chưa có nguồn dự báo thời tiết đã xác minh cho yêu cầu này.")
-                result["needsClarification"] = False
+        elif intent == "account":
+            account = next((item for item in req.evidence if str(item.get("stableId", "")).startswith("account:")), None)
+            if account is None:
+                result["answer"] = "Đăng nhập để xem dữ liệu chuyến đi gắn với tài khoản của bạn."
                 result["sources"] = []
-                result["missing"] = ["verified_weather_source"]
-        elif intent == "system_help":
-            result["answer"] = "PlanTravel hỗ trợ tạo lịch trình và tìm địa điểm trong phần lập kế hoạch. Bạn muốn hướng dẫn thao tác nào?"
+                result["needsClarification"] = True
+                result["missing"] = ["authenticated_account"]
         elif intent == "out_of_scope":
             result["answer"] = "Mình chỉ hỗ trợ du lịch và cách sử dụng PlanTravel."
             result["sources"] = []
             result["placeIds"] = []
         return result
     except HTTPException: raise
-    except Exception as exc: _unavailable(exc)
+    except Exception as exc: _unavailable(exc, "assistant")
 
 @app.post("/places/rank")
 def rank_places(req: RankRequest):

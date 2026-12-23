@@ -16,7 +16,9 @@ PLACES = ["Vũng Tàu", "Đà Lạt", "Đà Nẵng", "Hà Nội", "Nha Trang", "
           "Ninh Bình", "Bình Thuận", "Long An", "Hòa Bình", "Đồng Nai", "An Giang", "Yên Bái", "Mỹ Tho",
           "Gia Lai", "Đức Trọng", "Thành phố Hồ Chí Minh", "Quảng Ninh", "Bình Dương", "Ninh Thuận"]
 FRAGMENTS = ["Ninh", "Bình", "Phú", "Long", "Hòa", "Đồng", "An", "Yên", "Mỹ", "Tân", "Đức", "Gia"]
-EXPLICIT = ["Thời tiết ở {place} ngày mai thế nào?", "Cho mình xem dự báo {place} cuối tuần này.",
+EXPLICIT = ["Thời tiết ở {place} ngày mai thế nào?", "Thời tiết {place} ngày mai.",
+            "Thời tiết {place} ngày mai thế nào?", "THời tiết {place} ngày mai.",
+            "Cho mình xem dự báo {place} cuối tuần này.",
             "Tìm địa điểm tham quan tại {place}.", "Đi {place} ba ngày thì nên ghé đâu?",
             "Ở {place} hôm nay có mưa không?", "Tôi muốn lên lịch đi {place}.",
             "Ngày mai tại {place} nhiệt độ bao nhiêu?", "Gợi ý quán ăn ngon ở {place}.",
@@ -29,6 +31,7 @@ EXPLICIT = ["Thời tiết ở {place} ngày mai thế nào?", "Cho mình xem d�
             "Cuối tuần ở {place} có gì chơi?", "Tôi sẽ đến {place}, xem giúp lịch trình.",
             "Nhiệt độ {place} hôm nay ra sao?"]
 AMBIGUOUS = ["Thời tiết tại {fragment} 3 ngày tới thế nào?", "Ngày mai ở {fragment} có mưa không?",
+             "Thời tiết tại {fragment} ngày mai thế nào?", "Thời tiết tại {fragment} ngày mai?",
              "Cho mình xem dự báo khu vực {fragment}.", "Tìm địa điểm tại {fragment} giúp mình.",
              "Đi {fragment} cuối tuần này có gì?", "Thời tiết chỗ {fragment} ra sao?",
              "Tôi muốn đi {fragment}, tư vấn giúp.", "Có điểm tham quan nào ở {fragment}?",
