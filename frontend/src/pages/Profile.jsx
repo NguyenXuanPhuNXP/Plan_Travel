@@ -4,12 +4,16 @@ import { useClearDraft, useDraft } from '../hooks/useDraft';
 import Layout from '../Components/Layout/Layout';
 import { useAuth } from '../context/AuthContext';
 import { useNotifications } from '../context/NotificationContext';
-import { motion, AnimatePresence } from 'framer-motion';
-import { Bell, LogOut, CheckCircle, LockKeyhole, Eye, EyeOff, Globe2, AtSign, Pencil, Settings } from 'lucide-react';
+import { motion } from 'framer-motion';
+import { Bell, LogOut, LockKeyhole, Eye, EyeOff, Globe2, AtSign, Pencil, Settings, Store } from 'lucide-react';
+import { toast } from '../services/toast';
 import { authService } from '../services/authService';
 import ProfileItineraries from '../Components/ProfileItineraries';
 import PlanDialog from '../Components/Layout/PlanDialog';
 import './Profile.css';
+import { BusinessProfileServices } from './BusinessServices';
+import AccountPresence from '../Components/AccountPresence';
+import { useSearchParams } from 'react-router-dom';
 
 const AVATAR_OPTIONS = [
   ['/avatars/traveler.svg', 'Khách du lịch'],
@@ -91,18 +95,19 @@ const Profile = () => {
   const [editing, setEditing] = useDraft('profile', 'editing', false);
   const clearDraft = useClearDraft('profile');
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [businessServicesOpen, setBusinessServicesOpen] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
   const [passwordForm, setPasswordForm] = useState(emptyPassword);
   const [isChangingPassword, setIsChangingPassword] = useState(false);
   const [isSavingPreference, setIsSavingPreference] = useState(false);
   const [showPasswordModal, setShowPasswordModal] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
-  const [showToast, setShowToast] = useState(false);
   const [preferenceError, setPreferenceError] = useState('');
   const [passwordError, setPasswordError] = useState('');
   const editButton = useRef(null);
   const settingsButton = useRef(null);
+  const businessServicesButton = useRef(null);
 
-  const showSuccess = () => { setShowToast(true); window.setTimeout(() => setShowToast(false), 3000); };
 
   const closeEditor = () => {
     clearDraft();
@@ -118,7 +123,7 @@ const Profile = () => {
 
   const handlePasswordChange = async (event) => {
     event.preventDefault(); setIsChangingPassword(true); setPasswordError('');
-    try { await authService.changePassword(passwordForm); returnToSettings(); showSuccess(); }
+    try { await authService.changePassword(passwordForm); returnToSettings(); toast.success(t('Đã đổi mật khẩu.', 'Password changed.')); }
     catch (err) { setPasswordError(err.response?.data?.message || err.message || t('Không thể đổi mật khẩu.', "Could not change your password.")); }
     finally { setIsChangingPassword(false); }
   };
@@ -139,6 +144,9 @@ const Profile = () => {
     } finally { setIsSavingPreference(false); }
   };
 
+  const showBusinessServices = [0, 2, 'user', 'business'].includes(user?.role);
+  const hasBusinessRole = user?.role === 'business' || user?.role === 2;
+
   return (
     <Layout>
       <div className="profile-container">
@@ -152,24 +160,48 @@ const Profile = () => {
           <aside className="profile-sidebar">
             <section className="card profile-identity" aria-labelledby="profile-identity-heading">
               <h2 id="profile-identity-heading">{t("Thông tin cá nhân", "Personal details")}</h2>
-              <div className="profile-identity-name"><img src={avatarOf(user)} alt="" onError={fallbackAvatar} /><strong>{nameOf(user) || t('Người dùng PlanTravel', "PlanTravel user")}</strong></div>
+              <div className="profile-identity-name">
+                <img src={avatarOf(user)} alt="" onError={fallbackAvatar} />
+                <div className="profile-person-label">
+                  <strong>{nameOf(user) || t('Người dùng PlanTravel', "PlanTravel user")}</strong>
+                  <AccountPresence profileId={user.id} />
+                </div>
+              </div>
               <dl>
                 <div><dt>{t("Email liên hệ", "Contact email")}</dt><dd>{user?.email || t('Chưa cập nhật', "Not set")}</dd></div>
                 <div><dt>{t("Số điện thoại", "Phone number")}</dt><dd>{user?.phone || t('Chưa cập nhật', "Not set")}</dd></div>
               </dl>
               <button ref={editButton} type="button" className="btn btn-outline" onClick={() => setEditing(true)}><Pencil size={16} aria-hidden="true" />{t(" Chỉnh sửa", " Edit")}</button>
+              {showBusinessServices && <button ref={businessServicesButton} type="button" className="btn btn-primary profile-business-link" aria-haspopup="dialog" onClick={() => setBusinessServicesOpen(true)}>
+                <Store size={17} aria-hidden="true" />
+                {hasBusinessRole ? t('Gói quyền Business', 'Business role plan') : t('Đăng ký vai trò Business', 'Apply for the Business role')}
+              </button>}
             </section>
           </aside>
           <div className="profile-main">
             <ProfileItineraries key={user.id} profileId={user.id} manage canUsePlanner={user.role === 'user'} />
           </div>
         </div>
+        {showBusinessServices && (businessServicesOpen || searchParams.get('business-role') === '1') && <PlanDialog
+          title={t('Gói quyền Business', 'Business role plan')}
+          className="business-services-dialog"
+          onClose={() => {
+            setBusinessServicesOpen(false);
+            if (searchParams.has('business-role')) setSearchParams(current => {
+              const next = new URLSearchParams(current);
+              next.delete('business-role');
+              return next;
+            }, { replace: true });
+            requestAnimationFrame(() => businessServicesButton.current?.focus());
+          }}
+        >
+          <BusinessProfileServices key={user.id} hasBusinessRole={hasBusinessRole} />
+        </PlanDialog>}
         {editing && <EditProfileDialog key={user.id} user={user} onClose={closeEditor} onSave={async draft => {
           await updateProfile(draft);
           closeEditor();
-          showSuccess();
+          toast.success(t('Đã lưu thay đổi hồ sơ.', 'Profile changes saved.'));
         }} />}
-        <AnimatePresence>{showToast && <motion.div initial={{ opacity: 0, y: 40 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 40 }} className="profile-toast"><CheckCircle size={20} />{t(" Đã lưu thay đổi thành công.", " Changes saved.")}</motion.div>}</AnimatePresence>
         {settingsOpen && <PlanDialog title={showPasswordModal ? t('Đổi mật khẩu', "Change password") : t('Cài đặt tài khoản', "Account settings")}
           busy={isChangingPassword || isSavingPreference}
           onBack={showPasswordModal && !isChangingPassword ? returnToSettings : undefined}

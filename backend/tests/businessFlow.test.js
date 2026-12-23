@@ -28,11 +28,40 @@ test('Business application, approval, per-place rights, GPS visit and verified r
       users.push(await prisma.users.create({ data: { full_name: name, email: `${name.toLowerCase()}-${suffix}@example.com`, role, is_active: true } }));
     }
     const [owner, outsider, admin] = users.map(generateAccessToken);
+    const outsiderRolePath = `/admin/business/role-requests/${users[1].id}/decision`;
+    assert.equal((await request('POST', '/business/role/cancel', owner)).status, 404);
+    assert.deepEqual((await request('POST', '/business/role', outsider, { plan: 'basic' })).data.plan, { id: 'basic', priceVnd: 0 });
+    const cancellation = await request('POST', '/business/role/cancel', outsider);
+    assert.equal(cancellation.data.status, 'cancelled');
+    assert.equal((await request('POST', '/business/role/cancel', outsider)).status, 200);
+    assert.equal((await request('POST', outsiderRolePath, admin, { action: 'approve', plan: 'basic' })).status, 409);
+    assert.equal((await request('GET', '/business/role', outsider)).data.canRegister, false);
+    assert.equal((await request('POST', '/business/role', outsider, { plan: 'basic' })).data.status, 'pending');
+    assert.equal((await request('POST', outsiderRolePath, admin, { action: 'reject', plan: 'basic', reason: 'Cần kiểm tra lại' })).data.status, 'rejected');
+    assert.equal((await request('GET', '/business/role', outsider)).data.canRegister, false);
+    assert.equal((await request('POST', '/business/role', outsider, { plan: 'basic' })).data.status, 'pending');
     const profile = { kind: 'new', legalName: 'Test Travel', taxCode: '1234567890', name: `Test place ${suffix}`, address: 'Hà Nội',
       latitude: 21.028511, longitude: 105.804817, type: 'food', contact: '0900000000', representativeProof: 'Tôi là chủ hộ',
       description: 'Quán ăn', openingHours: '08:00-22:00', priceMin: 50000, priceMax: 100000, attributes: { cuisine: 'Việt', vegetarian: true, amenities: ['wifi'] } };
-    const draft = await request('POST', '/business/applications', owner, profile);
+    const accountRolePath = `/admin/business/role-requests/${users[0].id}/decision`;
+    assert.equal((await request('POST', '/business/applications', owner, profile)).status, 403);
+    assert.equal((await request('POST', '/business/role', owner, { plan: 'premium' })).status, 400);
+    const requestedRole = await request('POST', '/business/role', owner, { plan: 'advanced', priceVnd: 1 });
+    assert.deepEqual(requestedRole.data.plan, { id: 'advanced', priceVnd: 100_000 });
+    assert.equal(requestedRole.data.status, 'pending');
+    assert.equal((await request('POST', '/business/role', owner, { plan: 'advanced' })).status, 200);
+    assert.equal((await request('POST', '/business/role', owner, { plan: 'basic' })).status, 409);
+    assert.equal((await request('POST', '/business/applications', owner, profile)).status, 403);
+    assert.equal((await request('POST', accountRolePath, owner, { action: 'approve', plan: 'advanced' })).status, 403);
+    assert.equal((await request('POST', accountRolePath, admin, { action: 'approve', plan: 'basic' })).status, 409);
+    assert.equal((await request('POST', accountRolePath, admin, { action: 'approve', plan: 'advanced' })).data.status, 'approved');
+    assert.equal((await request('POST', accountRolePath, admin, { action: 'approve', plan: 'advanced' })).status, 200);
+    assert.equal((await request('POST', '/business/role/cancel', owner)).status, 409);
+    assert.equal((await request('GET', '/business/role', owner)).data.canRegister, true);
+    assert.equal(await prisma.business_managers.count({ where: { user_id: users[0].id } }), 0);
+    const draft = await request('POST', '/business/applications', owner, { ...profile, servicePlan: 'basic' });
     assert.equal(draft.status, 201, JSON.stringify(draft.data)); appId = draft.data.id;
+    assert.equal(draft.data.servicePlan, null);
     const deniedSubmit = await request('POST', `/business/applications/${appId}/submit`, owner);
     assert.equal(deniedSubmit.status, 400);
     assert.equal((await request('POST', `/business/applications/${appId}/evidence`, owner, { kind: 'legal', filename: 'fake.png', data: 'data:image/png;base64,SGVsbG8=' })).status, 400);
@@ -41,8 +70,10 @@ test('Business application, approval, per-place rights, GPS visit and verified r
       assert.equal((await request('POST', `/business/applications/${appId}/evidence`, owner, { kind, filename: `${kind}.png`, data: png })).status, 201);
     }
     const privateEvidence = await prisma.business_evidence.findFirst({ where: { application_id: BigInt(appId) } });
-    assert.equal((await fetch(`${base}/business/applications/${appId}/evidence/${privateEvidence.id}`, { headers: { Authorization: `Bearer ${generateAccessToken(users[1])}` } })).status, 404);
+    assert.equal((await fetch(`${base}/business/applications/${appId}/evidence/${privateEvidence.id}`, { headers: { Authorization: `Bearer ${generateAccessToken(users[1])}` } })).status, 403);
     assert.equal((await request('POST', `/business/applications/${appId}/submit`, owner)).status, 200);
+    assert.equal((await prisma.users.findUnique({ where: { id: users[0].id } })).role, 'business');
+    assert.equal((await request('PUT', `/business/applications/${appId}`, owner, { ...profile, servicePlan: 'basic' })).status, 409);
     assert.equal((await request('POST', `/business/applications/${appId}/submit`, owner)).status, 200);
     if (!process.env.GEMINI_API_KEY) {
       assert.equal((await request('POST', `/admin/business/applications/${appId}/analyze`, admin)).status, 503);
@@ -53,11 +84,21 @@ test('Business application, approval, per-place rights, GPS visit and verified r
     const needs = await request('POST', `/admin/business/applications/${appId}/decision`, admin, { action: 'needs_info', reason: 'Cần xác minh thêm' });
     assert.equal(needs.status, 200, JSON.stringify(needs.data));
     assert.equal((await request('POST', `/business/applications/${appId}/submit`, owner)).status, 200);
+    await prisma.users.update({ where: { id: users[0].id }, data: { role: 'user' } });
+    assert.equal((await request('POST', `/admin/business/applications/${appId}/decision`, admin, { action: 'approve' })).status, 409);
+    assert.equal((await prisma.users.findUnique({ where: { id: users[0].id } })).role, 'user');
+    await prisma.users.update({ where: { id: users[0].id }, data: { role: 'business' } });
     const approved = await request('POST', `/admin/business/applications/${appId}/decision`, admin, { action: 'approve' });
     assert.equal(approved.status, 200, JSON.stringify(approved.data)); businessId = approved.data.businessId; locationId = approved.data.locationId;
     assert.equal((await request('POST', `/admin/business/applications/${appId}/decision`, admin, { action: 'approve' })).status, 200);
     assert.equal((await prisma.business_managers.count({ where: { business_id: BigInt(businessId), user_id: users[0].id } })), 1);
     assert.equal((await prisma.users.findUnique({ where: { id: users[0].id } })).role, 'business');
+    const mine = (await request('GET', '/business/mine', owner)).data;
+    const ownerBusiness = mine.businesses.find(b => b.id === businessId);
+    assert.deepEqual(mine.activePlan, { id: 'advanced', priceVnd: 100_000 });
+    assert.equal(ownerBusiness.isActive, true);
+    const adminBusiness = (await request('GET', '/admin/business/businesses', admin)).data.find(b => b.id === businessId);
+    assert.deepEqual(adminBusiness.managers[0].rolePlan, mine.activePlan);
     assert.equal((await request('GET', '/admin/business/applications', owner)).status, 403);
     await prisma.business_application_events.createMany({ data: [
       { application_id: BigInt(appId), actor_id: users[2].id, action: 'legacy_empty_reason', reason: null },
@@ -83,6 +124,7 @@ test('Business application, approval, per-place rights, GPS visit and verified r
     for (const kind of ['legal', 'operation', 'representative']) assert.equal((await request('POST', `/business/applications/${changeId}/evidence`, owner, { kind, filename: `${kind}.png`, data: png })).status, 201);
     assert.equal((await request('POST', `/business/applications/${changeId}/submit`, owner)).status, 200);
     assert.equal((await request('POST', `/admin/business/applications/${changeId}/decision`, admin, { action: 'approve' })).status, 200);
+    assert.equal((await request('GET', '/business/role', owner)).data.activePlan.id, 'advanced');
     assert.equal((await request('GET', `/business/${businessId}`, owner)).data.name, 'Renamed after review');
     const noVisit = await request('PUT', `/business/${businessId}/reviews/999999999`, outsider, { rating: 5, content: 'Unverified' });
     assert.equal(noVisit.status, 403);
@@ -117,12 +159,16 @@ test('Business application, approval, per-place rights, GPS visit and verified r
     assert.equal(hiddenDashboard.data.stats.commentCount, 0);
     assert.equal(hiddenDashboard.data.reviews.length, 0);
     assert.equal(hiddenDashboard.data.trend.some(row => row.reviewCount > 0), false);
+    await prisma.business_role_requests.update({ where: { user_id: users[0].id }, data: { plan: 'basic' } });
+    assert.equal((await request('GET', `/business/${businessId}/report.csv`, owner)).status, 403);
+    await prisma.business_role_requests.update({ where: { user_id: users[0].id }, data: { plan: 'advanced' } });
     const csvResponse = await fetch(`${base}/business/${businessId}/report.csv`, { headers: { Authorization: `Bearer ${owner}` } });
     assert.equal(csvResponse.status, 200);
     const csv = await csvResponse.text();
     assert.equal(csv.includes('Good'), false);
     assert.match(csv, /,"1","1","1","0","0",""\r?\n/);
     assert.equal((await request('POST', `/admin/business/businesses/${businessId}/suspend`, admin, { userId: String(users[0].id), reason: 'Kiểm tra vi phạm' })).status, 200);
+    assert.equal((await request('GET', '/business/mine', owner)).data.businesses.find(b => b.id === businessId).managementStatus, 'suspended');
     assert.equal((await request('PATCH', `/business/${businessId}`, owner, { description: 'After suspension' })).status, 403);
   } finally {
     if (privateTripId) await prisma.itineraries.delete({ where: { id: privateTripId } });

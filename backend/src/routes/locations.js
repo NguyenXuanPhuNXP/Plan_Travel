@@ -14,6 +14,7 @@ router.post("/ensure", authenticate, userOnly, rateLimit({ limit: 10, windowMs: 
 router.get('/cache', (_req, res) => res.status(405).set('Allow', 'POST').json({ code: 'METHOD_NOT_ALLOWED', message: 'Dùng POST và tài khoản admin để nạp cache.' }));
 router.get("/destination-stats", asyncHandler(locationController.getDestinationStats));
 router.get("/hot", asyncHandler(locationController.getHotLocations));
+router.get("/saved", authenticate, userOnly, asyncHandler(locationController.listSavedLocations));
 router.post("/:id/save", authenticate, userOnly, asyncHandler(locationController.saveLocation));
 router.delete("/:id/save", authenticate, userOnly, asyncHandler(locationController.unsaveLocation));
 router.get("/:id", optionalAuth, asyncHandler(locationController.getLocationById));

@@ -65,6 +65,8 @@ const serializeLocation = (loc) => {
     const display = toJsonObject(rawJson.adminDisplay);
     const savedSlides = toJsonArray(display.gallerySlides);
     const gallerySlides = normalizeGallerySlides(savedSlides.length ? savedSlides : display.galleryImages, loc.name);
+    const hours = rawJson.properties?.opening_hours ?? rawJson.properties?.openingHours ??
+        rawJson.opening_hours ?? rawJson.openingHours;
     return {
         id: loc.id?.toString(),
         name: loc.name,
@@ -76,6 +78,7 @@ const serializeLocation = (loc) => {
         district: loc.district,
         region: loc.region,
         category: loc.category,
+        openingHours: typeof hours === 'string' ? hours : null,
         latitude: Number(loc.latitude),
         longitude: Number(loc.longitude),
         imageUrl: loc.image_url,
@@ -361,12 +364,36 @@ export async function getLocationById(req, res) {
     res.json(serializeLocation(loc));
 }
 
+export async function listSavedLocations(req, res) {
+    const rows = await prisma.$queryRaw`
+        SELECT l.* FROM locations l
+        JOIN (
+            SELECT location_id, MAX(observed_at) AS saved_at FROM location_rank_signals
+            WHERE signal_type = 'saves' AND subject_key = ${String(req.user.id)}
+            GROUP BY location_id
+        ) s ON s.location_id = l.id
+        ORDER BY s.saved_at DESC, l.id DESC
+    `;
+    res.json(rows.map(serializeLocation));
+}
+
 export async function saveLocation(req, res) {
     const locationId = String(req.params.id || '');
     if (!/^\d+$/.test(locationId)) throw { status: 400, message: 'Mã địa điểm không hợp lệ.' };
-    const row = await prisma.locations.findUnique({ where: { id: BigInt(locationId) }, select: { id: true } });
-    if (!row) throw { status: 404, message: 'Không tìm thấy địa điểm.' };
-    await recordSignal({ locationId, signal: 'saves', subjectKey: String(req.user.id) });
+    const id = BigInt(locationId);
+    const subject = String(req.user.id);
+    await prisma.$transaction(async tx => {
+        const rows = await tx.$queryRaw`SELECT id FROM locations WHERE id = ${id} FOR UPDATE`;
+        if (!rows.length) throw { status: 404, message: 'Không tìm thấy địa điểm.' };
+        await tx.$executeRaw`
+            INSERT INTO location_rank_signals (location_id, signal_type, subject_key)
+            SELECT ${id}, 'saves', ${subject}
+            WHERE NOT EXISTS (
+                SELECT 1 FROM location_rank_signals
+                WHERE location_id = ${id} AND signal_type = 'saves' AND subject_key = ${subject}
+            )
+        `;
+    }, { isolationLevel: 'ReadCommitted' });
     res.status(201).json({ saved: true, locationId });
 }
 

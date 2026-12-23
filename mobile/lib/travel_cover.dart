@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 
 import 'web_destinations.dart';
 
-const travelInk = Color(0xff293c32);
-const travelLime = Color(0xffd4dfcc);
+const travelInk = Color(0xff123834);
+const travelLime = Color(0xffdeebe1);
 
 String? destinationCover(String? destination) {
   final name = normalizeDestination(destination ?? '');
@@ -32,7 +32,7 @@ class TravelCover extends StatelessWidget {
     required this.minHeight,
     required this.child,
     this.onTap,
-    this.radius = const BorderRadius.all(Radius.circular(24)),
+    this.radius = const BorderRadius.all(Radius.circular(20)),
   });
 
   @override
@@ -41,14 +41,7 @@ class TravelCover extends StatelessWidget {
       color: travelInk,
       image: image == null
           ? null
-          : DecorationImage(
-              image: AssetImage(image!),
-              fit: BoxFit.cover,
-              colorFilter: const ColorFilter.mode(
-                Color(0x550c222a),
-                BlendMode.darken,
-              ),
-            ),
+          : DecorationImage(image: AssetImage(image!), fit: BoxFit.cover),
     );
     return Material(
       color: travelInk,
@@ -61,7 +54,7 @@ class TravelCover extends StatelessWidget {
           child: Container(
             alignment: Alignment.bottomLeft,
             constraints: BoxConstraints(minHeight: minHeight),
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.all(15),
             decoration: image == null
                 ? null
                 : const BoxDecoration(
@@ -70,9 +63,9 @@ class TravelCover extends StatelessWidget {
                       end: Alignment.bottomCenter,
                       stops: [0, .38, 1],
                       colors: [
-                        Color(0x110c222a),
-                        Color(0x660c222a),
-                        Color(0xf3122831),
+                        Color(0x080c222a),
+                        Color(0x330c222a),
+                        Color(0xe610312d),
                       ],
                     ),
                   ),

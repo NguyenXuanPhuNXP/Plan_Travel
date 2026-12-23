@@ -2,9 +2,9 @@
 
 Flutter companion app for personal trip execution and opt-in group location sharing. Android 8.0/API 26 or newer. Uses the same Express API and accounts as the web app.
 
-The initial mobile design uses Android Material controls and follows the system light or dark theme. The trip list puts an active trip first. Within a trip, the next stop stands out from the other stops, and the group map stays one tap away.
+The mobile design uses bundled Be Vietnam Pro and follows the system light or dark theme. Trips opens the active trip first and lets you switch between days and open the execution screen or group map.
 
-The home has Home, Explore, Trips, Feed and Profile tabs. The production entry point uses the Express API for location search, AI planning, community posts, business listings and applications, account settings, notifications, and chat. The Explore recommendations use curated destination content and open the prefilled plan editor. Run `flutter run -t tool/design_preview.dart` for the isolated visual sample or `flutter run --dart-define-from-file=.env` for the connected app.
+The home has Explore, Trips, Feed and Profile tabs. The production entry point uses the Express API for place search, bookmarks, adding a place to a trip day, weather, AI planning, community, business, account settings, notifications, and chat. Explore uses the configured map tiles and includes curated destination guides. Run `flutter run -t tool/design_preview.dart` for the isolated visual sample with mocked API responses, or `flutter run --dart-define-from-file=.env` for the connected app.
 
 ## Run
 

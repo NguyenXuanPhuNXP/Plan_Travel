@@ -42,6 +42,7 @@ class BusinessFeature extends StatefulWidget {
 
 class _BusinessFeatureState extends State<BusinessFeature> with FeatureRequest {
   List<Json>? items;
+  bool canRegisterBusiness = false;
   String? type;
   String query = '';
   @override
@@ -52,6 +53,12 @@ class _BusinessFeatureState extends State<BusinessFeature> with FeatureRequest {
 
   Future<void> load() => run(() async {
     items = records(await widget.api.request('GET', '/business'));
+    canRegisterBusiness = false;
+    if (widget.api.signedIn) {
+      final account = await widget.api.request('GET', '/auth/me');
+      final role = account is Map ? account['role'] : null;
+      canRegisterBusiness = role == 2 || role == 'business';
+    }
   });
 
   @override
@@ -112,18 +119,23 @@ class _BusinessFeatureState extends State<BusinessFeature> with FeatureRequest {
               ),
             ),
           ),
-        OutlinedButton(
-          onPressed: () => Navigator.push<void>(
-            context,
-            MaterialPageRoute(
-              builder: (_) => Scaffold(
-                appBar: AppBar(title: const Text('Đăng ký Business')),
-                body: RegistrationFeature(widget.api),
+        if (canRegisterBusiness)
+          OutlinedButton(
+            onPressed: () => Navigator.push<void>(
+              context,
+              MaterialPageRoute(
+                builder: (_) => Scaffold(
+                  appBar: AppBar(title: const Text('Đăng ký doanh nghiệp')),
+                  body: RegistrationFeature(widget.api),
+                ),
               ),
             ),
+            child: const Text('Đăng ký doanh nghiệp'),
           ),
-          child: const Text('Đăng ký Business'),
-        ),
+        if (widget.api.signedIn && !canRegisterBusiness && !busy)
+          const Text(
+            'Đăng ký vai trò Business trong hồ sơ trên web trước khi nộp hồ sơ doanh nghiệp.',
+          ),
       ],
     );
   }
@@ -281,6 +293,7 @@ class _RegistrationFeatureState extends State<RegistrationFeature>
   Json? application;
   List<Json>? previous;
   bool creating = false;
+  bool? canRegister;
   bool get editable => ['draft', 'needs_info'].contains(application?['status']);
   String get path => "/business/applications/${application!['id']}";
 
@@ -300,6 +313,7 @@ class _RegistrationFeatureState extends State<RegistrationFeature>
 
   Future<void> fetch() async {
     final result = await widget.api.request('GET', '/business/mine') as Json;
+    canRegister = result['activePlan'] != null;
     previous = records(result['applications']);
     final id = application?['id'];
     if (id != null) {
@@ -398,7 +412,11 @@ class _RegistrationFeatureState extends State<RegistrationFeature>
       busy: busy,
       error: error,
       children: [
-        if (application == null && !creating) ...[
+        if (canRegister == false)
+          const Text(
+            'Đăng ký vai trò Business trong hồ sơ trên web trước khi nộp hồ sơ doanh nghiệp.',
+          )
+        else if (canRegister == true && application == null && !creating) ...[
           if (previous?.isEmpty == true) const Text('Bạn chưa có hồ sơ.'),
           for (final item in previous ?? <Json>[])
             ListTile(
@@ -410,7 +428,7 @@ class _RegistrationFeatureState extends State<RegistrationFeature>
             onPressed: busy ? null : () => edit(null),
             child: const Text('Tạo hồ sơ cơ sở'),
           ),
-        ] else ...[
+        ] else if (canRegister == true) ...[
           TextButton(
             onPressed: busy
                 ? null

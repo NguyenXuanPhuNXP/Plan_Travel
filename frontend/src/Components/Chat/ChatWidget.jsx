@@ -13,6 +13,7 @@ import PlanDialog from '../Layout/PlanDialog';
 import StartLocationPicker from '../Layout/StartLocationPicker';
 import { assistantService, ASSISTANT_PROMPTS, createAssistantRequestId } from '../../services/assistantService';
 import { itineraryService } from '../../services/itineraryService';
+import { toast } from '../../services/toast';
 import { locationService } from '../../services/locationService';
 import './ChatWidget.css';
 import './TravelAssistant.css';
@@ -574,6 +575,7 @@ const ChatWidget = () => {
     try {
       await itineraryService.addItem(addTripId, { locationId: addPlace.id, day: addDate ? Number(addDate) : undefined, assistantSuggestion: true });
       setAddStatus(PLACE_ADDED);
+      toast.success(t('Đã thêm vào lịch trình.', 'Added to your itinerary.'));
     } catch (error) {
       setAddStatus(error.response?.data?.message || t('Lưu thất bại. Bạn có thể thử lại.', "Could not save. Try again."));
     }
@@ -758,7 +760,7 @@ const ChatWidget = () => {
               {Array.from({ length: addDayCount }, (_, index) => <option key={index + 1} value={index + 1}>{t("Ngày ", "Day ")}{index + 1}</option>)}
             </select>
           </label>
-          {addStatus && <p role="status">{addStatus === SAVING_PLACE ? t('Đang lưu…', 'Saving…') : addStatus === PLACE_ADDED ? t('Đã thêm vào lịch trình.', 'Added to your itinerary.') : addStatus}</p>}
+          {addStatus && addStatus !== PLACE_ADDED && <p role="status">{addStatus === SAVING_PLACE ? t('Đang lưu…', 'Saving…') : addStatus}</p>}
           <div className="assistant-add-actions"><button type="button" className="btn btn-secondary" onClick={closeAddPlace}>{t("Huỷ", "Cancel")}</button><button type="submit" className="btn btn-primary" disabled={!addTripId || !addDate || addStatus === SAVING_PLACE}>{t("Xác nhận thêm", "Confirm and add")}</button></div>
           {addStatus === PLACE_ADDED && <a className="assistant-open-trip" href={`/trip/${addTripId}`}>{t("Mở lịch trình đã cập nhật", "Open updated itinerary")}</a>}
         </form>

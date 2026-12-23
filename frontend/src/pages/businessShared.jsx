@@ -10,6 +10,7 @@ export const errorText = error => error.response?.data?.message || error.message
 export function useBusinessSelection({ loadDashboard = false, from, to } = {}) {
   const [params, setParams] = useSearchParams();
   const [businesses, setBusinesses] = useState([]);
+  const [activePlan, setActivePlan] = useState(null);
   const [businessId, setBusinessId] = useState(params.get('businessId') || '');
   const [dashboard, setDashboard] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -23,6 +24,7 @@ export function useBusinessSelection({ loadDashboard = false, from, to } = {}) {
       if (!active) return;
       const list = data.businesses || [];
       setBusinesses(list);
+      setActivePlan(data.activePlan ?? null);
       const requested = params.get('businessId');
       const valid = list.some(item => String(item.id) === String(requested));
       const next = valid ? String(requested) : (list[0] ? String(list[0].id) : '');
@@ -52,7 +54,7 @@ export function useBusinessSelection({ loadDashboard = false, from, to } = {}) {
     setAttempt(value => value + 1);
   };
   const selected = useMemo(() => businesses.find(item => String(item.id) === String(businessId)) || null, [businesses, businessId]);
-  return { businesses, businessId, selected, dashboard, loading, error, setError, retry, selectBusiness };
+  return { businesses, businessId, selected, activePlan, dashboard, loading, error, setError, retry, selectBusiness };
 }
 
 export function BusinessHeader({ title, description, businesses, businessId, onBusinessChange, actions }) {

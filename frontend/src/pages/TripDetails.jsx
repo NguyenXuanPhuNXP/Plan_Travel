@@ -1,3 +1,4 @@
+import { toast } from '../services/toast';
 import { usePreferences } from '../context/PreferencesContext';
 import React, { useState, useEffect, useRef } from 'react';
 import Layout from '../Components/Layout/Layout';
@@ -51,7 +52,6 @@ import { format, differenceInCalendarDays, addDays } from 'date-fns';
 import { sharingService } from '../services/sharingService';
 import { friendService } from '../services/friendService';
 import { useAuth } from '../context/AuthContext';
-import { useNotifications } from '../context/NotificationContext';
 import './TripDetails.css';
 import './TripWorkspace.css';
 import { tripStatusLabel } from '../utils/tripStatus';
@@ -84,7 +84,6 @@ const TripDetails = () => {
   const { getTripById, fetchTrips } = useTrips();
   const [statusSaving, setStatusSaving] = useState(false);
   const { user } = useAuth();
-  const { pushNotification } = useNotifications();
   const { location: _currentPos, error: geoError, loading: geoLoading, getLocation } = useGeolocation();
 
   const contextTrip = getTripById(id);
@@ -146,7 +145,6 @@ const TripDetails = () => {
   const [groupLoading, setGroupLoading] = useState(false);
   const [friendsList, setFriendsList] = useState([]);
   const [loadingFriends, setLoadingFriends] = useState(false);
-  const [toast, setToast] = useState('');
   const isEditingInfo = false;
   const [editingLocations, setEditingLocations] = useState([]);
 
@@ -471,9 +469,9 @@ const TripDetails = () => {
     setStatusSaving(true);
     try {
       const updated = await editorRef.current?.saveStatus(status);
-      if (!updated) setToast(t('Chưa đổi được trạng thái. Hãy kiểm tra thông báo trong phần chỉnh sửa.', "Could not change the status. Check the itinerary editor for details."));
+      if (!updated) toast.error(t('Chưa đổi được trạng thái. Hãy kiểm tra thông báo trong phần chỉnh sửa.', "Could not change the status. Check the itinerary editor for details."));
       return updated;
-    } catch (error) { setToast(error.message); return null; }
+    } catch (error) { toast.error(error.message); return null; }
     finally { setStatusSaving(false); }
   };
 
@@ -481,7 +479,7 @@ const TripDetails = () => {
     if (completionResult && completionResult.success) {
       if (!await changeStatus('completed')) return;
       setIsConfirming(false);
-      pushNotification(t('Chúc mừng bạn đã hoàn thành chuyến đi!', "You completed your trip!"), 'success');
+      toast.success(t('Bạn đã hoàn thành chuyến đi!', "You completed your trip!"));
     }
   };
 
@@ -514,26 +512,22 @@ const TripDetails = () => {
     try {
       const res = await sharingService.createGroupInvite(trip.id, 'view');
       setInviteLink(res.inviteUrl);
-      setToast(t('Đã tạo link mời vào nhóm!', "Invitation link created."));
-      setTimeout(() => setToast(''), 2500);
+      toast.success(t('Đã tạo link mời vào nhóm!', "Invitation link created."));
     } catch (e) {
       console.error(e);
-      setToast(t('Không thể tạo link mời.', "Could not create an invitation link."));
-      setTimeout(() => setToast(''), 2500);
+      toast.error(t('Không thể tạo link mời.', "Could not create an invitation link."));
     }
   };
 
   const handleInviteFriend = async (friend) => {
     try {
       await sharingService.inviteFriendToGroup(trip.id, friend.id, 'edit');
-      setToast(t(`Đã thêm ${friend.name} vào nhóm!`, `Added ${friend.name} to the group.`));
+      toast.success(t(`Đã thêm ${friend.name} vào nhóm!`, `Added ${friend.name} to the group.`));
       const data = await sharingService.getTripGroup(trip.id);
       setGroupMembers(data);
-      setTimeout(() => setToast(''), 2500);
     } catch (e) {
       console.error(e);
-      setToast(t('Thêm bạn bè thất bại.', "Could not add this friend."));
-      setTimeout(() => setToast(''), 2500);
+      toast.error(t('Thêm bạn bè thất bại.', "Could not add this friend."));
     }
   };
 
@@ -549,11 +543,9 @@ const TripDetails = () => {
           )
         };
       });
-      setToast(t('Đã cập nhật quyền thành viên.', "Member permissions updated."));
-      setTimeout(() => setToast(''), 2000);
+      toast.success(t('Đã cập nhật quyền thành viên.', "Member permissions updated."));
     } catch (_e) {
-      setToast(t('Không thể cập nhật quyền.', "Could not update permissions."));
-      setTimeout(() => setToast(''), 2000);
+      toast.error(t('Không thể cập nhật quyền.', "Could not update permissions."));
     }
   };
 
@@ -567,11 +559,9 @@ const TripDetails = () => {
           members: (prev.members || []).filter((m) => m.userId !== targetUserId)
         };
       });
-      setToast(t('Đã xóa thành viên khỏi nhóm.', "Member removed from the group."));
-      setTimeout(() => setToast(''), 2000);
+      toast.success(t('Đã xóa thành viên khỏi nhóm.', "Member removed from the group."));
     } catch (_e) {
-      setToast(t('Không thể xóa thành viên.', "Could not remove the member."));
-      setTimeout(() => setToast(''), 2000);
+      toast.error(t('Không thể xóa thành viên.', "Could not remove the member."));
     }
   };
 
@@ -593,8 +583,7 @@ const TripDetails = () => {
 
   const handleSaveTimeline = async () => {
     if (!canEditTrip) {
-      setToast(t('Bạn chỉ có quyền xem kế hoạch này.', "You have view-only access to this itinerary."));
-      setTimeout(() => setToast(''), 2200);
+      toast.info(t('Bạn chỉ có quyền xem kế hoạch này.', "You have view-only access to this itinerary."));
       return;
     }
     try {
@@ -616,12 +605,10 @@ const TripDetails = () => {
       }
 
       await fetchTrips();
-      setToast(t('Đã cập nhật lịch trình chi tiết.', "Itinerary updated."));
-      setTimeout(() => setToast(''), 2200);
+      toast.success(t('Đã cập nhật lịch trình chi tiết.', "Itinerary updated."));
     } catch (error) {
       console.error(error);
-      setToast(t('Không thể lưu lịch trình. Vui lòng thử lại.', "Could not save the itinerary. Try again."));
-      setTimeout(() => setToast(''), 2500);
+      toast.error(t('Không thể lưu lịch trình. Vui lòng thử lại.', "Could not save the itinerary. Try again."));
     }
   };
 
@@ -662,11 +649,6 @@ const TripDetails = () => {
   return (
     <Layout className="trip-workspace-layout">
       <div className="trip-details-container trip-workspace">
-        {toast && (
-          <div className="card" style={{ position: 'fixed', right: 20, top: 90, zIndex: 3000, padding: '0.75rem 1rem' }}>
-            {toast}
-          </div>
-        )}
         {/* Header Navigation */}
         <div className="trip-details-header">
           <Link to="/history" className="trip-details-header-link"><ArrowLeft size={14} />{t(" Lịch sử chuyến đi", " Trip history")}</Link>
@@ -733,7 +715,7 @@ const TripDetails = () => {
             </div>
 
             <details className="trip-workspace-actions"><summary>{t("Quản lý chuyến đi ", "Manage trip ")}<ChevronRight size={14} /></summary><div className="trip-details-hero-actions">
-              {isTripOwner && <Link to={`/community?share=${trip.id}`} className="btn btn-outline trip-details-glass-btn"><MessageCircle size={16} />{t(" Chia sẻ kế hoạch lên bản tin", " Share itinerary in the trip feed")}</Link>}
+              {isTripOwner && <Link to={`/community?sharePlan=${trip.id}`} className="btn btn-outline trip-details-glass-btn"><MessageCircle size={16} />{t("Chia sẻ kế hoạch lên diễn đàn", "Share itinerary in the forum")}</Link>}
               {canEditTrip && (
                 <button
                   type="button"

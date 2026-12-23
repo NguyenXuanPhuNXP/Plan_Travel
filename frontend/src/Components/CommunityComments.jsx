@@ -4,6 +4,7 @@ import { Ellipsis, Flag, ImagePlus, Pencil, ThumbsUp, Trash2 } from 'lucide-reac
 import { Link, useLocation } from 'react-router-dom';
 import { communityImageUrl, communityService } from '../services/communityService';
 import { prepareTripPhotos } from '../utils/tripPhotos';
+import { toast } from '../services/toast';
 import { useClearDraft, useDraft } from '../hooks/useDraft';
 
 const date = value => new Date(value).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
@@ -112,7 +113,6 @@ export default function CommunityComments({ post, user, onUpdate }) {
   const [active, setActive] = useDraft(`community:comments:${post.id}`, 'active', null);
   const [busy, setBusy] = useDraft(`community:comments:${post.id}`, 'busy', false);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
   const viewer = user ? String(user.id) : null;
   const { id } = post;
 
@@ -139,7 +139,6 @@ export default function CommunityComments({ post, user, onUpdate }) {
   async function run(task, form = false) {
     setBusy(true);
     setError('');
-    setNotice('');
     try { await task(); }
     catch (err) {
       if (form) throw err;
@@ -154,7 +153,7 @@ export default function CommunityComments({ post, user, onUpdate }) {
       if (form.type === 'report') {
         await communityService.reportComment(id, item.id, input.content);
         changeComment(rootId, item.id, current => ({ ...current, reported: true }));
-        setNotice(t('Đã gửi báo cáo bình luận.', "Comment reported."));
+        toast.success(t('Đã gửi báo cáo bình luận.', "Comment reported."));
       } else if (form.type === 'edit') {
         const next = await communityService.editComment(id, item.id, input);
         changeComment(rootId, item.id, current => ({ ...current, ...next }));
@@ -186,7 +185,6 @@ export default function CommunityComments({ post, user, onUpdate }) {
       const next = await communityService.comment(id, input);
       changeComments(current => [{ ...next.comment, replies: [] }, ...current], next.commentCount);
     }, true)} /> : <p><Link to="/login" state={{ from: location.pathname + location.search }}>{t("Đăng nhập", "Sign in")}</Link>{t(" để tham gia bình luận.", " to join the conversation.")}</p>}
-    {notice && <p role="status">{notice}</p>}
     {error && <p role="alert" className="community-error">{error}</p>}
     {!post.comments.length && <p>{t("Chưa có bình luận.", "No comments yet.")}</p>}
     {post.comments.map(root => renderComment(root, root.id, (root.replies || []).map(reply => renderComment(reply, root.id))))}

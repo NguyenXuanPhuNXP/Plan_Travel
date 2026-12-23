@@ -367,55 +367,70 @@ export async function deleteItinerary(itineraryId, userId) {
  * Thêm item vào itinerary
  */
 export async function addItem(itineraryId, userId, data) {
-    const canEdit = await checkEditPermission(itineraryId, userId);
-    if (!canEdit) throw { status: 403, message: "Bạn không có quyền chỉnh sửa." };
+    const planId = toBigIntId(itineraryId);
+    if (!planId) throw { status: 403, message: "Bạn không có quyền chỉnh sửa." };
 
-    // Assistant retries/double clicks are idempotent. Normal manual planning can
-    // still add the same location more than once when the user intends a repeat visit.
     const requestedLocationId = toBigIntId(data.locationId);
-    if (data.assistantSuggestion && requestedLocationId) {
-        const existing = await prisma.itinerary_items.findFirst({
-            where: { itinerary_id: BigInt(itineraryId), location_id: requestedLocationId },
-            include: { locations: true },
-            orderBy: { id: 'asc' }
+    const confirmed = data.confirmedPlace === true;
+    const day = Number(data.day);
+    const { item, created } = await prisma.$transaction(async tx => {
+        await tx.$queryRaw`SELECT id FROM itineraries WHERE id = ${planId} FOR UPDATE`;
+        const plan = await tx.itineraries.findUnique({
+            where: { id: planId },
+            select: {
+                user_id: true, total_days: true,
+                collaborators: { where: { user_id: BigInt(userId), permission: 'edit' }, select: { user_id: true } },
+            },
         });
-        if (existing) return serializeItem(existing);
-    }
+        if (!plan || (plan.user_id !== BigInt(userId) && !plan.collaborators.length)) {
+            throw { status: 403, message: "Bạn không có quyền chỉnh sửa." };
+        }
+        if (confirmed && (!requestedLocationId || !Number.isInteger(day) || day < 1 || day > (plan.total_days || 1))) {
+            throw { status: 400, message: 'Hãy chọn địa điểm và ngày hợp lệ trong chuyến đi.' };
+        }
+        if ((confirmed || data.assistantSuggestion) && requestedLocationId) {
+            const matches = await tx.itinerary_items.findMany({
+                where: { itinerary_id: planId, location_id: requestedLocationId },
+                include: { locations: true },
+                orderBy: { id: 'asc' },
+            });
+            const existing = confirmed
+                ? matches.find(stop => (Number(stop.note?.match(/\[DAY:(\d+)\]/i)?.[1]) || 1) === day)
+                : matches[0];
+            if (existing) return { item: existing, created: false };
+        }
+        if (confirmed && !await tx.locations.findUnique({ where: { id: requestedLocationId }, select: { id: true } })) {
+            throw { status: 404, message: 'Không tìm thấy địa điểm.' };
+        }
+        const maxOrder = await tx.itinerary_items.aggregate({
+            where: { itinerary_id: planId },
+            _max: { sort_order: true },
+        });
+        const inserted = await tx.itinerary_items.create({
+            data: {
+                itinerary_id: BigInt(itineraryId),
+                location_id: requestedLocationId,
+                business_id: toBigIntId(data.businessId),
+                custom_name: data.customName || null,
+                sort_order: (maxOrder._max.sort_order || 0) + 1,
+                planned_start_time: data.startTime ? new Date(data.startTime) : null,
+                planned_end_time: data.endTime ? new Date(data.endTime) : null,
+                duration_minutes: toPositiveInt(data.durationMinutes),
+                travel_minutes: toPositiveInt(data.travelMinutes),
+                travel_distance_km: data.travelDistanceKm || null,
+                travel_is_estimated: Boolean(data.travelIsEstimated),
+                travel_minutes_from_previous: toPositiveInt(data.travelMinutesFromPrevious),
+                travel_distance_from_previous_km: data.travelDistanceFromPreviousKm == null || data.travelDistanceFromPreviousKm === '' ? null : Number(data.travelDistanceFromPreviousKm),
+                travel_is_estimated_from_previous: Boolean(data.travelIsEstimatedFromPrevious),
+                note: data.day == null ? (data.note || null) : formatStopNote(data.day, data.note)
+            },
+            include: { locations: true }
+        });
 
-    // Get max sort_order
-    const maxOrder = await prisma.itinerary_items.aggregate({
-        where: { itinerary_id: BigInt(itineraryId) },
-        _max: { sort_order: true }
-    });
-
-    const nextOrder = (maxOrder._max.sort_order || 0) + 1;
-
-    const item = await prisma.itinerary_items.create({
-        data: {
-            itinerary_id: BigInt(itineraryId),
-            location_id: requestedLocationId,
-            business_id: toBigIntId(data.businessId),
-            custom_name: data.customName || null,
-            sort_order: nextOrder,
-            planned_start_time: data.startTime ? new Date(data.startTime) : null,
-            planned_end_time: data.endTime ? new Date(data.endTime) : null,
-            duration_minutes: toPositiveInt(data.durationMinutes),
-            travel_minutes: toPositiveInt(data.travelMinutes),
-            travel_distance_km: data.travelDistanceKm || null,
-            travel_is_estimated: Boolean(data.travelIsEstimated),
-            travel_minutes_from_previous: toPositiveInt(data.travelMinutesFromPrevious),
-            travel_distance_from_previous_km: data.travelDistanceFromPreviousKm == null || data.travelDistanceFromPreviousKm === '' ? null : Number(data.travelDistanceFromPreviousKm),
-            travel_is_estimated_from_previous: Boolean(data.travelIsEstimatedFromPrevious),
-            note: data.day == null ? (data.note || null) : formatStopNote(data.day, data.note)
-        },
-        include: { locations: true }
-    });
-
-    // Update itinerary timestamp
-    await prisma.itineraries.update({
-        where: { id: BigInt(itineraryId) },
-        data: { updated_at: new Date() }
-    });
+        await tx.itineraries.update({ where: { id: planId }, data: { updated_at: new Date() } });
+        return { item: inserted, created: true };
+    }, { isolationLevel: 'ReadCommitted' });
+    if (!created) return serializeItem(item);
 
     await notifyItineraryParticipants(itineraryId, userId, {
         title: 'Đã thêm điểm dừng vào lịch trình',

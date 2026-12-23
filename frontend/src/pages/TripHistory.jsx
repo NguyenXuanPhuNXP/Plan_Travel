@@ -1,5 +1,6 @@
 import { usePreferences } from '../context/PreferencesContext';
-import React, { useState, useEffect } from 'react';
+import React, { useEffect } from 'react';
+import { toast } from '../services/toast';
 import { useDraft } from '../hooks/useDraft';
 import Layout from '../Components/Layout/Layout';
 import { useTrips } from '../context/TripContext';
@@ -34,11 +35,12 @@ const TripHistory = () => {
   const { user } = useAuth();
   const [activeTab, setActiveTab] = useDraft('trip:history', 'tab', 'all');
   const [searchQuery, setSearchQuery] = useDraft('trip:history', 'search', '');
-  const [actionError, setActionError] = useState('');
   const handleDelete = async id => {
     if (!window.confirm(t('Xóa kế hoạch này?', "Delete this itinerary?"))) return;
-    try { await deleteTrip(id); }
-    catch (err) { setActionError(err.response?.data?.message || t('Không thể xóa kế hoạch.', "Could not delete the itinerary.")); }
+    try {
+      await deleteTrip(id);
+      toast.success(t('Đã xóa kế hoạch.', 'Itinerary deleted.'));
+    } catch (err) { toast.error(err.response?.data?.message || t('Không thể xóa kế hoạch.', "Could not delete the itinerary.")); }
   };
 
   useEffect(() => {
@@ -83,7 +85,7 @@ const TripHistory = () => {
           </Link>
         </div>
 
-        {(error || actionError) && <p role="alert">{actionError || error}</p>}
+        {error && <p role="alert">{error}</p>}
         {/* Filters */}
         <div className="trip-history-filters">
           <div className="trip-history-search">

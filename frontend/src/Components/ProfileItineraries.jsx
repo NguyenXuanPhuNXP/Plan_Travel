@@ -5,7 +5,9 @@ import { Link } from 'react-router-dom';
 import PlanDialog from './Layout/PlanDialog';
 import CommunityPlan from './CommunityPlan';
 import ProfileVisibilityOptions from './ProfileVisibilityOptions';
+import AccountPresence from './AccountPresence';
 import { itineraryService } from '../services/itineraryService';
+import { toast } from '../services/toast';
 import { destinationImage, handleImageError } from '../utils/destinationImages';
 import '../pages/Community.css';
 
@@ -17,19 +19,17 @@ function ShareItinerary({ profileId, item, onClose }) {
   const { t } = usePreferences();
   const url = new URL(`/profile/${profileId}`, window.location.origin);
   url.searchParams.set('plan', item.id);
-  const [feedback, setFeedback] = useState('');
 
   return <PlanDialog title={t("Chia sẻ kế hoạch", "Share itinerary")} onClose={onClose}>
     <div className="profile-share-body">
       <p><strong>{item.name}</strong></p>
       <p>{item.profileVisibility === 'friend' ? t('Bạn bè đã kết nối có thể mở liên kết này khi đăng nhập.', "Friends can open this link after signing in.") : t('Mọi người có liên kết đều có thể xem lịch trình.', "Anyone with the link can view the itinerary.")}</p>
       <label>{t("Liên kết lịch trình", "Itinerary link")}<input readOnly value={url.href} onFocus={event => event.target.select()} /></label>
-      {feedback && <p role="status">{feedback}</p>}
       <button type="button" className="btn btn-primary" onClick={async () => {
         try {
           await navigator.clipboard.writeText(url.href);
-          setFeedback(t('Đã sao chép liên kết.', "Link copied."));
-        } catch { setFeedback(t('Hãy chọn và sao chép liên kết trong ô phía trên.', "Select and copy the link in the field above.")); }
+          toast.success(t('Đã sao chép liên kết.', "Link copied."));
+        } catch { toast.info(t('Hãy chọn và sao chép liên kết trong ô phía trên.', "Select and copy the link in the field above.")); }
       }}>{t("Sao chép liên kết", "Copy link")}</button>
     </div>
   </PlanDialog>;
@@ -112,7 +112,6 @@ export default function ProfileItineraries({ profileId, manage = false, canUsePl
   const [selected, setSelected] = useState(null);
   const [sharing, setSharing] = useState(null);
   const [saving, setSaving] = useState(false);
-  const [feedback, setFeedback] = useState(null);
 
   useEffect(() => {
     let active = true;
@@ -125,13 +124,12 @@ export default function ProfileItineraries({ profileId, manage = false, canUsePl
   async function changeVisibility(plan, value) {
     if (saving || plan.profileVisibility === value) return;
     setSaving(true);
-    setFeedback(null);
     try {
       const { profileVisibility } = await itineraryService.setProfileVisibility(plan.id, value);
       setResult(current => ({ ...current, plans: current.plans.map(item => item.id === plan.id ? { ...item, profileVisibility } : item) }));
-      setFeedback({ message: t('Đã cập nhật quyền xem trên hồ sơ.', "Profile visibility updated.") });
+      toast.success(t('Đã cập nhật quyền xem trên hồ sơ.', "Profile visibility updated."));
     } catch (error) {
-      setFeedback({ error: errorText(error, t('Không thể cập nhật quyền xem. Hãy thử lại.', "Could not update profile visibility. Try again.")) });
+      toast.error(errorText(error, t('Không thể cập nhật quyền xem. Hãy thử lại.', "Could not update profile visibility. Try again.")));
     } finally { setSaving(false); }
   }
 
@@ -142,7 +140,10 @@ export default function ProfileItineraries({ profileId, manage = false, canUsePl
     {!manage && result?.profile && <header className="profile-itinerary-person">
       <img src={result.profile.avatarUrl || '/avatars/traveler.svg'} alt="" referrerPolicy="no-referrer"
         onError={event => { if (!event.currentTarget.src.endsWith('/avatars/traveler.svg')) event.currentTarget.src = '/avatars/traveler.svg'; }} />
-      <h1>{result.profile.name}</h1>
+      <div className="profile-person-label">
+        <h1>{result.profile.name}</h1>
+        <AccountPresence profileId={profileId} />
+      </div>
     </header>}
     <section className="profile-itineraries" aria-labelledby="profile-itineraries-heading">
       <header className="profile-itinerary-heading">
@@ -163,8 +164,6 @@ export default function ProfileItineraries({ profileId, manage = false, canUsePl
             onView={() => setSelected(item)} onShare={() => setSharing(item)} onVisibility={value => changeVisibility(item, value)} />)}
         </ul>
       </>}
-      {feedback?.message && <p role="status" className="profile-itinerary-meta">{feedback.message}</p>}
-      {feedback?.error && <p role="alert" className="profile-error">{feedback.error}</p>}
     </section>
     {activePlan && <ItineraryPreview key={activePlan.id} profileId={profileId} item={activePlan} canOpenTrip={manage && canUsePlanner}
       onClose={() => { if (selected) setSelected(null); else onCloseLinkedPlan?.(); }} />}

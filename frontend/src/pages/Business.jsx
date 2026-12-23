@@ -1,3 +1,4 @@
+import { toast } from '../services/toast';
 import React, { useEffect, useState } from 'react';
 import Layout from '../Components/Layout/Layout';
 import api from '../services/apiClient';
@@ -25,7 +26,6 @@ export default function Business() {
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [edit, setEdit] = useState({});
   const [dirty, setDirty] = useState(false);
@@ -52,7 +52,7 @@ export default function Business() {
       .then(({ data }) => { setDashboard(data); setEdit({ description: data.business.description || '', openingHours: data.business.openingHours || '', imageUrl: data.business.imageUrl || '', gallery: (data.business.gallery || []).join('\n'), priceMin: data.business.priceMin ?? '', priceMax: data.business.priceMax ?? '', attributes: data.business.attributes || {} }); })
       .catch(e => setError(errorText(e)));
   }, [selected, from, to]);
-  const run = async fn => { setBusy(true); setError(''); setMessage(''); try { await fn(); await load(); } catch (e) { setError(errorText(e)); } finally { setBusy(false); } };
+  const run = async fn => { setBusy(true); setError(''); try { await fn(); await load(); } catch (e) { toast.error(errorText(e)); } finally { setBusy(false); } };
   const search = async () => {
     if (query.trim().length < 2) return setError('Nhập ít nhất 2 ký tự để tìm địa điểm.');
     await run(async () => { const { data } = await api.get('/locations', { params: { region: query.trim(), limit: 30 } }); setPlaces(data); });
@@ -62,7 +62,7 @@ export default function Business() {
     const { data } = application?.status === 'draft' || application?.status === 'needs_info'
       ? await api.put(`/business/applications/${application.id}`, body)
       : await api.post('/business/applications', body);
-    setApplication(data); setDirty(false); setMessage('Đã lưu bản nháp. Tải đủ ba loại bằng chứng rồi gửi xét duyệt.');
+    setApplication(data); setDirty(false); toast.success('Đã lưu bản nháp. Tải đủ ba loại bằng chứng rồi gửi xét duyệt.');
   });
   const upload = () => run(async () => {
     if (!application) throw new Error('Hãy lưu bản nháp trước khi tải bằng chứng.');
@@ -73,20 +73,20 @@ export default function Business() {
     }
     const { data } = await api.get('/business/mine');
     setApplication(data.applications.find(a => a.id === application.id));
-    setFiles({}); setMessage('Đã tải bằng chứng.');
+    setFiles({}); toast.success('Đã tải bằng chứng.');
   });
-  const submit = () => run(async () => { await api.post(`/business/applications/${application.id}/submit`); setApplication(null); setForm(empty); setMessage('Hồ sơ đã gửi. Theo dõi trạng thái bên dưới.'); });
-  const savePublic = () => run(async () => { await api.patch(`/business/${selected}`, { ...edit, gallery: edit.gallery.split('\n').map(x => x.trim()).filter(Boolean) }); const { data } = await api.get(`/business/${selected}/dashboard`); setDashboard(data); setMessage('Đã cập nhật hồ sơ công khai và lưu lịch sử chỉnh sửa.'); });
+  const submit = () => run(async () => { await api.post(`/business/applications/${application.id}/submit`); setApplication(null); setForm(empty); toast.success('Hồ sơ đã gửi. Theo dõi trạng thái bên dưới.'); });
+  const savePublic = () => run(async () => { await api.patch(`/business/${selected}`, { ...edit, gallery: edit.gallery.split('\n').map(x => x.trim()).filter(Boolean) }); const { data } = await api.get(`/business/${selected}/dashboard`); setDashboard(data); toast.success('Đã cập nhật hồ sơ công khai và lưu lịch sử chỉnh sửa.'); });
   const editAttribute = (name, value) => setEdit(old => ({ ...old, attributes: { ...old.attributes, [name]: value } }));
   const reply = (reviewId) => run(async () => { const content = window.prompt('Phản hồi công khai của cơ sở:'); if (!content) return; await api.put(`/business/${selected}/reviews/${reviewId}/reply`, { content }); const { data } = await api.get(`/business/${selected}/dashboard`); setDashboard(data); });
-  const report = (reviewId) => run(async () => { const reason = window.prompt('Lý do báo cáo đánh giá:'); if (!reason) return; await api.post(`/business/${selected}/reviews/${reviewId}/report`, { reason }); setMessage('Đã gửi báo cáo cho admin.'); });
+  const report = (reviewId) => run(async () => { const reason = window.prompt('Lý do báo cáo đánh giá:'); if (!reason) return; await api.post(`/business/${selected}/reviews/${reviewId}/report`, { reason }); toast.success('Đã gửi báo cáo cho admin.'); });
   const downloadReport = async () => {
     const response = await api.get(`/business/${selected}/report.csv`, { params: { from: from || undefined, to: to || undefined }, responseType: 'blob' });
     const url = URL.createObjectURL(response.data); const anchor = document.createElement('a'); anchor.href = url; anchor.download = `business-${selected}-report.csv`; anchor.click(); URL.revokeObjectURL(url);
   };
   return <Layout><main className="business-page">{dashboard && <section className="business-section"><h2>Thuộc tính đang công bố</h2><AttributeEditor type={dashboard.business.type} attributes={edit.attributes} onChange={editAttribute} /><button type="button" onClick={savePublic} disabled={busy}>Lưu thuộc tính</button></section>}
     <header className="business-heading"><div><h1>Quản lý cơ sở</h1><p>Mỗi cơ sở có hồ sơ, đánh giá và quyền quản lý riêng.</p></div><span>{mine.businesses.filter(b => b.managementStatus === 'active').length} cơ sở đang quản lý</span></header>
-    {error && <p role="alert" className="business-alert">{error}</p>}{message && <p role="status" className="business-success">{message}</p>}{selected && <button type="button" onClick={() => downloadReport().catch(e => setError(errorText(e)))}>Tải báo cáo CSV</button>}{dashboard?.trend?.length > 0 && <section className="business-trend" aria-label="Biểu đồ hoạt động theo ngày"><h3>Hoạt động theo ngày</h3>{dashboard.trend.slice(-30).map(row => <div className="business-trend-row" key={row.date}><span>{row.date}</span><div><i style={{ width: `${Math.min(100, row.itineraryCount * 12)}%` }} /><b>{row.itineraryCount} lịch trình · {row.checkinCount} check-in · {row.reviewCount} đánh giá</b></div></div>)}</section>}
+    {error && <p role="alert" className="business-alert">{error}</p>}{selected && <button type="button" onClick={() => downloadReport().catch(e => setError(errorText(e)))}>Tải báo cáo CSV</button>}{dashboard?.trend?.length > 0 && <section className="business-trend" aria-label="Biểu đồ hoạt động theo ngày"><h3>Hoạt động theo ngày</h3>{dashboard.trend.slice(-30).map(row => <div className="business-trend-row" key={row.date}><span>{row.date}</span><div><i style={{ width: `${Math.min(100, row.itineraryCount * 12)}%` }} /><b>{row.itineraryCount} lịch trình · {row.checkinCount} check-in · {row.reviewCount} đánh giá</b></div></div>)}</section>}
     <section className="business-section"><h2>Hồ sơ xét duyệt</h2>{mine.applications.length ? <div className="business-list">{mine.applications.map(a => <button key={a.id} type="button" onClick={() => { setApplication(a); setForm({ ...empty, ...a.payload, kind: a.kind, locationId: a.locationId }); }}><strong>{a.payload.name}</strong><span>{labels[a.status] || a.status}</span><small>{a.reason || 'Chưa có ghi chú từ admin'}</small></button>)}</div> : <p>Chưa có hồ sơ. Đăng ký cơ sở mới hoặc xin quản lý địa điểm trong danh mục.</p>}</section>
     <section className="business-section"><h2>{application ? `Hồ sơ #${application.id}` : 'Đăng ký Business'}</h2>
       <p>Quyền quản lý chỉ được cấp sau khi admin duyệt. Bạn vẫn dùng tài khoản cá nhân bình thường.</p>

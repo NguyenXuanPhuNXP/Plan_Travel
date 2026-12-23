@@ -5,7 +5,7 @@ import { usePreferences } from './context/PreferencesContext';
 import { createDraftStore, DraftContext } from './hooks/useDraft';
 import ErrorBoundary from './Components/Common/ErrorBoundary';
 import PageLoader from './Components/Common/PageLoader';
-import { homeForRole } from './utils/authRedirect';
+import { authRedirect, homeForRole } from './utils/authRedirect';
 
 // Pages
 const Login = lazy(() => import('./pages/Login'));
@@ -80,8 +80,11 @@ function RoleHomeRedirect() {
 
 function AuthenticatedRoute({ children }) {
   const { user, loading } = useAuth();
+  const { state } = useLocation();
   if (loading) return <PageLoader />;
-  return user ? <Navigate to={homeForRole(user.role)} replace /> : children;
+  if (!user) return children;
+  const next = authRedirect(user, state?.from);
+  return <Navigate to={/^\/(?:login|register)(?:[/?#]|$)/i.test(next) ? homeForRole(user.role) : next} replace />;
 }
 
 function AppRoutes() {
@@ -154,7 +157,7 @@ function AppRoutes() {
           } />
           <Route path="/profile/:userId" element={<PublicProfile />} />
           <Route path="/business" element={<ProtectedRoute roles={['business']}><BusinessOverview /></ProtectedRoute>} />
-          <Route path="/business/registration" element={<ProtectedRoute><BusinessRegistration /></ProtectedRoute>} />
+          <Route path="/business/registration" element={<ProtectedRoute roles={['business']}><BusinessRegistration /></ProtectedRoute>} />
           <Route path="/business/:id/edit" element={<ProtectedRoute roles={['business']}><BusinessEdit /></ProtectedRoute>} />
           <Route path="/business/reviews" element={<ProtectedRoute roles={['business']}><BusinessReviews /></ProtectedRoute>} />
           <Route path="/business/reports" element={<ProtectedRoute roles={['business']}><BusinessReports /></ProtectedRoute>} />

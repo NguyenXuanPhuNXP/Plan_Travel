@@ -419,7 +419,7 @@ async function findIndoorPlaces(place) {
 async function findPublicPlans(question, context) {
     const destination = extractPlace(question) || context.place;
     try {
-        const posts = await prisma.trip_posts.findMany({ where: destination ? { destination: { contains: destination } } : {}, select: { id: true, title: true, destination: true, content: true, itinerary_snapshot: true, created_at: true, _count: { select: { comments: true, ratings: true } }, ratings: { select: { rating: true } } }, orderBy: { id: 'desc' }, take: 40 });
+        const posts = await prisma.trip_posts.findMany({ where: { kind: 'trip', ...(destination ? { destination: { contains: destination } } : {}) }, select: { id: true, title: true, destination: true, content: true, itinerary_snapshot: true, created_at: true, _count: { select: { comments: true, ratings: true } }, ratings: { select: { rating: true } } }, orderBy: { id: 'desc' }, take: 40 });
         return posts.map(post => { const ratings = post.ratings.map(item => item.rating).filter(Number.isFinite); const average = ratings.length ? ratings.reduce((sum, value) => sum + value, 0) / ratings.length : null; const popularity = (post._count.comments || 0) + (post._count.ratings || 0); return { ...post, average, popularity }; }).sort((a, b) => ((b.average ?? -1) - (a.average ?? -1)) || (b.popularity - a.popularity) || (Number(b.id) - Number(a.id))).slice(0, 5);
     } catch { return []; }
 }

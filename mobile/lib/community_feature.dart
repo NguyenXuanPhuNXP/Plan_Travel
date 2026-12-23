@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 
 import 'api_client.dart';
 import 'feature_widgets.dart';
+import 'travel_cover.dart' show destinationCover;
+import 'travel_design.dart';
+import 'web_destinations.dart';
 
 class CommunityFeature extends StatefulWidget {
   final ApiClient api;
@@ -47,14 +50,27 @@ class _CommunityFeatureState extends State<CommunityFeature>
   @override
   Widget build(BuildContext context) => FeatureList(
     refresh: load,
+    padding: pageInset,
     busy: busy,
     error: error,
     children: [
+      const TravelLabel('Đi cùng cộng đồng'),
+      const SizedBox(height: 4),
       Text(
-        'Bản tin chuyến đi',
-        style: Theme.of(context).textTheme.headlineSmall,
+        'Đi đâu cuối tuần?',
+        style: Theme.of(context).textTheme.headlineMedium,
       ),
-      const SizedBox(height: 12),
+      const SizedBox(height: 5),
+      const Text('Lịch trình thật từ những người mê xê dịch.'),
+      if (posts?.isNotEmpty == true) ...[
+        const SizedBox(height: 12),
+        postCard(posts!.first),
+        if (records(posts!.first['itinerary']).isNotEmpty) ...[
+          const SizedBox(height: 12),
+          _ItinerarySuggestion(posts!.first),
+        ],
+      ],
+      const SizedBox(height: 14),
       TextField(
         controller: search,
         textInputAction: TextInputAction.search,
@@ -87,47 +103,8 @@ class _CommunityFeatureState extends State<CommunityFeature>
           padding: EdgeInsets.all(16),
           child: Text('Chưa có bài viết phù hợp.'),
         ),
-      for (final post in posts ?? <Json>[])
-        Padding(
-          padding: const EdgeInsets.only(top: 16),
-          child: Card(
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: () async {
-                await Navigator.push(
-                  context,
-                  MaterialPageRoute<void>(
-                    builder: (_) => CommunityPost(
-                      widget.api,
-                      widget.onTripChanged,
-                      post['id'].toString(),
-                    ),
-                  ),
-                );
-                if (mounted) await load();
-              },
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  featurePhoto(imageAddress(widget.api, post['coverImage'])),
-                  ListTile(
-                    title: Text(post['title'].toString()),
-                    subtitle: Text(
-                      "${post['destination']} · ${post['author']?['name'] ?? ''}",
-                    ),
-                    trailing: const Icon(Icons.chevron_right),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                    child: Text(
-                      "${post['commentCount']} bình luận · ${post['ratingCount']} đánh giá",
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
+      for (final post in (posts ?? <Json>[]).skip(1))
+        Padding(padding: const EdgeInsets.only(top: 12), child: postCard(post)),
       if (cursor != null)
         TextButton(
           onPressed: busy ? null : () => run(() => fetch(more: true)),
@@ -135,6 +112,92 @@ class _CommunityFeatureState extends State<CommunityFeature>
         ),
     ],
   );
+  Widget postCard(Json post) {
+    final theme = Theme.of(context);
+    final author = post['author']?['name']?.toString() ?? '';
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(color: theme.colorScheme.outlineVariant),
+      ),
+      child: InkWell(
+        onTap: () async {
+          await Navigator.push(
+            context,
+            MaterialPageRoute<void>(
+              builder: (_) => CommunityPost(
+                widget.api,
+                widget.onTripChanged,
+                post['id'].toString(),
+              ),
+            ),
+          );
+          if (mounted) await load();
+        },
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TravelPhoto(
+              url: imageAddress(widget.api, post['coverImage']),
+              asset: _communityCover(post),
+              height: 178,
+            ),
+            Padding(
+              padding: const EdgeInsets.all(13),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _CommunityBadges(post),
+                  const SizedBox(height: 6),
+                  Text(
+                    post['title'].toString(),
+                    style: theme.textTheme.titleMedium?.copyWith(fontSize: 17),
+                  ),
+                  if ((post['content'] ?? '').toString().trim().isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      post['content'].toString(),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 7),
+                  Row(
+                    children: [
+                      TravelAvatar(
+                        author,
+                        image: imageAddress(
+                          widget.api,
+                          post['author']?['avatarUrl'],
+                        ),
+                      ),
+                      const SizedBox(width: 7),
+                      Expanded(
+                        child: Text(
+                          [
+                            author,
+                            "${post['copyCount'] ?? 0} lượt lưu",
+                          ].where((text) => text.isNotEmpty).join(' ? '),
+                          style: theme.textTheme.bodySmall,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const Icon(Icons.arrow_forward, size: 17),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class PublishTrip extends StatefulWidget {
@@ -316,33 +379,89 @@ class _CommunityPostState extends State<CommunityPost> with FeatureRequest {
     final own =
         data?['author']?['id'].toString() == widget.api.user?['id'].toString();
     return Scaffold(
-      appBar: AppBar(title: const Text('Bài viết chuyến đi')),
+      appBar: AppBar(
+        leadingWidth: 68,
+        leading: const TravelBackButton(),
+        titleSpacing: 10,
+        title: const Text('Lịch trình cộng đồng'),
+      ),
       body: FeatureList(
         refresh: load,
+        padding: pageInset.copyWith(
+          bottom: 24 + MediaQuery.viewPaddingOf(context).bottom,
+        ),
         busy: busy,
         error: error,
         children: [
           if (data != null) ...[
             ClipRRect(
-              borderRadius: BorderRadius.circular(16),
-              child: featurePhoto(imageAddress(widget.api, data['coverImage'])),
+              borderRadius: BorderRadius.circular(20),
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: TravelPhoto(
+                      url: imageAddress(widget.api, data['coverImage']),
+                      asset: _communityCover(data),
+                      height: 165,
+                    ),
+                  ),
+                  Container(
+                    constraints: const BoxConstraints(minHeight: 165),
+                    width: double.infinity,
+                    alignment: Alignment.bottomLeft,
+                    padding: const EdgeInsets.all(14),
+                    decoration: const BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Color(0x00123834), Color(0xf5123834)],
+                      ),
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const TravelLabel(
+                          'Lịch trình công khai',
+                          color: Color(0xfff9e4da),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          data['title'].toString(),
+                          style: Theme.of(context).textTheme.headlineSmall
+                              ?.copyWith(color: Colors.white),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
-            Text(
-              data['title'].toString(),
-              style: Theme.of(context).textTheme.headlineSmall,
-            ),
-            Text("${data['author']?['name'] ?? ''} · ${data['destination']}"),
-            if ((data['content'] ?? '').toString().isNotEmpty)
+            const SizedBox(height: 12),
+            _CommunityBadges(data, detail: true),
+            const SizedBox(height: 10),
+            if (data['plan'] != null ||
+                records(data['itinerary']).isNotEmpty) ...[
+              Text(
+                'Chi tiết từng ngày',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 10),
+              for (var day = 1; day <= _communityDays(data); day++)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: _PublicDay(data, day),
+                ),
+            ],
+            if ((data['content'] ?? '').toString().trim().isNotEmpty)
               Padding(
-                padding: const EdgeInsets.symmetric(vertical: 12),
+                padding: const EdgeInsets.symmetric(vertical: 8),
                 child: Text(data['content'].toString()),
               ),
-            for (final item in records(data['itinerary']))
-              ListTile(
-                leading: const Icon(Icons.place_outlined),
-                contentPadding: EdgeInsets.zero,
-                title: Text(item['name'].toString()),
-                subtitle: Text("Ngày ${item['day'] ?? 1}"),
+            if (data['author']?['name'] case final String name)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Text(name),
               ),
             if (data['plan'] != null || records(data['itinerary']).isNotEmpty)
               OutlinedButton(
@@ -434,6 +553,142 @@ class _CommunityPostState extends State<CommunityPost> with FeatureRequest {
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+String? _communityCover(Json post) {
+  final destination = post['destination']?.toString();
+  return normalizeDestination(destination ?? '').contains('da nang')
+      ? 'assets/son-tra.jpg'
+      : destinationCover(destination);
+}
+
+Json _communityPlan(Json post) =>
+    post['plan'] is Json ? post['plan'] as Json : {};
+int _communityDays(Json post) =>
+    tripDays(_communityPlan(post), records(post['itinerary']));
+
+class _CommunityBadges extends StatelessWidget {
+  final Json post;
+  final bool detail;
+  const _CommunityBadges(this.post, {this.detail = false});
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    spacing: 7,
+    runSpacing: 6,
+    children: [
+      if (post['plan'] != null || records(post['itinerary']).isNotEmpty)
+        TravelBadge('${_communityDays(post)} ngày'),
+      if (post['averageRating'] case final num rating)
+        TravelBadge(
+          "★  ${rating.toStringAsFixed(1).replaceFirst('.', ',')}${detail ? " · ${post['ratingCount']} đánh giá" : ""}",
+          warm: true,
+        ),
+    ],
+  );
+}
+
+class _ItinerarySuggestion extends StatelessWidget {
+  final Json post;
+  const _ItinerarySuggestion(this.post);
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final plan = _communityPlan(post);
+    final stops = records(post['itinerary']);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: theme.colorScheme.primaryContainer,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(13),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const TravelLabel('Gợi ý từ lịch trình'),
+            const SizedBox(height: 4),
+            for (final day in stops.map(stopDay).toSet().take(3))
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      tripDayDate(plan, day) == null
+                          ? 'Ngày $day'
+                          : shortDate(tripDayDate(plan, day)!),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        stops
+                            .where((stop) => stopDay(stop) == day)
+                            .take(2)
+                            .map(stopName)
+                            .join(' và '),
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PublicDay extends StatelessWidget {
+  final Json post;
+  final int day;
+  const _PublicDay(this.post, this.day);
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final stops = records(post['itinerary'])
+        .where((stop) => stopDay(stop) == day)
+        .toList();
+    final date = tripDayDate(_communityPlan(post), day);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TravelLabel("Ngày ${day.toString().padLeft(2, '0')}"),
+            if (date != null)
+              Text(shortDate(date), style: theme.textTheme.titleSmall),
+            const SizedBox(height: 3),
+            if (stops.isEmpty) const Text('Chưa có điểm dừng.'),
+            if (stops.isNotEmpty)
+              Text(
+                stops.map(stopName).join('  →  '),
+                style: theme.textTheme.titleSmall,
+              ),
+            for (final stop in stops)
+              if (stop['note'] case final String note
+                  when note.trim().isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 3),
+                  child: Text(
+                    note,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+          ],
+        ),
       ),
     );
   }

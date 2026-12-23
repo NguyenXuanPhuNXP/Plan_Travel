@@ -197,11 +197,13 @@ export function createExecutionService(db = prisma) {
                 OR: [{ user_id: actor }, { collaborators: { some: { user_id: actor } } }],
                 ...(before ? { id: { lt: before } } : {})
             }, orderBy: { id: 'desc' }, take: take + 1,
-            select: { id: true, name: true, destination: true, start_time: true, end_time: true, status: true, updated_at: true,
+            select: { id: true, user_id: true, name: true, destination: true, start_time: true, end_time: true, total_days: true, status: true, updated_at: true,
+                collaborators: { where: { user_id: actor, permission: 'edit' }, select: { user_id: true } },
                 _count: { select: { itinerary_items: true } }, executions: { where: { user_id: actor }, select: { status: true } } } });
             const page = rows.slice(0, take);
             return { items: page.map(row => ({ id: String(row.id), name: row.name, destination: row.destination,
-                startDate: row.start_time, endDate: row.end_time, status: row.status, updatedAt: row.updated_at,
+                startDate: row.start_time, endDate: row.end_time, totalDays: row.total_days, status: row.status, updatedAt: row.updated_at,
+                canEdit: row.user_id === actor || row.collaborators.length > 0,
                 stopCount: row._count.itinerary_items, executionStatus: row.executions[0]?.status || null })),
                 nextCursor: rows.length > take ? String(page.at(-1).id) : null };
         },

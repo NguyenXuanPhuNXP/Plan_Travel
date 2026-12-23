@@ -11,7 +11,7 @@ test('AI planner revision keeps the edited request visible and guarded', async (
     assert.match(wizard, /setRevisionPreview\(null\)/);
     assert.match(wizard, /addedLocationIds: revisionAddedLocations\.map/);
     assert.match(wizard, /Đang dùng AI để phân tích địa điểm/);
-    assert.match(wizard, /Đang dùng chế độ dự phòng để tạo lại kế hoạch/);
+    assert.match(wizard, /Đang tạo bản xem trước theo yêu cầu đã chỉnh sửa/);
     assert.match(wizard, /Đã dùng AI để sắp xếp lịch trình/);
 });
 

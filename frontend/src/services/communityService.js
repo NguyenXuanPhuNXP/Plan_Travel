@@ -11,6 +11,7 @@ export const communityService = {
   create: input => apiClient.post('/community', input).then(response => response.data),
   update: (id, input) => apiClient.put(`/community/${id}`, input).then(response => response.data),
   delete: id => apiClient.delete(`/community/${id}`),
+  like: (id, liked) => apiClient.request({ method: liked ? 'put' : 'delete', url: `/community/${id}/like` }).then(response => response.data),
   comment: (id, input) => apiClient.post(`/community/${id}/comments`, input).then(response => response.data),
   editComment: (id, commentId, input) => apiClient.put(`/community/${id}/comments/${commentId}`, input).then(response => response.data),
   deleteComment: (id, commentId) => apiClient.delete(`/community/${id}/comments/${commentId}`).then(response => response.data),

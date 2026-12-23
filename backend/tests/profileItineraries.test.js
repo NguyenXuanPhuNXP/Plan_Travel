@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import express from 'express';
 import prisma from '../src/config/db.js';
 import routes from '../src/routes/itineraries.js';
+import authRoutes from '../src/routes/auth.js';
 import { errorHandler } from '../src/middleware/errorMiddleware.js';
 import { generateAccessToken } from '../src/services/jwtService.js';
 
@@ -20,10 +21,30 @@ test('Owners see all their plans and profile visitors only see permitted manual 
     const app = express();
     app.use(express.json());
     app.use('/itineraries', routes);
+    app.use('/auth', authRoutes);
     app.use(errorHandler);
     server = app.listen(0, '127.0.0.1');
     await new Promise(resolve => server.once('listening', resolve));
     const base = `http://127.0.0.1:${server.address().port}/itineraries`;
+    const presence = (path, viewer, method = 'GET') => fetch(new URL(`/auth/presence${path}`, base), {
+      method,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(viewer ? { Authorization: `Bearer ${generateAccessToken(viewer)}` } : {})
+      },
+      body: method === 'POST' ? '{}' : undefined
+    });
+    const ownerPresence = `/${owner.id}`;
+    assert.equal((await presence(ownerPresence)).status, 401);
+    assert.equal((await presence('', null, 'POST')).status, 401);
+    assert.deepEqual(await (await presence(ownerPresence, friend)).json(), { online: false });
+    assert.equal((await presence('', owner, 'POST')).status, 204);
+    const activeAccount = await presence(ownerPresence, friend);
+    assert.equal(activeAccount.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await activeAccount.json(), { online: true });
+    assert.deepEqual(await (await presence(`/${friend.id}`, owner)).json(), { online: false });
+    await prisma.users.update({ where: { id: owner.id }, data: { last_seen_at: new Date(Date.now() - 91_000) } });
+    assert.deepEqual(await (await presence(ownerPresence, friend)).json(), { online: false });
     const request = (path, viewer, method = 'GET', body) => fetch(base + path, {
       method,
       headers: { 'Content-Type': 'application/json', ...(viewer ? { Authorization: `Bearer ${generateAccessToken(viewer)}` } : {}) },

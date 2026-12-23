@@ -1,3 +1,4 @@
+import { toast } from '../services/toast';
 import { usePreferences } from '../context/PreferencesContext';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Layout from '../Components/Layout/Layout';
@@ -73,7 +74,6 @@ const PlannerWizard = () => {
   const [step, setStep] = useDraft(scope, 'step', 1);
   const [loading, setLoading] = useDraft(scope, 'loading', false);
   const [saving, setSaving] = useDraft(scope, 'saving', false);
-  const [toast, setToast] = useState('');
 
   // Step 1: Trip info - pre-fill destination from URL if available
   const sourceParams = useMemo(() => new URLSearchParams(source), [source]);
@@ -200,14 +200,13 @@ const PlannerWizard = () => {
   // Step 1: AI generates an initial editable plan
   const handleNextToStep2 = async (locationsOverride = null) => {
     if (loading) return;
-    if (!tripInfo.startDate || !tripInfo.endDate) { setToast(t('Hãy chọn ngày xuất phát và ngày kết thúc.', "Select a departure and return date.")); return; }
-    if (tripInfo.startDate < localTodayIso()) { setToast(t('Ngày xuất phát không thể trước ngày hiện tại.', "The departure date must be today or later.")); return; }
+    if (!tripInfo.startDate || !tripInfo.endDate) { toast.info(t('Hãy chọn ngày xuất phát và ngày kết thúc.', "Select a departure and return date.")); return; }
+    if (tripInfo.startDate < localTodayIso()) { toast.error(t('Ngày xuất phát không thể trước ngày hiện tại.', "The departure date must be today or later.")); return; }
     try { aiTripDates(tripInfo.startDate, tripInfo.endDate, computeDays()); }
-    catch (error) { setToast(error.message); return; }
-    if (!Number.isFinite(Number(tripInfo.budget || 0)) || Number(tripInfo.budget || 0) < 0) { setToast(t('Ngân sách phải là số không âm.', "Enter a budget of zero or more.")); return; }
+    catch (error) { toast.error(error.message); return; }
+    if (!Number.isFinite(Number(tripInfo.budget || 0)) || Number(tripInfo.budget || 0) < 0) { toast.error(t('Ngân sách phải là số không âm.', "Enter a budget of zero or more.")); return; }
     if (!tripInfo.destination.trim()) {
-      setToast(t('Vui lòng nhập địa điểm bạn muốn đi!', "Enter a destination."));
-      setTimeout(() => setToast(''), 2500);
+      toast.info(t('Vui lòng nhập địa điểm bạn muốn đi!', "Enter a destination."));
       return;
     }
 
@@ -216,7 +215,7 @@ const PlannerWizard = () => {
 
   const generatePlan = async (locations = []) => {
     if (loading) return;
-    setLoading(true); setToast(''); setGenerationStatus('Đang dùng AI để phân tích địa điểm và sắp xếp lịch trình…');
+    setLoading(true); setGenerationStatus('Đang dùng AI để phân tích địa điểm và sắp xếp lịch trình…');
     try {
       const travelerCount = Number(tripInfo.travelerCount);
       if (!Number.isInteger(travelerCount) || travelerCount < 1 || travelerCount > 100) throw new Error(t('Số người tham gia phải từ 1 đến 100.', "Enter a group size from 1 to 100."));
@@ -253,10 +252,18 @@ const PlannerWizard = () => {
       setCurrentPlan(plan);
       setAcknowledgedLongTravel(new Set());
       const recommendation = plan.recommendedStopsPerDay ? t(`AI gợi ý khoảng ${plan.recommendedStopsPerDay} điểm hoạt động mỗi ngày dựa trên thời lượng và thời gian di chuyển.`, `AI suggests about ${plan.recommendedStopsPerDay} activities per day based on trip length and travel time.`) : '';
-      setPlanNotice([plan.generationMethod === 'rule-based' ? t('Lịch trình được sắp xếp từ các địa điểm thực có sẵn; dịch vụ AI hiện chưa phản hồi.', "The AI service didn’t respond. This itinerary uses the available places.") : plan.description, recommendation].filter(Boolean).join(' '));
+      const isFallback = plan.generationMethod === 'rule-based';
+      const methodNotice = isFallback
+        ? t('Đang dùng chế độ dự phòng: dịch vụ AI chưa phản hồi, lịch trình được sắp xếp từ các địa điểm thực có sẵn.', 'The AI service didn’t respond. This itinerary uses the available places.')
+        : t('Đã dùng AI để sắp xếp lịch trình.', 'AI arranged this itinerary.');
+      setPlanNotice([methodNotice, !isFallback ? plan.description : '', recommendation].filter(Boolean).join(' '));
       setStep(3);
-    } catch (error) { setToast(error.response?.data?.message || error.message || t('Chưa lấy được dữ liệu địa điểm. Hãy thử lại.', "Could not load places. Try again.")); }
-    finally { setLoading(false); setGenerationStatus(''); }
+    } catch (error) {
+      toast.error(error.response?.data?.message || error.message || t('Chưa lấy được dữ liệu địa điểm. Hãy thử lại.', 'Could not load places. Try again.'));
+    } finally {
+      setLoading(false);
+      setGenerationStatus('');
+    }
   };
 
   const handleNextToStep3 = () => generatePlan(selectedLocations);
@@ -320,10 +327,10 @@ const PlannerWizard = () => {
   const requestRevision = async () => {
     if (revisionLoading || !currentPlan) return;
     if (!tripInfo.destination?.trim()) {
-      setToast('Vui lòng nhập địa điểm mới trước khi tạo lại kế hoạch.');
+      toast.info(t('Vui lòng nhập địa điểm mới trước khi tạo lại kế hoạch.', 'Enter a new destination before regenerating.'));
       return;
     }
-    setRevisionLoading(true); setToast(''); setGenerationStatus('Đang tạo bản xem trước theo yêu cầu đã chỉnh sửa…');
+    setRevisionLoading(true); setGenerationStatus(t('Đang tạo bản xem trước theo yêu cầu đã chỉnh sửa…', 'Preparing a preview from your updated request…'));
     try {
       const statePriority = { normal: 1, similar: 2, keep: 3, drop: 4 };
       const statesForBackend = revisionEntries.reduce((result, entry) => {
@@ -340,8 +347,11 @@ const PlannerWizard = () => {
       });
       setRevisionPreview(result);
     } catch (error) {
-      setToast(error.response?.data?.message || t('Không thể tạo bản xem trước lập lại lịch trình. Lịch hiện tại vẫn được giữ.', "Could not preview the revised itinerary. Your current itinerary is still available."));
-    } finally { setRevisionLoading(false); setGenerationStatus(''); }
+      toast.error(error.response?.data?.message || t('Không thể tạo bản xem trước lập lại lịch trình. Lịch hiện tại vẫn được giữ.', "Could not preview the revised itinerary. Your current itinerary is still available."));
+    } finally {
+      setRevisionLoading(false);
+      setGenerationStatus('');
+    }
   };
   const applyRevision = () => {
     if (!revisionPreview?.newPlan) return;
@@ -368,7 +378,6 @@ const PlannerWizard = () => {
     });
     if (!matchingItem) return;
     setAdjustmentLoading(true);
-    setToast('');
     try {
       const revised = await locationService.reviseAutoPlan({
         plan: currentPlan,
@@ -385,7 +394,7 @@ const PlannerWizard = () => {
       });
       setPendingAdjustment({ plan: revised, warning, action, itemName: matchingItem.locationName || matchingItem.location?.name || matchingItem.customName });
     } catch (error) {
-      setToast(error.response?.data?.message || error.message || t('Không thể tính trước phương án điều chỉnh.', "Could not preview the adjustment."));
+      toast.error(error.response?.data?.message || error.message || t('Không thể tính trước phương án điều chỉnh.', "Could not preview the adjustment."));
     } finally {
       setAdjustmentLoading(false);
     }
@@ -486,8 +495,7 @@ const PlannerWizard = () => {
     } catch (error) {
       console.error('Save error:', error);
       const detail = error.response?.data?.message || error.response?.data?.error || error.message;
-      setToast(detail ? t(`Không thể lưu kế hoạch: ${detail}`, `Could not save the itinerary: ${detail}`) : t('Có lỗi khi lưu. Vui lòng thử lại.', "Something went wrong while saving. Try again."));
-      setTimeout(() => setToast(''), 2500);
+      toast.error(detail ? t(`Không thể lưu kế hoạch: ${detail}`, `Could not save the itinerary: ${detail}`) : t('Có lỗi khi lưu. Vui lòng thử lại.', "Something went wrong while saving. Try again."));
     } finally {
       setSaving(false);
     }
@@ -513,11 +521,6 @@ const PlannerWizard = () => {
     <Layout>
       <div className="wizard-container">
         {step > 1 && <header className="wizard-result-heading"><h1>{step === 2 ? t('Chọn những điểm muốn ghé.', "Pick the places you want to visit.") : t('Hành trình của bạn.', "Your itinerary.")}</h1><p>{tripInfo.destination}{t(" · Mỗi điểm dừng đều có thể điều chỉnh.", " · You can adjust each stop.")}</p></header>}
-        {toast && (
-          <div className="card" style={{ position: 'fixed', right: 20, top: 90, zIndex: 3000, padding: '0.75rem 1rem' }}>
-            {toast}
-          </div>
-        )}
         {generationStatus && (
           <div className="card" role="status" aria-live="polite" style={{ padding: '0.75rem 1rem', marginBottom: '1rem' }}>
             <Loader2 size={16} className="animate-spin" aria-hidden="true" /> {generationStatus}
@@ -689,15 +692,17 @@ const PlannerWizard = () => {
                     <div className="trip-details-modal-body planner-revision-modal-body">
                       <div className="planner-revision-main">
                         <div className="planner-revision-list-column">
-                          <p className="planner-revision-intro">{t("Chọn trạng thái cho từng điểm dừng. Những lựa chọn này chỉ dùng để tạo bản xem trước.", "Choose an option for each stop to preview your changes.")}</p>
+                          <p className="planner-revision-intro">
+                            {t('Yêu cầu hiện tại: ', 'Current request: ')}<strong>{currentPlan?.region || tripInfo.destination}</strong>
+                            {t('. Chọn điểm dừng và cập nhật địa điểm hoặc mô tả để xem trước thay đổi.', '. Choose stops or update the destination or description to preview your changes.')}
+                          </p>
+                          <label className="wizard-label" htmlFor="revision-destination"><span>{t('Địa điểm mới', 'New destination')}</span><small>{t('Giữ nguyên nếu không đổi', 'Leave as is to keep it')}</small></label>
+                          <input id="revision-destination" className="wizard-input" value={tripInfo.destination} onChange={event => { setTripInfo(previous => ({ ...previous, destination: event.target.value })); setRevisionPreview(null); }} placeholder={t('Ví dụ: Đà Nẵng', 'For example, Đà Nẵng')} aria-describedby="revision-destination-help" />
+                          <small id="revision-destination-help" className="planner-revision-help">{t('Nếu đổi địa điểm, các điểm dừng của điểm đến cũ sẽ không được trộn vào kế hoạch mới.', 'Changing the destination starts a new list of stops.')}</small>
                           <div className="revision-day-filter" role="group" aria-label={t("Lọc điểm dừng theo ngày", "Filter stops by day")}>
                             <button type="button" className={revisionDay === 'all' ? 'active' : ''} aria-pressed={revisionDay === 'all'} onClick={() => { setRevisionDay('all'); setRevisionFocusedLocation(null); }}>{t("Tất cả", "All")}</button>
                             {revisionDays.map(day => <button type="button" key={day} className={Number(revisionDay) === day ? 'active' : ''} aria-pressed={Number(revisionDay) === day} onClick={() => { setRevisionDay(day); const firstEntry = revisionEntries.find(entry => Number(entry.day) === day); if (firstEntry) focusRevisionEntry(firstEntry); }}>{t(`Ngày ${day}`, `Day ${day}`)}</button>)}
                           </div>
-                          <p className="planner-revision-intro">Yêu cầu hiện tại: <strong>{currentPlan?.region || tripInfo.destination}</strong>. Chọn điểm dừng và cập nhật địa điểm hoặc mô tả; bản cũ chỉ thay đổi sau khi bạn áp dụng bản xem trước.</p>
-                          <label className="wizard-label" htmlFor="revision-destination"><span>Địa điểm mới</span><small>Giữ nguyên nếu không đổi</small></label>
-                          <input id="revision-destination" className="wizard-input" value={tripInfo.destination} onChange={event => { setTripInfo(previous => ({ ...previous, destination: event.target.value })); setRevisionPreview(null); }} placeholder="Ví dụ: Đà Nẵng" aria-describedby="revision-destination-help" />
-                          <small id="revision-destination-help" className="planner-revision-help">Nếu đổi địa điểm, các điểm dừng của điểm đến cũ sẽ không được trộn vào kế hoạch mới.</small>
                           <div className="revision-stop-list" aria-label={t("Danh sách điểm dừng hiện tại", "Current stops")}>{revisionEntries.length > 0 ? revisionEntries.map(entry => {
                             const details = entry.item?.location || entry.item || {};
                             const entryLocation = revisionMapLocation(entry.item, entry.day, revisionEntries.filter(item => Number(item.day) === Number(entry.day)).indexOf(entry) + 1);
@@ -717,7 +722,8 @@ const PlannerWizard = () => {
                             </div>;
                           }) : <p className="planner-revision-empty">{t("Kế hoạch hiện tại chưa có điểm dừng để điều chỉnh.", "There are no stops to revise.")}</p>}</div>
                           <label className="wizard-label" htmlFor="revision-description"><span>{t("Mô tả nhu cầu mới", "Describe what to change")}</span><small>{t("Tùy chọn", "Optional")}</small></label>
-                          <textarea id="revision-description" className="wizard-input" rows={4} value={revisionDescription} onChange={event => { setRevisionDescription(event.target.value); setRevisionPreview(null); }} placeholder={t("Ví dụ: bỏ bảo tàng, ưu tiên quán ăn địa phương…", "For example, skip museums and prioritize local restaurants…")} />
+                          <textarea id="revision-description" className="wizard-input" rows={4} maxLength={2000} value={revisionDescription} onChange={event => { setRevisionDescription(event.target.value); setRevisionPreview(null); }} placeholder={t("Ví dụ: bỏ bảo tàng, ưu tiên quán ăn địa phương…", "For example, skip museums and prioritize local restaurants…")} aria-describedby="revision-description-help" />
+                          <small id="revision-description-help" className="planner-revision-help">{t('Tối đa 2.000 ký tự. Bạn có thể để trống mục này.', 'Up to 2,000 characters. You can leave this field blank.')}</small>
                           {revisionAddedLocations.length > 0 && <div className="revision-added-list" aria-label={t("Địa điểm thêm từ bản đồ", "Places added from the map")}><strong>{t("Địa điểm thêm từ bản đồ", "Places added from the map")}</strong>{revisionAddedLocations.map(location => <div className="revision-added-row" key={location.id}><span>{location.name}</span><button type="button" onClick={() => removeRevisionLocation(location.id)}>{t("Bỏ", "Remove")}</button></div>)}</div>}
                           {revisionPreview && <div className="revision-preview-summary" aria-live="polite" aria-label={t("So sánh bản xem trước", "Compare preview")}><strong>{t("Thay đổi dự kiến", "Proposed changes")}</strong><div className="revision-preview-counts"><span className="is-kept">{t("Giữ ", "Keep ")}<b>{revisionPreview.diff.kept.length}</b></span><span className="is-added">{t("Thêm ", "Add ")}<b>{revisionPreview.diff.added.length}</b></span><span className="is-removed">{t("Bỏ ", "Remove ")}<b>{revisionPreview.diff.removed.length}</b></span></div>{revisionPreview.newPlan.warnings?.length > 0 && <p role="alert">{t("Có ", "There are ")}{revisionPreview.newPlan.warnings.length}{t(" cảnh báo cần điều chỉnh.", " warnings to review.")}</p>}</div>}
                         </div>

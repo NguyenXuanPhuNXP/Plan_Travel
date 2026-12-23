@@ -3,7 +3,7 @@ import prisma from '../config/db.js';
 import { authenticate } from '../middleware/authMiddleware.js';
 import { adminOnly } from '../middleware/adminMiddleware.js';
 import { asyncHandler } from '../middleware/asyncHandler.js';
-import { idOf, applicationView, publicBusiness, readEvidence, applyApproval, analyzeApplication } from '../services/businessService.js';
+import { idOf, applicationView, publicBusiness, readEvidence, applyApproval, analyzeApplication, businessRoleView, approvedRolePlan } from '../services/businessService.js';
 import { createVerificationRequest, verificationRequestView } from '../services/businessVerificationService.js';
 
 const router = express.Router();
@@ -11,6 +11,41 @@ router.use(authenticate, adminOnly);
 const fail = (status, message) => { throw { status, message }; };
 const include = { evidence: true, events: { orderBy: { created_at: 'asc' } }, matching_results: true, business: { select: { address: true } } };
 const adminApplicationView = application => ({ ...applicationView(application), businessAddress: application.business?.address ?? null });
+
+router.get('/role-requests', asyncHandler(async (_req, res) => {
+  const requests = await prisma.business_role_requests.findMany({
+    orderBy: [{ status: 'asc' }, { updated_at: 'desc' }], take: 100,
+    include: { user: { select: { full_name: true, email: true } } }
+  });
+  res.json(requests.map(row => ({ ...businessRoleView(row), name: row.user.full_name, email: row.user.email })));
+}));
+router.post('/role-requests/:userId/decision', asyncHandler(async (req, res) => {
+  const userId = idOf(req.params.userId);
+  const { action, plan } = req.body ?? {};
+  const reason = String(req.body?.reason ?? '').trim();
+  if (!['approve', 'reject'].includes(action) || reason.length > 1000 || (action === 'reject' && !reason)) {
+    fail(400, 'Quyết định không hợp lệ. Cần ghi lý do khi từ chối.');
+  }
+  const status = action === 'approve' ? 'approved' : 'rejected';
+  const result = await prisma.$transaction(async tx => {
+    await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
+    const request = await tx.business_role_requests.findUnique({ where: { user_id: userId } });
+    if (!request) fail(404, 'Không tìm thấy yêu cầu cấp vai trò.');
+    if (plan !== request.plan) fail(409, 'Gói yêu cầu đã thay đổi. Hãy tải lại danh sách.');
+    if (request.status === status) return request;
+    if (request.status !== 'pending') fail(409, 'Yêu cầu đã được xử lý.');
+    if (status === 'approved') {
+      const changed = await tx.users.updateMany({ where: { id: userId, role: 'user', is_active: true }, data: { role: 'business' } });
+      if (!changed.count) fail(409, 'Tài khoản không đủ điều kiện để cấp vai trò Business.');
+    }
+    const updated = await tx.business_role_requests.update({ where: { user_id: userId }, data: { status, reason: reason || null } });
+    await tx.user_notifications.create({ data: { user_id: userId, type: 'business_role',
+      title: status === 'approved' ? 'Đã cấp vai trò Business' : 'Yêu cầu cấp vai trò Business bị từ chối',
+      message: reason || 'Bạn có thể đăng ký doanh nghiệp từ hồ sơ cá nhân.' } });
+    return updated;
+  });
+  res.json(businessRoleView(result));
+}));
 
 router.get('/stats', asyncHandler(async (_req, res) => {
   const [total, pending, active, checkins, reviews] = await Promise.all([
@@ -68,9 +103,11 @@ router.post('/applications/:id/decision', asyncHandler(async (req, res) => {
     if (app.status === status) return app;
     if (!['pending', 'checked', 'verification_submitted'].includes(app.status)) fail(409, 'Hồ sơ không còn chờ duyệt.');
     let ids = {};
-    if (action === 'approve') ids = await applyApproval(tx, app);
-    if (action === 'approve' && app.kind !== 'change') {
-      await tx.users.updateMany({ where: { id: app.applicant_id, role: 'user' }, data: { role: 'business' } });
+    if (action === 'approve') {
+      await tx.$queryRaw`SELECT id FROM users WHERE id = ${app.applicant_id} FOR UPDATE`;
+      const applicant = await tx.users.findUnique({ where: { id: app.applicant_id }, select: { role: true, is_active: true } });
+      if (!applicant?.is_active || applicant.role !== 'business') fail(409, 'Tài khoản phải được cấp vai trò Business trước khi duyệt doanh nghiệp.');
+      ids = await applyApproval(tx, app);
     }
     const updated = await tx.business_applications.update({ where: { id }, data: { status, decision_reason: reason || null,
       ...(ids.businessId ? { business_id: ids.businessId, location_id: ids.locationId } : {}) } });
@@ -83,8 +120,12 @@ router.post('/applications/:id/decision', asyncHandler(async (req, res) => {
   res.json(applicationView(result));
 }));
 router.get('/businesses', asyncHandler(async (_req, res) => {
-  const rows = await prisma.businesses.findMany({ include: { managers: { include: { user: { select: { id: true, full_name: true, email: true } } } } }, orderBy: { created_at: 'desc' }, take: 200 });
-  res.json(rows.map(b => ({ ...publicBusiness(b), managers: b.managers.map(m => ({ id: String(m.user_id), name: m.user.full_name, email: m.user.email, status: m.status })) })));
+  const rows = await prisma.businesses.findMany({ include: { managers: { include: { user: { select: { full_name: true, email: true, role: true, business_role_request: true } } } } }, orderBy: { created_at: 'desc' }, take: 200 });
+  res.json(rows.map(b => ({
+    ...publicBusiness(b),
+    managers: b.managers.map(m => ({ id: String(m.user_id), name: m.user.full_name, email: m.user.email, status: m.status,
+      rolePlan: m.user.role === 'business' ? approvedRolePlan(m.user.business_role_request) : null }))
+  })));
 }));
 router.post('/businesses/:id/suspend', asyncHandler(async (req, res) => {
   const businessId = idOf(req.params.id), userId = idOf(req.body.userId), reason = String(req.body.reason || '').trim();
