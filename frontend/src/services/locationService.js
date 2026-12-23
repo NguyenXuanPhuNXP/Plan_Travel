@@ -1,7 +1,7 @@
 import axios from 'axios';
 import apiClient from './apiClient';
 
-const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+const API_BASE = import.meta.env.VITE_API_URL || '/api';
 
 const normalizeText = (value = '') => String(value)
   .normalize('NFD')
@@ -113,7 +113,7 @@ export const locationService = {
    */
   getSuggestions: async (region, days, budget, preferences) => {
     try {
-      const response = await apiClient.post('/suggestions/destinations', {
+      const response = await apiClient.post('/ai-v2/planner/locations', {
         region,
         days: days || null,
         budget: budget ?? null,
@@ -135,7 +135,7 @@ export const locationService = {
    * Tự động tạo lịch trình
    */
   getAutoPlan: async ({ region, days, budget, preferences, selectedLocationIds, focusLocationId, travelerCount, startDate, endDate, transportMode, departureTime, maxStopsPerDay, startLocation }) => {
-    const response = await apiClient.post('/suggestions/auto-plan', {
+    const response = await apiClient.post('/ai-v2/planner/generate', {
       region,
       days,
       budget,
@@ -143,13 +143,24 @@ export const locationService = {
       selectedLocationIds,
       travelerCount, startDate, endDate, transportMode, departureTime, maxStopsPerDay, startLocation,
       focusLocationId
-    }, { timeout: 70000 });
+    }, { timeout: 90000 });
     return response.data;
   },
 
-  reviseAutoPlan: async payload => (await apiClient.post('/suggestions/revise-plan', payload, { timeout: 30000 })).data,
-  getManualPlaceSuggestions: async payload => (await apiClient.post('/suggestions/places', payload, { timeout: 25000 })).data,
-  reviseTrip: async payload => (await apiClient.post('/suggestions/revise-trip', payload, { timeout: 60000 })).data,
+  reviseAutoPlan: async payload => {
+    const state = payload.action === 'remove_item' ? 'drop' : 'normal';
+    const states = payload.locationId ? { [`location:${payload.locationId}`]: state } : {};
+    const description = payload.action === 'remove_item'
+      ? `Bỏ địa điểm ${payload.locationName || ''} khỏi lịch.`
+      : `Điều chỉnh địa điểm ${payload.locationName || ''} trong lịch.`;
+    const response = await apiClient.post('/ai-v2/planner/revise', {
+      ...payload, states, region: payload.region || payload.plan?.region || payload.plan?.destination, description
+    }, { timeout: 90000 });
+    return response.data?.newPlan || response.data;
+  },
+  getManualPlaceSuggestions: async payload => (await apiClient.post('/ai-v2/places/search', payload, { timeout: 30000 })).data,
+  searchManualPlacesByImage: async payload => (await apiClient.post('/ai-v2/places/search-image', payload, { timeout: 30000 })).data,
+  reviseTrip: async payload => (await apiClient.post('/ai-v2/planner/revise', payload, { timeout: 90000 })).data,
 
   /**
    * Tìm kiếm địa điểm theo từ khóa hoặc vùng

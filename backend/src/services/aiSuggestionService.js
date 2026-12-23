@@ -265,7 +265,7 @@ function resolveTransportMode(requestedMode, suggestion = '') {
     return 'auto';
 }
 
-async function buildRouteEstimates(plan, { startLocation = null, transportMode = 'auto' } = {}) {
+export async function buildRouteEstimates(plan, { startLocation = null, transportMode = 'auto' } = {}) {
     if (!process.env.GEOAPIFY_API_KEY) return {};
     const pairs = [];
     const { isAccommodationItem } = await import('./aiPlannerEngine.js');

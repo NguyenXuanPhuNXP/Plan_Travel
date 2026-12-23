@@ -1,0 +1,8 @@
+{
+  "test": {
+    "recall@3": 0.9866666666666667,
+    "count": 1650
+  },
+  "train_count": 7700,
+  "validation_count": 1650
+}

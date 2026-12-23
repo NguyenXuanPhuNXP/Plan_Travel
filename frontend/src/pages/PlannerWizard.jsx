@@ -330,7 +330,7 @@ const PlannerWizard = () => {
       toast.info(t('Vui lòng nhập địa điểm mới trước khi tạo lại kế hoạch.', 'Enter a new destination before regenerating.'));
       return;
     }
-    setRevisionLoading(true); setGenerationStatus('Đang dùng chế độ dự phòng để tạo lại kế hoạch từ yêu cầu đã chỉnh sửa…');
+    setRevisionLoading(true); setGenerationStatus(t('Đang tạo bản xem trước theo yêu cầu đã chỉnh sửa…', 'Preparing a preview from your updated request…'));
     try {
       const statePriority = { normal: 1, similar: 2, keep: 3, drop: 4 };
       const statesForBackend = revisionEntries.reduce((result, entry) => {
@@ -340,7 +340,7 @@ const PlannerWizard = () => {
       }, {});
       const result = await locationService.reviseTrip({
         plan: currentPlan, region: tripInfo.destination, description: revisionDescription,
-        states: statesForBackend, expectedUpdatedAt: currentPlan.revision?.expectedUpdatedAt || null,
+        preferences: tripInfo.preferences, states: statesForBackend, expectedUpdatedAt: currentPlan.revision?.expectedUpdatedAt || null,
         travelerCount: Number(tripInfo.travelerCount) || 1, departureTime: tripInfo.departureTime,
         startLocation: tripInfo.startLocation, addedLocationIds: revisionAddedLocations.map(location => String(location.id)), maxStopsPerDay: tripInfo.maxStopsPerDay === 'auto' ? 8 : Number(tripInfo.maxStopsPerDay),
         transportMode: tripInfo.transportMode, budget: getEffectiveBudget()

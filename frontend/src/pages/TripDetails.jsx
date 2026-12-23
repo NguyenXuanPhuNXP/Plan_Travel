@@ -42,6 +42,7 @@ import {
   MessageCircle,
   Plus,
   Search,
+  ImagePlus,
   Check,
   Edit3,
   Sparkles,
@@ -303,6 +304,39 @@ const TripDetails = () => {
     } catch (error) {
       if (requestId === suggestionRequestRef.current) {
         setSuggestionFeedback({ message: error.response?.data?.message || t('Không thể lấy gợi ý địa điểm. Vui lòng thử lại.', "Could not load place suggestions. Try again.") });
+      }
+    } finally {
+      if (requestId === suggestionRequestRef.current) setSuggestionLoading(false);
+    }
+  };
+  const requestImagePlaceSuggestions = async file => {
+    if (!file) return;
+    if (!/^image\/(png|jpe?g|webp)$/i.test(file.type) || file.size > 5 * 1024 * 1024) {
+      setSuggestionFeedback({ message: t('Chọn ảnh PNG/JPEG/WebP không quá 5 MB.', 'Choose a PNG/JPEG/WebP image under 5 MB.') });
+      return;
+    }
+    const requestId = ++suggestionRequestRef.current;
+    setSuggestionLoading(true);
+    setSuggestionFeedback(null);
+    setSuggestionResult(null);
+    setSelectedSuggestion(null);
+    try {
+      const imageDataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('Không đọc được ảnh.'));
+        reader.readAsDataURL(file);
+      });
+      const result = await locationService.searchManualPlacesByImage({
+        imageDataUrl, query: suggestionQuery, destination: trip?.region || trip?.destination || ''
+      });
+      if (requestId === suggestionRequestRef.current) {
+        setSuggestionResult({ day: suggestionDay, places: result.suggestions || [] });
+        setSuggestionFeedback(result);
+      }
+    } catch (error) {
+      if (requestId === suggestionRequestRef.current) {
+        setSuggestionFeedback({ message: error.response?.data?.message || error.response?.data?.detail?.message || error.message || t('Chưa thể tìm địa điểm bằng ảnh.', 'Image place search is unavailable.') });
       }
     } finally {
       if (requestId === suggestionRequestRef.current) setSuggestionLoading(false);
@@ -772,6 +806,12 @@ const TripDetails = () => {
                       <input id="trip-place-suggestion-query" value={suggestionQuery} maxLength={200} onChange={event => { resetPlaceSuggestions(); setSuggestionQuery(event.target.value); }} placeholder={t("Mô tả địa điểm muốn đến…", "Describe a place you’d like to visit…")} aria-describedby="trip-place-suggestion-help" />
                       <button type="submit" className="btn btn-outline" disabled={suggestionLoading || !suggestionQuery.trim()}>{suggestionLoading ? <><Loader2 size={16} className="animate-spin" />{t(" Đang tìm", " Searching")}</> : <><Search size={16} />{t(" Tìm gợi ý", " Find suggestions")}</>}</button>
                     </form>
+                    <label className="btn btn-outline" htmlFor="trip-place-suggestion-image"><ImagePlus size={16} /> {t('Tìm bằng ảnh', 'Search by image')}</label>
+                    <input id="trip-place-suggestion-image" type="file" accept="image/png,image/jpeg,image/webp" onChange={event => {
+                      const file = event.target.files?.[0];
+                      event.target.value = '';
+                      if (file) requestImagePlaceSuggestions(file);
+                    }} />
                     <p id="trip-place-suggestion-help" className="trip-place-suggestion-help">{t("Chọn địa điểm để xem trên bản đồ hoặc bấm “Thêm vào kế hoạch” để thêm vào ngày đang chỉnh.", "Select a place to see it on the map, or select “Add to itinerary” for the current day.")}</p>
                     <div aria-live="polite">
                       {suggestionFeedback?.message && <p className="trip-workspace-empty">{suggestionFeedback.message}</p>}

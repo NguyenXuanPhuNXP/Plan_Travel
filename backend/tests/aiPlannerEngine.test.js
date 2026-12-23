@@ -11,6 +11,20 @@ test('AI planner uses real departure time plus estimated travel time', () => {
     assert.equal(plan.days[0].items[0].travelIsEstimated, true);
 });
 
+test('AI planner places meals and rest inside their requested windows', () => {
+    const point = (name, longitude) => ({ name, latitude: 10.3, longitude });
+    const plan = schedulePlan({ days: [{ dayNumber: 1, items: [
+        { locationId: 'a', locationName: 'Attraction A', location: point('Attraction A', 107), durationMinutes: 90 },
+        { locationId: 'l', locationName: 'Lunch restaurant', location: { ...point('Lunch restaurant', 107.01), category: 'restaurant' }, durationMinutes: 60, notBeforeTime: '11:30', latestStartTime: '14:00', scheduleSlot: 'lunch' },
+        { locationId: 'r', locationName: 'Rest garden', location: { ...point('Rest garden', 107.02), category: 'park' }, durationMinutes: 60, notBeforeTime: '14:00', latestStartTime: '16:30', scheduleSlot: 'rest' },
+        { locationId: 'd', locationName: 'Dinner restaurant', location: { ...point('Dinner restaurant', 107.03), category: 'restaurant' }, durationMinutes: 60, notBeforeTime: '17:30', latestStartTime: '20:30', scheduleSlot: 'dinner' },
+    ] }] }, { days: 1, departureTime: '08:00', startLocation: point('Origin', 106.99), maxStopsPerDay: 8, transportMode: 'walk' });
+    const bySlot = new Map(plan.days[0].items.map(item => [item.scheduleSlot, item]));
+    assert.ok(Number(bySlot.get('lunch').startTime.slice(0, 2)) * 60 + Number(bySlot.get('lunch').startTime.slice(3)) >= 11 * 60 + 30);
+    assert.ok(Number(bySlot.get('rest').startTime.slice(0, 2)) * 60 + Number(bySlot.get('rest').startTime.slice(3)) >= 14 * 60);
+    assert.ok(Number(bySlot.get('dinner').startTime.slice(0, 2)) * 60 + Number(bySlot.get('dinner').startTime.slice(3)) >= 17 * 60 + 30);
+});
+
 test('AI planner does not use a car route or car speed as a flight/train itinerary', () => {
     const flight = estimateTravel(500, 'flight');
     const localFlightTransfer = estimateTravel(12, 'flight');
@@ -66,6 +80,22 @@ test('day one starts activities after arrival from the departure location', () =
     });
     assert.equal(plan.days[0].items[0].startTime, '08:45');
     assert.equal(plan.days[0].items[0].travelMinutesFromStart, 45);
+});
+
+test('AI plan schedules visit duration and travel from the origin and between days', () => {
+    const plan = schedulePlan({ days: [
+        { dayNumber: 1, items: [{ locationId: 'a', location: { id: 'a', name: 'A', latitude: 21, longitude: 105 }, durationMinutes: 120 }] },
+        { dayNumber: 2, items: [{ locationId: 'b', location: { id: 'b', name: 'B', latitude: 21.1, longitude: 105.1 }, durationMinutes: 60 }] }
+    ] }, { days: 2, departureTime: '08:00', startLocation: { latitude: 20.9, longitude: 104.9 }, routeEstimates: {
+        '20.900000,104.900000>21.000000,105.000000': { minutes: 40, distanceKm: 15, isEstimated: false },
+        '21.000000,105.000000>21.100000,105.100000': { minutes: 25, distanceKm: 12, isEstimated: false }
+    } });
+    assert.equal(plan.days[0].items[0].travelMinutesFromStart, 40);
+    assert.equal(plan.days[0].items[0].startTime, '08:40');
+    assert.equal(plan.days[0].items[0].endTime, '10:40');
+    assert.equal(plan.days[1].items[0].travelMinutesFromPrevious, 25);
+    assert.equal(plan.days[1].items[0].startTime, '08:25');
+    assert.equal(plan.days[1].items[0].durationMinutes, 60);
 });
 
 test('AI planner never accepts a requested daily stop count above eight', () => {
@@ -306,4 +336,13 @@ test('AI adjustment recalculates linked stop costs and invalidates stale categor
     assert.equal(revised.costBreakdown.length, 0);
     assert.equal(recalculated.costSummary.attractions, 600000);
     assert.equal(recalculated.costSummary.total, 600000);
+});
+
+
+test('visit duration in minutes is not multiplied into hours', () => {
+    const plan = schedulePlan({days:[{dayNumber:1,items:[{locationId:'minutes',location:{name:'Museum',latitude:10.3,longitude:107,suggestedDuration:'90 phút'}}]}]},
+        {days:1,departureTime:'08:00',startLocation:{latitude:10.3,longitude:107},transportMode:'car'});
+    assert.equal(plan.days[0].items[0].durationMinutes,90);
+    assert.ok(plan.days[0].items[0].startTime);
+    assert.equal(plan.days[0].items[0].scheduleConflict,null);
 });

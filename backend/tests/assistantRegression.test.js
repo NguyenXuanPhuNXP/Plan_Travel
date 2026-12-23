@@ -2,8 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import axios from 'axios';
 import prisma from '../src/config/db.js';
-import { askAssistant } from '../src/services/assistantService.js';
+import { askAssistant, analyzeManualPlaceQuery } from '../src/services/assistantService.js';
 import { assistantInternals, OUT_OF_SCOPE } from '../src/services/assistantService.js';
+import { assistantAnalysisSchema, parseAssistantAnalysis } from '../src/services/assistantLanguage.js';
+
+function semanticOutput(intent, values = {}) {
+  return JSON.stringify({ intent, destination: null, location: null, city: null, province: null, date: null, dateRange: null, time: null, durationDays: null, travelerCount: null, budget: null, preferences: [], description: null, departure: null, category: null, landmark: null, spatialRelation: null, confidence: 0.95, needsClarification: false, clarifyingQuestion: null, ...values });
+}
 
 test('assistant context accepts device coordinates only with explicit permission', () => {
   assert.deepEqual(assistantInternals.safeContext({ deviceLocation: { latitude: 16, longitude: 108 } }), {});
@@ -85,6 +90,136 @@ test('fallback place extraction keeps the location separate from place-question 
   assert.equal(assistantInternals.extractPlace('Gợi ý vài quán ăn ở Đà Lạt.'), 'đà lạt');
 });
 
+test('weather parsing strips relative time and weather wording before location lookup', () => {
+  assert.equal(assistantInternals.extractPlace('Đà Nẵng'), 'đà nẵng');
+  assert.equal(assistantInternals.extractPlace('Đà Nẵng ngày mai'), 'đà nẵng');
+  assert.equal(assistantInternals.extractPlace('Đà Nẵng ngày mai có mưa không'), 'đà nẵng');
+  assert.equal(assistantInternals.extractPlace('Hà Nội'), 'hà nội');
+  assert.equal(assistantInternals.extractPlace('Hà Nội ngày mai có mưa không'), 'hà nội');
+  assert.equal(assistantInternals.extractPlace('Da Nang ngay mai co mua khong'), 'da nang');
+  assert.equal(assistantInternals.extractPlace('Atlantis ngày mai có mưa không'), 'atlantis');
+  assert.equal(assistantInternals.extractPlace('ngày mai có mưa không'), null);
+});
+
+test('weather flow resolves only the extracted city and rejects an unrelated upstream city', async () => {
+  const originalPost = axios.post;
+  const originalFindMany = prisma.locations.findMany;
+  const originalGet = axios.get;
+  const requests = [];
+  axios.post = async () => ({ status: 200, data: { candidates: [{ content: { parts: [{ text: semanticOutput('weather', { location: 'Đà Nẵng', date: '2026-12-19' }) }] } }] } });
+  prisma.locations.findMany = async ({ where }) => {
+    if (where?.AND?.length === 2) return [{ latitude: 16.0544, longitude: 108.2022, city: 'Đà Nẵng', province: 'Đà Nẵng', region: 'Miền Trung', name: 'Đà Nẵng' }];
+    return [];
+  };
+  axios.get = async (_url, config) => {
+    requests.push(config);
+    return { data: { city: 'Ap Ba', date: config.params.date, hour: 12, condition: 'mưa', temp: '25°C', rain_mm: 1, forecast_at: '2026-12-18T12:00:00+07:00', source: 'mock-weather' } };
+  };
+  try {
+    const result = await askAssistant({ ip: 'assistant-weather-city-extraction' }, 'Đà Nẵng ngày mai có mưa không');
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].params.lat, 16.0544);
+    assert.equal(requests[0].params.lon, 108.2022);
+    assert.equal(result.weather, null);
+    assert.match(result.answer, /chưa khớp|chưa tìm|tỉnh\/thành phố/i);
+  } finally {
+    axios.post = originalPost;
+    prisma.locations.findMany = originalFindMany;
+    axios.get = originalGet;
+  }
+});
+
+test('Gemini receives the semantic JSON schema and returns natural-language intents and fields', async () => {
+  const originalPost = axios.post;
+  const answers = [
+    ['Mai ở Hà Nội mưa không nhỉ?', semanticOutput('weather', { location: 'Hà Nội', date: '2026-12-19', time: '15:00' })],
+    ['kiếm mấy quán ăn ngon quanh Dinh Độc Lập coi', semanticOutput('search_place', { location: 'TP.HCM', city: 'TP.HCM', landmark: 'Dinh Độc Lập', spatialRelation: 'near', category: 'quán ăn', preferences: ['ngon'] })],
+    ['lên lịch chill hai ngày cho nhóm ba đứa ở Đà Lạt, tầm bốn triệu', semanticOutput('create_itinerary', { destination: 'Đà Lạt', durationDays: 2, travelerCount: 3, budget: 4000000, preferences: ['nghỉ dưỡng'] })]
+  ];
+  const requests = [];
+  axios.post = async (_url, body) => {
+    requests.push(body);
+    return { status: 200, data: { candidates: [{ content: { parts: [{ text: answers[requests.length - 1][1] }] } }] } };
+  };
+  try {
+    const weather = await analyzeManualPlaceQuery(answers[0][0]);
+    const nearby = await analyzeManualPlaceQuery(answers[1][0]);
+    const plan = await analyzeManualPlaceQuery(answers[2][0]);
+    assert.equal(requests.length, 3);
+    assert.equal(requests[0].generationConfig.responseMimeType, 'application/json');
+    assert.deepEqual(requests[0].generationConfig.responseSchema.required, assistantAnalysisSchema.required);
+    assert.equal(weather.semanticIntent, 'weather');
+    assert.equal(weather.location, 'Hà Nội');
+    assert.equal(weather.date, '2026-12-19');
+    assert.equal(nearby.semanticIntent, 'search_place');
+    assert.equal(nearby.landmark, 'Dinh Độc Lập');
+    assert.equal(nearby.spatialRelation, 'near');
+    assert.equal(plan.semanticIntent, 'create_itinerary');
+    assert.equal(plan.destination, 'Đà Lạt');
+    assert.equal(plan.durationDays, 2);
+    assert.equal(plan.travelerCount, 3);
+    assert.equal(plan.budget, 4000000);
+  } finally { axios.post = originalPost; }
+});
+
+test('missing or failed semantic analysis never calls weather or location services', async () => {
+  const originalKey = process.env.GEMINI_API_KEY;
+  const originalGoogleKey = process.env.GOOGLE_API_KEY;
+  const originalPost = axios.post;
+  const originalGet = axios.get;
+  const originalFindMany = prisma.locations.findMany;
+  let businessCalls = 0;
+  delete process.env.GEMINI_API_KEY;
+  delete process.env.GOOGLE_API_KEY;
+  axios.get = async () => { businessCalls += 1; throw new Error('weather must not run'); };
+  prisma.locations.findMany = async () => { businessCalls += 1; throw new Error('location search must not run'); };
+  try {
+    const result = await askAssistant({ ip: 'assistant-no-language-model' }, 'mai giup toi xem mua o dn');
+    assert.equal(result.needsClarification, true);
+    assert.match(result.answer, /AI|diễn đạt lại|tra cứu/i);
+    assert.equal(businessCalls, 0);
+  } finally {
+    axios.post = originalPost;
+    axios.get = originalGet;
+    prisma.locations.findMany = originalFindMany;
+    if (originalKey === undefined) delete process.env.GEMINI_API_KEY; else process.env.GEMINI_API_KEY = originalKey;
+    if (originalGoogleKey === undefined) delete process.env.GOOGLE_API_KEY; else process.env.GOOGLE_API_KEY = originalGoogleKey;
+  }
+});
+
+test('uncertain places and add-place requests ask or wait for confirmation without business lookups', async () => {
+  const originalPost = axios.post;
+  const originalGet = axios.get;
+  const originalFindMany = prisma.locations.findMany;
+  let mode = 'uncertain';
+  let businessCalls = 0;
+  axios.post = async () => ({ status: 200, data: { candidates: [{ content: { parts: [{ text: mode === 'uncertain'
+    ? semanticOutput('weather', { location: 'Atlantis', confidence: 0.32, needsClarification: true, clarifyingQuestion: 'Bạn muốn tra cứu tỉnh/thành phố nào?' })
+    : semanticOutput('add_place', { destination: 'Đà Nẵng' }) }] } }] } });
+  axios.get = async () => { businessCalls += 1; throw new Error('weather lookup must not run'); };
+  prisma.locations.findMany = async () => { businessCalls += 1; throw new Error('place lookup must not run'); };
+  try {
+    const unclear = await askAssistant({ ip: 'assistant-uncertain-place' }, 'Thời tiết ở Atlanits ngày mai?', {}, 'uncertain-place');
+    assert.equal(unclear.needsClarification, true);
+    assert.match(unclear.answer, /tỉnh\/thành phố/i);
+    assert.equal(businessCalls, 0);
+    mode = 'add';
+    const add = await askAssistant({ ip: 'assistant-add-place-confirmation' }, 'Thêm chỗ này vào chuyến đi Đà Nẵng', {}, 'add-place');
+    assert.match(add.answer, /chọn chuyến đi và ngày/i);
+    assert.equal(businessCalls, 0);
+  } finally { axios.post = originalPost; axios.get = originalGet; prisma.locations.findMany = originalFindMany; }
+});
+
+test('location ranking rejects partial substring candidates', () => {
+  const rows = [
+    { city: 'Ap Ba', province: 'Long An', name: 'Ap Ba' },
+    { city: 'Hà Nội', province: 'Hà Nội', name: 'Hà Nội' }
+  ];
+  assert.equal(assistantInternals.rankLocationRows(rows, 'Hà Nội')[0].city, 'Hà Nội');
+  assert.deepEqual(assistantInternals.rankLocationRows(rows.slice(0, 1), 'Hà Nội'), []);
+  assert.equal(assistantInternals.rankLocationRows([{ city: 'TP Đà Nẵng', name: 'Điểm tham quan' }], 'Đà Nẵng')[0].city, 'TP Đà Nẵng');
+});
+
 test('assistant does not use the retired hard-coded Gemini model', () => {
   assert.notEqual(assistantInternals.geminiModel, 'gemini-2.0-flash');
   assert.match(assistantInternals.geminiModel, /^gemini-/);
@@ -106,6 +241,21 @@ test('analysis schema separates topic selection from topic-specific fields', () 
   assert.equal(plan.fields.budget, 1000000);
 });
 
+test('semantic analysis parser validates the unified schema and preserves semantic intents', () => {
+  const shape = Object.fromEntries(assistantAnalysisSchema.required.map(key => [key, null]));
+  Object.assign(shape, { intent: 'weather', preferences: [], spatialRelation: null, confidence: 0.94, needsClarification: false, time: '15:00', date: '2026-12-19', location: 'Hà Nội' });
+  const parsed = parseAssistantAnalysis(JSON.stringify(shape));
+  assert.equal(parsed.intent, 'weather');
+  assert.equal(parsed.semanticIntent, 'weather');
+  assert.equal(parsed.fields.place, 'Hà Nội');
+  assert.equal(parsed.hour, 15);
+  assert.equal(parseAssistantAnalysis(JSON.stringify({ ...shape, confidence: 1.1 })), null);
+  assert.equal(parseAssistantAnalysis(JSON.stringify({ ...shape, unexpected: 'value' })), null);
+  assert.equal(parseAssistantAnalysis(JSON.stringify({ ...shape, intent: 'weather', date: 'ngày mai' })), null);
+  assert.equal(parseAssistantAnalysis(JSON.stringify({ ...shape, intent: 'add_place' })).semanticIntent, 'add_place');
+  assert.equal(parseAssistantAnalysis(JSON.stringify({ ...shape, intent: 'regenerate_plan' })).semanticIntent, 'regenerate_plan');
+});
+
 test('place topic fields are validated and forwarded to the public lookup', async () => {
   const originalPost = axios.post;
   const originalFindMany = prisma.locations.findMany;
@@ -118,7 +268,7 @@ test('place topic fields are validated and forwarded to the public lookup', asyn
       data: {
         candidates: [{
           content: {
-            parts: [{ text: '{"topic":"place","fields":{"area":"Quận 1","city":"TP.HCM","placeName":null,"category":"quán cà phê","purpose":"check-in","criteria":["góc chụp ảnh"],"missing":[]}}' }]
+            parts: [{ text: semanticOutput('search_place', { location: 'Quận 1', city: 'TP.HCM', category: 'quán cà phê', description: 'check-in', preferences: ['góc chụp ảnh'] }) }]
           }
         }]
       }
@@ -128,7 +278,7 @@ test('place topic fields are validated and forwarded to the public lookup', asyn
   try {
     const result = await askAssistant({ ip: 'assistant-place-two-step-regression' }, 'Địa điểm check in ở Quận 1, TP.HCM', {}, 'turn-place-two-step');
     assert.equal(result.analysis.topic, 'place');
-    assert.match(prompt, /hai bước logic/i);
+    assert.match(prompt, /semantic language parser/i);
     assert.match(JSON.stringify(where), /quận 1/i);
     assert.match(JSON.stringify(where), /quán cà phê/);
   } finally { axios.post = originalPost; prisma.locations.findMany = originalFindMany; }
@@ -142,7 +292,7 @@ test('explicit place questions do not fall into weather when Gemini misclassifie
   let lookup;
   axios.post = async () => ({
     status: 200,
-    data: { candidates: [{ content: { parts: [{ text: '{"intent":"weather","topic":"weather","fields":{"place":"đà lạt"}}' }] } }] }
+    data: { candidates: [{ content: { parts: [{ text: semanticOutput('search_place', { destination: 'Đà Lạt', location: 'Đà Lạt', category: 'nhà hàng' }) }] } }] }
   });
   axios.get = async () => { weatherCalls += 1; return { data: { city: 'Đà Lạt' } }; };
   prisma.locations.findMany = async args => {
@@ -355,7 +505,49 @@ test('nearby search reports duplicate landmarks and missing coordinates instead 
 
 test('weather accepts a known district when the API returns its administrative parent', () => {
   assert.equal(assistantInternals.weatherLocationMatches('Thủ Đức', 'Thành phố Hồ Chí Minh'), true);
+  assert.equal(assistantInternals.weatherLocationMatches('Hà Nội', 'Huyện Ba Vì', { city: 'Hà Nội', province: 'Hà Nội' }), true);
+  assert.equal(assistantInternals.weatherLocationMatches('Hà Nội', 'Quận Hoàn Kiếm', { city: 'Hà Nội', province: 'Hà Nội' }), true);
+  assert.equal(assistantInternals.weatherLocationMatches('Đà Nẵng', 'Sơn Trà', { city: 'Đà Nẵng', province: 'Đà Nẵng' }), true);
+  assert.equal(assistantInternals.weatherLocationMatches('Hà Nội', 'Ba Vì', { city: 'Đồng Nai', province: 'Đồng Nai' }), false);
+  assert.equal(assistantInternals.weatherLocationMatches('Hà Nội', 'Huyện Ba Vì'), false);
   assert.equal(assistantInternals.weatherLocationMatches('Tây Ninh', 'Biên Hòa'), false);
+});
+
+test('weather accepts API district names only when public geography confirms their parent city', async () => {
+  const originalPost = axios.post;
+  const originalGet = axios.get;
+  const originalFindMany = prisma.locations.findMany;
+  const cases = [
+    { requested: 'Hà Nội', actual: 'Huyện Ba Vì', city: 'Hà Nội', province: 'Hà Nội' },
+    { requested: 'Hà Nội', actual: 'Quận Hoàn Kiếm', city: 'Hà Nội', province: 'Hà Nội' },
+    { requested: 'Đà Nẵng', actual: 'Sơn Trà', city: 'Đà Nẵng', province: 'Đà Nẵng' },
+    { requested: 'Hà Nội', actual: 'Biên Hòa', city: 'Biên Hòa', province: 'Đồng Nai', mismatch: true },
+    { requested: 'Hà Nội', actual: 'Khu vực không rõ', city: null, province: null, unknown: true }
+  ];
+  let current;
+  axios.post = async () => ({ status: 200, data: { candidates: [{ content: { parts: [{ text: semanticOutput('weather', { location: current.requested, date: '2026-12-19' }) }] } }] } });
+  axios.get = async () => ({ data: { city: current.actual, date: '2026-12-19', hour: 12, condition: 'trời quang', temp: '28°C', rain_mm: 0, source: 'mock-weather' } });
+  prisma.locations.findMany = async args => args.select?.latitude
+    ? [{ latitude: 16, longitude: 108, city: current.requested, district: null, province: current.requested, region: null, name: current.requested }]
+    : current.unknown ? [] : [{ city: current.city, district: current.actual, province: current.province, region: null, name: current.actual }];
+  try {
+    for (const [index, entry] of cases.entries()) {
+      current = entry;
+      const result = await askAssistant({ ip: `assistant-weather-admin-${index}` }, `Thời tiết ${entry.requested} ngày mai`, {}, `weather-admin-${index}`);
+      if (entry.mismatch) {
+        assert.equal(result.weather, null);
+        assert.equal(result.weatherError, true);
+        assert.match(result.answer, /không thuộc/i);
+      } else if (entry.unknown) {
+        assert.equal(result.weather, null);
+        assert.equal(result.needsClarification, true);
+        assert.match(result.answer, /chưa xác minh được/i);
+      } else {
+        assert.equal(result.weather.city, entry.actual);
+        assert.match(result.answer, new RegExp(`Dự báo tại ${entry.actual}, ${entry.requested}`));
+      }
+    }
+  } finally { axios.post = originalPost; axios.get = originalGet; prisma.locations.findMany = originalFindMany; }
 });
 
 test('weather location resolution ranks the requested administrative area before an unrelated first row', () => {
@@ -407,7 +599,7 @@ test('AI analysis separates tomorrow and afternoon from an omitted place', async
   const originalPost = axios.post;
   const originalGet = axios.get;
   let params;
-  axios.post = async () => ({ data: { candidates: [{ content: { parts: [{ text: JSON.stringify({ intent: 'weather', place: null, date: '2099-01-02', hour: 15, missing: [] }) }] } }] } });
+  axios.post = async () => ({ data: { candidates: [{ content: { parts: [{ text: semanticOutput('weather', { date: '2099-01-02', time: '15:00', needsClarification: true, clarifyingQuestion: 'Bạn muốn xem thời tiết ở đâu?' }) }] } }] } });
   axios.get = async (_url, config) => { params = config.params; return { data: { city: 'Ấp Ba', date: config.params.date, hour: config.params.hour, condition: 'có mưa' } }; };
   try {
     const result = await askAssistant({ ip: 'assistant-ai-analysis-weather-regression' }, 'chiều hôm sau có mưa không?', { locationPermissionGranted: true, deviceLocation: { latitude: 10.8, longitude: 106.6 } });
@@ -442,7 +634,7 @@ test('weather uses one Gemini analysis call before the weather API', async () =>
   const originalGet = axios.get;
   let geminiCalls = 0;
   let weatherParams;
-  axios.post = async () => { geminiCalls += 1; return { status: 200, data: { candidates: [{ content: { parts: [{ text: '{"intent":"weather","place":null,"date":null,"hour":null,"missing":[]}' }] } }] } }; };
+  axios.post = async () => { geminiCalls += 1; return { status: 200, data: { candidates: [{ content: { parts: [{ text: semanticOutput('weather', { location: 'TP.HCM', date: '2026-12-19' }) }] } }] } }; };
   axios.get = async (_url, config) => { weatherParams = config.params; return { data: { city: 'Ấp Ba', date: config.params.date, hour: 12, condition: 'trời quang' } }; };
   try {
     const result = await askAssistant({ ip: 'assistant-one-gemini-weather-regression' }, 'thời tiết ngày mai', { locationPermissionGranted: true, deviceLocation: { latitude: 10.8, longitude: 106.6 } }, 'turn-one-gemini-weather');
@@ -455,7 +647,7 @@ test('two-day budget plan uses one Gemini analysis call before public data looku
   const originalPost = axios.post;
   const originalFindMany = prisma.locations.findMany;
   let geminiCalls = 0;
-  axios.post = async () => { geminiCalls += 1; return { status: 200, data: { candidates: [{ content: { parts: [{ text: '{"intent":"plan","place":"đà lạt","date":null,"hour":null,"budget":1000000,"travelerCount":1,"missing":[]}' }] } }] } }; };
+  axios.post = async () => { geminiCalls += 1; return { status: 200, data: { candidates: [{ content: { parts: [{ text: semanticOutput('create_itinerary', { destination: 'Đà Lạt', durationDays: 2, budget: 1000000, travelerCount: 1 }) }] } }] } }; };
   prisma.locations.findMany = async () => [{ id: 71n, name: 'Hồ Xuân Hương', category: 'nature', rating: 4.5, address: 'Đà Lạt' }];
   try {
     const result = await askAssistant({ ip: 'assistant-one-gemini-plan-regression' }, 'Một mình đi Đà Lạt hai ngày, ngân sách dưới 1 triệu', {}, 'turn-one-gemini-plan');
@@ -472,7 +664,7 @@ test('Gemini 503 retries once, then succeeds without a second analysis call', as
   axios.post = async () => {
     calls += 1;
     if (calls === 1) throw { response: { status: 503, headers: {} } };
-    return { status: 200, data: { candidates: [{ content: { parts: [{ text: '{"intent":"weather","place":null,"date":null,"hour":null,"missing":[]}' }] } }] } };
+    return { status: 200, data: { candidates: [{ content: { parts: [{ text: semanticOutput('weather', { location: 'TP.HCM', date: '2026-12-19' }) }] } }] } };
   };
   axios.get = async (_url, config) => ({ data: { city: 'Ấp Ba', date: config.params.date, hour: 12, condition: 'trời quang' } });
   try {
@@ -528,7 +720,7 @@ test('duplicate request IDs share one in-flight Gemini task', async () => {
   let calls = 0;
   let release;
   const gate = new Promise(resolve => { release = resolve; });
-  axios.post = async () => { calls += 1; await gate; return { status: 200, data: { candidates: [{ content: { parts: [{ text: '{"intent":"weather","place":null,"date":null,"hour":null,"missing":[]}' }] } }] } }; };
+  axios.post = async () => { calls += 1; await gate; return { status: 200, data: { candidates: [{ content: { parts: [{ text: semanticOutput('weather', { location: 'TP.HCM', date: '2026-12-19' }) }] } }] } }; };
   axios.get = async (_url, config) => ({ data: { city: 'Ấp Ba', date: config.params.date, hour: 12, condition: 'trời quang' } });
   try {
     const req = { ip: 'assistant-dedup-regression' };
@@ -547,7 +739,7 @@ test('different request IDs represent separate sends even when the question is i
   let calls = 0;
   axios.post = async () => {
     calls += 1;
-    return { status: 200, data: { candidates: [{ content: { parts: [{ text: '{"intent":"weather","place":null,"date":null,"hour":null,"missing":[]}' }] } }] } };
+    return { status: 200, data: { candidates: [{ content: { parts: [{ text: semanticOutput('weather', { location: 'TP.HCM', date: '2026-12-19' }) }] } }] } };
   };
   axios.get = async (_url, config) => ({ data: { city: 'Ấp Ba', date: config.params.date, hour: 12, condition: 'trời quang' } });
   try {
@@ -569,7 +761,7 @@ test('Gemini analysis is capped at two concurrent requests', async () => {
     maxActive = Math.max(maxActive, active);
     await new Promise(resolve => setTimeout(resolve, 25));
     active -= 1;
-    return { status: 200, data: { candidates: [{ content: { parts: [{ text: '{"intent":"weather","place":null,"date":null,"hour":null,"missing":[]}' }] } }] } };
+    return { status: 200, data: { candidates: [{ content: { parts: [{ text: semanticOutput('weather', { location: 'TP.HCM', date: '2026-12-19' }) }] } }] } };
   };
   try {
     const req = { ip: 'assistant-concurrency-regression' };
@@ -579,15 +771,19 @@ test('Gemini analysis is capped at two concurrent requests', async () => {
 });
 
 test('weather API location mismatch is not presented as the requested place', async () => {
+  const originalPost = axios.post;
   const originalFindMany = prisma.locations.findMany;
   const originalGet = axios.get;
-  prisma.locations.findMany = async () => [{ latitude: 11.31, longitude: 106.1, city: 'Biên Hòa', province: 'Đồng Nai', name: 'Biên Hòa' }];
+  axios.post = async () => ({ status: 200, data: { candidates: [{ content: { parts: [{ text: semanticOutput('weather', { location: 'Tây Ninh', date: '2026-12-19' }) }] } }] } });
+  prisma.locations.findMany = async args => args.select?.latitude
+    ? [{ latitude: 11.31, longitude: 106.1, city: 'Tây Ninh', province: 'Tây Ninh', name: 'Tây Ninh' }]
+    : [{ city: 'Biên Hòa', province: 'Đồng Nai', name: 'Biên Hòa' }];
   axios.get = async () => ({ data: { city: 'Biên Hòa', date: '2026-12-11', condition: 'mưa' } });
   try {
     const result = await askAssistant({ ip: 'assistant-weather-mismatch-regression' }, 'Mai lúc 3 giờ chiều Tây Ninh có mưa không?');
     assert.equal(result.weatherError, true);
-    assert.match(result.answer, /không khớp/i);
-  } finally { prisma.locations.findMany = originalFindMany; axios.get = originalGet; }
+    assert.match(result.answer, /không thuộc/i);
+  } finally { axios.post = originalPost; prisma.locations.findMany = originalFindMany; axios.get = originalGet; }
 });
 
 test('weather API errors are surfaced with the requested place and date', async () => {
