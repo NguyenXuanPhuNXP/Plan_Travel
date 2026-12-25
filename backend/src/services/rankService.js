@@ -1,13 +1,61 @@
 import prisma from '../config/db.js';
+import { Prisma } from '@prisma/client';
 
 const DEFAULT_WEIGHTS = { views: 0.2, saves: 0.25, adds: 0.3, rating: 0.25 };
 const signalNames = ['views', 'saves', 'adds'];
+export const EXPLORE_PUBLIC_SOURCES = ['explore_sample', 'geoapify', 'admin_manual', 'osm'];
 
 export async function recordSignal({ locationId, signal, subjectKey, tripKey = null }) {
-    if (!signalNames.includes(signal) || !/^\d+$/.test(String(locationId)) || !subjectKey) return;
+    if (!(signalNames.includes(signal) || signal === 'searches') || !/^\d+$/.test(String(locationId)) || !subjectKey) return;
     await prisma.$executeRaw`
         INSERT IGNORE INTO location_rank_signals (location_id, signal_type, subject_key, trip_key, observed_at)
         VALUES (${BigInt(locationId)}, ${signal}, ${String(subjectKey).slice(0, 190)}, ${tripKey ? String(tripKey).slice(0, 190) : null}, NOW())
+    `;
+}
+
+export function getTrendingLocations(db = prisma) {
+    // Old signals can have a NULL trip key, which MySQL does not deduplicate in a unique index.
+    return db.$queryRaw`
+        WITH signals AS (
+            SELECT DISTINCT location_id, signal_type, subject_key, COALESCE(trip_key, '') AS trip_key,
+                observed_at >= DATE_SUB(NOW(), INTERVAL 7 DAY) AS recent
+            FROM location_rank_signals
+            WHERE observed_at BETWEEN DATE_SUB(NOW(), INTERVAL 14 DAY) AND NOW()
+                AND signal_type IN ('views', 'searches', 'saves', 'adds')
+        ),
+        activity AS (
+            SELECT s.location_id,
+                COALESCE(NULLIF(TRIM(l.region), ''), NULLIF(TRIM(l.city), ''), NULLIF(TRIM(l.province), ''), l.name) AS destination,
+                SUM(s.recent) AS recent_count,
+                SUM(1 - s.recent) AS prior_count
+            FROM signals s
+            JOIN public_vietnam_locations l ON s.location_id = l.id
+            WHERE l.source IN (${Prisma.join(EXPLORE_PUBLIC_SOURCES)})
+            GROUP BY s.location_id, destination
+        ),
+        total AS (
+            SELECT destination, SUM(recent_count) AS recent_count, SUM(prior_count) AS prior_count
+            FROM activity
+            GROUP BY destination
+            HAVING SUM(recent_count) >= 3
+                AND SUM(recent_count) - SUM(prior_count) >= 2
+                AND SUM(recent_count) >= SUM(prior_count) * 1.25
+            ORDER BY SUM(recent_count) - SUM(prior_count) DESC, SUM(recent_count) DESC, destination
+            LIMIT 12
+        ),
+        representatives AS (
+            SELECT a.location_id, a.destination, t.recent_count, t.prior_count,
+                ROW_NUMBER() OVER (
+                    PARTITION BY a.destination ORDER BY a.recent_count DESC, a.location_id ASC
+                ) AS position_in_destination
+            FROM activity a
+            JOIN total t ON a.destination = t.destination
+        )
+        SELECT l.*, r.destination, r.recent_count, r.prior_count
+        FROM representatives r
+        JOIN public_vietnam_locations l ON r.location_id = l.id
+        WHERE r.position_in_destination = 1
+        ORDER BY r.recent_count - r.prior_count DESC, r.recent_count DESC, r.destination
     `;
 }
 

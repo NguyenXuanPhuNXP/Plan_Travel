@@ -192,6 +192,13 @@
 
 .explore-results-heading span { color: var(--explore-muted); font-size: 0.97rem; }
 
+.explore-recommendations .explore-results-heading { display: block; }
+.explore-recommendations .explore-results-heading p {
+  margin-top: 5px;
+  color: var(--explore-muted);
+}
+.explore-recommendation-status { color: var(--explore-muted); }
+
 .explore-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -277,6 +284,12 @@
   color: var(--explore-muted);
   font-size: 0.95rem;
   line-height: 1.45;
+}
+
+.explore-card-body > .explore-card-season {
+  display: block;
+  color: var(--explore-ink);
+  font-weight: 650;
 }
 
 .explore-card-footer {

@@ -6,7 +6,7 @@ import {
     isVietnamLocation
 } from "../services/locationMapper.js";
 import { generateLocationEmbedding, refreshSearchCache } from "../services/embeddingService.js";
-import { recordSignal, removeSignal } from '../services/rankService.js';
+import { EXPLORE_PUBLIC_SOURCES, getTrendingLocations, recordSignal, removeSignal } from '../services/rankService.js';
 
 const DEFAULT_CATEGORIES = [
     "tourism",
@@ -97,14 +97,29 @@ const serializeLocation = (loc) => {
 };
 
 export async function listLocations(req, res) {
+    return findLocations(req, res);
+}
+
+export async function searchExploreLocations(req, res) {
+    return findLocations(req, res, true);
+}
+
+const exploreSearchKey = value => String(value ?? '').normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+async function findLocations(req, res, trackSearch = false) {
     const { region, category, tag, limit = 100, offset = 0 } = req.query;
     const pageSize = Number(limit);
     const pageOffset = Number(offset);
+    if (trackSearch && (typeof region !== 'string' || region.trim().length < 3 || region.length > 200)) {
+        throw { status: 400, message: 'Từ khóa phải có từ 3 đến 200 ký tự.' };
+    }
     if (!Number.isSafeInteger(pageSize) || pageSize < 1 || !Number.isSafeInteger(pageOffset) || pageOffset < 0) {
         throw { status: 400, message: 'Phân trang không hợp lệ.' };
     }
 
-    let sql = "SELECT * FROM locations WHERE (country = 'Vietnam' OR country IS NULL)";
+    const catalog = trackSearch ? 'public_vietnam_locations' : 'locations';
+    let sql = `SELECT * FROM ${catalog} WHERE (country = 'Vietnam' OR country IS NULL)`;
     const params = [];
 
     if (region) {
@@ -128,7 +143,30 @@ export async function listLocations(req, res) {
     sql += ` LIMIT ${Math.min(pageSize, 1000)} OFFSET ${pageOffset}`;
 
     const rows = await prisma.$queryRawUnsafe(sql, ...params);
+    if (trackSearch) {
+        res.set('Cache-Control', 'private, no-store');
+        const key = exploreSearchKey(region);
+        const match = req.user && pageOffset === 0 && key.length >= 3 && rows.find(row =>
+            EXPLORE_PUBLIC_SOURCES.includes(row.source) && [row.name, row.region, row.city, row.province]
+                .some(value => exploreSearchKey(value) === key));
+        if (match) {
+            await recordSignal({
+                locationId: match.id,
+                signal: 'searches',
+                subjectKey: `${req.user.id}:${new Date().toISOString().slice(0, 10)}`,
+                tripKey: 'explore-search',
+            }).catch(() => {});
+        }
+    }
     res.json(rows.map(serializeLocation));
+}
+
+export async function listTrendingLocations(_req, res) {
+    const rows = await getTrendingLocations();
+    res.set('Cache-Control', 'no-store').json(rows.map(row => ({
+        ...serializeLocation(row),
+        region: row.destination,
+    })));
 }
 
 export async function createManualLocation(req, res) {
