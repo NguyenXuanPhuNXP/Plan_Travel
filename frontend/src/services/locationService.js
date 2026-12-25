@@ -244,19 +244,17 @@ export const locationService = {
   /**
    * Tìm kiếm điểm đến cho Explore page
    */
-  searchDestinations: async (query, limit = 12) => {
+  searchDestinations: async (query, limit = 12, { track = false } = {}) => {
     const keyword = String(query || '').trim();
     if (!keyword) return [];
 
     let locations = [];
 
     try {
-      const response = await apiClient.get('/locations', {
-        params: {
-          region: keyword,
-          limit: 80
-        }
-      });
+      const config = { params: { region: keyword, limit: 80 } };
+      const response = track
+        ? await apiClient.get('/locations/explore-search', config).catch(() => apiClient.get('/locations', config))
+        : await apiClient.get('/locations', config);
       locations = response.data || [];
     } catch (err) {
       console.warn('Destination region search failed:', err.message);
@@ -330,6 +328,8 @@ export const locationService = {
       return [];
     }
   },
+
+  getTrendingLocations: async signal => (await apiClient.get('/locations/trending', { signal })).data,
 
   mergeDestinationLocations
 };

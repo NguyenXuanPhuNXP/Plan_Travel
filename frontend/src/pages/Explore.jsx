@@ -9,6 +9,7 @@ import { LoaderCircle, Search, X } from 'lucide-react';
 import './Explore.css';
 import { destinationImage, handleImageError } from '../utils/destinationImages';
 import { DESTINATION_HIGHLIGHTS, destinationHighlights, destinationKey } from '../utils/destinationHighlights';
+import { getSeasonalDestinations } from '../utils/seasonalDestinations';
 
 const CATEGORY_TO_VIBE_TAGS = {
   tourism: ['culture'],
@@ -109,6 +110,36 @@ function mergeExploreDestinations(...groups) {
   return [...byName.values()];
 }
 
+function ExploreCards({ items, onOpen, onPlan }) {
+  const { t } = usePreferences();
+  return (
+    <div className="explore-grid">
+      {items.map(dest => (
+        <article className="explore-card" key={dest.id}>
+          <h3 className="explore-card-heading">
+            <button type="button" className="explore-card-cover" onClick={() => onOpen(dest)} aria-label={t(`Xem ${dest.name}`, `View ${dest.name}`)}>
+              <img src={dest.image} alt="" loading="lazy" onError={handleImageError} />
+              <span className="explore-card-caption">
+                <span className="explore-card-name">{dest.name}</span>
+              </span>
+            </button>
+          </h3>
+          <div className="explore-card-body">
+            {dest.season && <p className="explore-card-season">{t(dest.season.vi, dest.season.en)}</p>}
+            {dest.description && <p>{dest.description}</p>}
+            <div className="explore-card-footer">
+              {dest.idealDays && <span>{dest.idealDays}</span>}
+              <button type="button" className="explore-card-action" onClick={() => onPlan(dest)} aria-label={t(`Lên kế hoạch AI cho ${dest.name}`, `Plan a trip to ${dest.name} with AI`)}>
+                {t("Lên kế hoạch AI", "Plan with AI")}
+              </button>
+            </div>
+          </div>
+        </article>
+      ))}
+    </div>
+  );
+}
+
 const Explore = () => {
   const { t, locale } = usePreferences();
   const navigate = useNavigate();
@@ -120,10 +151,13 @@ const Explore = () => {
   const [activeTag, setActiveTag] = useDraft(scope, 'tag', 'all');
   const [searchResponse, setSearchResponse] = useState(null);
   const [hotDestinations, setHotDestinations] = useState(null);
+  const [trending, setTrending] = useState({ items: null, unavailable: false });
+  const [seasons, setSeasons] = useState(() => getSeasonalDestinations());
   const [selectedDestination, setSelectedDestination] = useState(null);
   const [detailLoadingId, setDetailLoadingId] = useState(null);
   const dialogRef = useRef(null);
   const searchInputRef = useRef(null);
+  const typedSearch = useRef('');
   const keyword = searchQuery.trim();
   const hasFilters = Boolean(keyword || activeTag !== 'all');
   const hasDestination = Boolean(selectedDestination);
@@ -140,6 +174,40 @@ const Explore = () => {
       if (!cancelled) setHotDestinations([]);
     });
     return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    let request;
+    const refreshTrending = () => {
+      if (request) return;
+      const controller = new AbortController();
+      request = controller;
+      locationService.getTrendingLocations(controller.signal).then(rows => {
+        if (!controller.signal.aborted) {
+          const items = locationService.mergeDestinationLocations(rows).map(loc => normalizeExploreDestination(loc));
+          setTrending({ items: mergeExploreDestinations(items).slice(0, 6), unavailable: false });
+        }
+      }).catch(() => {
+        if (!controller.signal.aborted) setTrending(state => ({ ...state, unavailable: true }));
+      }).finally(() => {
+        if (request === controller) request = null;
+      });
+    };
+    const refreshSeason = () => setSeasons(getSeasonalDestinations());
+    const refresh = () => {
+      refreshSeason();
+      refreshTrending();
+    };
+    refreshTrending();
+    const seasonalTimer = window.setInterval(refreshSeason, 60000);
+    const trendingTimer = window.setInterval(refreshTrending, 300000);
+    window.addEventListener('focus', refresh);
+    return () => {
+      request?.abort();
+      window.clearInterval(seasonalTimer);
+      window.clearInterval(trendingTimer);
+      window.removeEventListener('focus', refresh);
+    };
   }, []);
 
   useEffect(() => {
@@ -186,7 +254,8 @@ const Explore = () => {
     let cancelled = false;
     const timeout = setTimeout(async () => {
       try {
-        const results = await locationService.searchDestinations(keyword);
+        const track = typedSearch.current === keyword;
+        const results = await locationService.searchDestinations(keyword, 12, { track });
         if (!cancelled) setSearchResponse({ keyword, items: results.map((loc) => normalizeExploreDestination(loc)) });
       } catch (err) {
         console.error('Destination search error:', err);
@@ -212,6 +281,13 @@ const Explore = () => {
     activeTag === 'all' || dest.tags.includes(activeTag)
   ));
   const isLoading = !displayItems.length && (isSearching || !hotDestinations);
+  const destinationsBySlug = new Map(mergeExploreDestinations(
+    hotDestinations || [], trending.items || [], catalogDestinations,
+  ).filter(dest => dest.guide).map(dest => [dest.guide.slug, dest]));
+  const seasonalItems = seasons.flatMap(season => {
+    const destination = destinationsBySlug.get(season.slug);
+    return destination ? [{ ...destination, season }] : [];
+  });
 
   const openDestinationDetail = async (dest) => {
     setSelectedDestination(dest);
@@ -255,6 +331,7 @@ const Explore = () => {
   const allTags = Object.entries(PREFERENCE_TAGS);
 
   const clearSearch = () => {
+    typedSearch.current = '';
     setSearchQuery('');
     searchInputRef.current?.focus();
   };
@@ -275,10 +352,14 @@ const Explore = () => {
               <input
                 ref={searchInputRef}
                 type="search"
+                maxLength={200}
                 aria-label={t("Tìm điểm đến", "Search destinations")}
                 placeholder={t("Thử Đà Nẵng, Hội An…", "Try Đà Nẵng or Hội An…")}
                 value={searchQuery}
-                onChange={(event) => setSearchQuery(event.target.value)}
+                onChange={(event) => {
+                  typedSearch.current = event.target.value.trim();
+                  setSearchQuery(event.target.value);
+                }}
               />
               {searchQuery && (
                 <button type="button" className="explore-search-clear" onClick={clearSearch} aria-label={t("Xóa từ khóa", "Clear search")}>
@@ -288,6 +369,33 @@ const Explore = () => {
             </div>
           </div>
         </header>
+
+        {!hasFilters && (
+          <>
+            <section className="explore-recommendations" aria-labelledby="explore-trending-title">
+              <div className="explore-results-heading">
+                <h2 id="explore-trending-title">{t("Đang thịnh hành", "Trending destinations")}</h2>
+                <p>{t("Lượt xem, tìm kiếm, lưu và thêm vào chuyến đi tăng trong 7 ngày gần đây.", "Growing views, searches, saves and trip adds over the last 7 days.")}</p>
+              </div>
+              {trending.items?.length ? (
+                <ExploreCards items={trending.items} onOpen={openDestinationDetail} onPlan={handlePlanWithAI} />
+              ) : (
+                <p className="explore-recommendation-status" role="status">
+                  {trending.unavailable ? t("Chưa tải được xu hướng.", "Trending destinations are unavailable.") :
+                    trending.items === null ? t("Đang cập nhật xu hướng…", "Loading trends…") :
+                      t("Chưa có điểm đến nào đủ tín hiệu tăng trưởng.", "No destinations have enough activity growth yet.")}
+                </p>
+              )}
+            </section>
+            <section className="explore-recommendations" aria-labelledby="explore-season-title">
+              <div className="explore-results-heading">
+                <h2 id="explore-season-title">{t("Du lịch theo mùa", "Seasonal travel")}</h2>
+                <p>{t("Mùa hoa, mùa biển, mùa săn mây và mùa lúa chín theo thời điểm trong năm.", "Flower, beach, cloud and rice-harvest seasons throughout the year.")}</p>
+              </div>
+              <ExploreCards items={seasonalItems} onOpen={openDestinationDetail} onPlan={handlePlanWithAI} />
+            </section>
+          </>
+        )}
 
         <section className="explore-results" aria-labelledby="explore-results-title">
           <div className="explore-filters" role="group" aria-label={t("Lọc theo sở thích", "Filter by interest")}>
@@ -302,7 +410,7 @@ const Explore = () => {
           </div>
 
           <div className="explore-results-heading">
-            <h2 id="explore-results-title">{hasFilters ? t('Kết quả khám phá', "Search results") : t('Điểm đến nổi bật', "Featured destinations")}</h2>
+            <h2 id="explore-results-title">{hasFilters ? t('Kết quả khám phá', "Search results") : t('Tất cả điểm đến', "All destinations")}</h2>
             {!isLoading && <span>{displayItems.length.toLocaleString(locale)}{t(" điểm đến", " destinations")}</span>}
           </div>
 
@@ -312,29 +420,7 @@ const Explore = () => {
               {isSearching ? t('Đang tìm điểm đến…', "Searching for destinations…") : t('Đang tải điểm đến…', "Loading destinations…")}
             </div>
           ) : displayItems.length ? (
-            <div className="explore-grid">
-              {displayItems.map((dest, index) => (
-                <article className="explore-card" key={dest.id}>
-                  <h3 className="explore-card-heading">
-                    <button type="button" className="explore-card-cover" onClick={() => openDestinationDetail(dest)} aria-label={t(`Xem ${dest.name}`, `View ${dest.name}`)}>
-                      <img src={dest.image} alt="" loading={index < 2 ? 'eager' : 'lazy'} onError={handleImageError} />
-                      <span className="explore-card-caption">
-                        <span className="explore-card-name">{dest.name}</span>
-                      </span>
-                    </button>
-                  </h3>
-                  <div className="explore-card-body">
-                    {dest.description && <p>{dest.description}</p>}
-                    <div className="explore-card-footer">
-                      {dest.idealDays && <span>{dest.idealDays}</span>}
-                      <button type="button" className="explore-card-action" onClick={() => handlePlanWithAI(dest)} aria-label={t(`Lên kế hoạch AI cho ${dest.name}`, `Plan a trip to ${dest.name} with AI`)}>
-                        {t("Lên kế hoạch AI", "Plan with AI")}
-                      </button>
-                    </div>
-                  </div>
-                </article>
-              ))}
-            </div>
+            <ExploreCards items={displayItems} onOpen={openDestinationDetail} onPlan={handlePlanWithAI} />
           ) : (
             <div className="explore-status explore-empty">
               <h3>{hasFilters ? t('Không tìm thấy điểm đến phù hợp', "No matching destinations") : t('Chưa có điểm đến để hiển thị', "No destinations to show")}</h3>
