@@ -77,6 +77,15 @@ const TripDetails = () => {
   const { t, language } = usePreferences();
   const { id } = useParams();
   const editorRef = useRef(null);
+  const [plannerBusy, setPlannerBusy] = useState(false);
+  const runManualPlannerAction = async (action, dayNumber = null) => {
+    if (plannerBusy) return;
+    setPlannerBusy(true);
+    try {
+      if (action === 'optimize') await editorRef.current?.optimizeItinerary();
+      else await editorRef.current?.autoFillDay(Number(dayNumber));
+    } finally { setPlannerBusy(false); }
+  };
   const mapRef = useRef(null);
   const weatherRef = useRef(null);
   const [liveDraft, setLiveDraft] = useState(null);
@@ -840,6 +849,9 @@ const TripDetails = () => {
               </div>
 
               <div className="trip-details-timeline">
+                {canEditTrip && <div className="trip-day-actions trip-planner-global-actions">
+                  <button type="button" className="btn btn-outline" disabled={plannerBusy} aria-busy={plannerBusy} onClick={() => runManualPlannerAction('optimize')}><Route size={16} aria-hidden="true" />{plannerBusy ? t('Đang xử lý…', 'Working…') : t('Tối ưu hóa lịch trình', 'Optimize itinerary')}</button>
+                </div>}
                 {canEditTrip && (
                   <div className="trip-place-suggestion-box">
                     <div className="trip-place-suggestion-heading"><div><strong>{t("Thêm địa điểm bằng mô tả", "Describe a place to add")}</strong><p>{t("Nhập nhu cầu tự nhiên, ví dụ “quán cà phê yên tĩnh gần biển”.", "Try a description like “a quiet café near the beach.”")}</p></div><span>{t("Ngày ", "Day ")}{suggestionDay}</span></div>
@@ -907,8 +919,7 @@ const TripDetails = () => {
                     </div>
                     {canEditTrip && (
                       <div className="trip-day-actions">
-                        <button type="button" className="btn btn-outline" disabled title={t("Tính năng demo", "Demo feature")}><Sparkles size={16} aria-hidden="true" />{t(" Tự động điền", " Autofill")}</button>
-                        <button type="button" className="btn btn-outline" disabled title={t("Tính năng demo", "Demo feature")}><Route size={16} aria-hidden="true" />{t(" Tối ưu lộ trình", " Optimize route")}</button>
+                        <button type="button" className="btn btn-outline" disabled={plannerBusy} aria-busy={plannerBusy} onClick={() => runManualPlannerAction('autofill', dayGroup.day)}><Sparkles size={16} aria-hidden="true" />{plannerBusy ? t('Đang xử lý…', 'Working…') : t(' Tự động điền địa điểm', ' Auto-fill places')}</button>
                       </div>
                     )}
 

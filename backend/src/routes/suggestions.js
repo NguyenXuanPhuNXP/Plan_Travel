@@ -11,6 +11,8 @@ router.post("/destinations", asyncHandler(suggestionController.getDestinationSug
 router.post("/auto-plan", asyncHandler(suggestionController.createAutoPlan));
 router.post("/revise-plan", asyncHandler(suggestionController.reviseAutoPlan));
 router.post("/places", asyncHandler(suggestionController.getManualPlaceSuggestions));
+router.post('/manual-autofill', asyncHandler(suggestionController.autoFillManualDay));
+router.post('/manual-optimize', asyncHandler(suggestionController.optimizeManualPlan));
 router.post("/revise-trip", asyncHandler(suggestionController.reviseTrip));
 
 export default router;

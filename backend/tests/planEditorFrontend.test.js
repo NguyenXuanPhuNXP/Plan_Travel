@@ -13,7 +13,7 @@ test('Editor keeps all five sections as a draft, survives save failure and sends
         items: [{ id: '10', customName: 'Original activity', note: '[DAY:1] Original note' }],
         packingItems: [{ id: '20', itemName: 'Backpack', quantity: 1, category: 'tools', isPacked: false }], collaborators: [] };
     const fixture = globalThis.__planEditor = {
-        fail: true, calls: [], path: null, user: { id: '1', fullName: 'Owner', email: 'owner@example.com' },
+        fail: true, calls: [], plannerCalls: [], path: null, user: { id: '1', fullName: 'Owner', email: 'owner@example.com' },
         service: {
             getById: async () => trip, getPackingCatalog: async () => [],
             savePlan: async (_id, payload) => {
@@ -38,6 +38,7 @@ test('Editor keeps all five sections as a draft, survives save failure and sends
         const loadUi = async (name, replacements = {}) => {
             let source = await readFile(new URL(`../../frontend/src/Components/Layout/${name}.jsx`, import.meta.url), 'utf8');
             source = `import React from '${reactUrl}';\n` + source.replace(/from 'react'/, `from '${reactUrl}'`)
+                .replace(/import \{ usePreferences \} from '[^']+';/, "const usePreferences = () => ({t:(vi,en)=>vi, language:'vi'});")
                 .replace(/import \{ ([^}]+) \} from 'lucide-react';/, (_, names) => names.split(',').map(name => `const ${name.trim()} = () => null;`).join('\n'))
                 .replace("from '../../utils/tripExpenses'", `from '${expensesUrl}'`).replace(/import '[^']+\.css';/g, '');
             for (const [from, to] of Object.entries(replacements)) source = source.replace(`from '${from}'`, `from '${to}'`);
@@ -53,6 +54,7 @@ test('Editor keeps all five sections as a draft, survives save failure and sends
         const destinationUrl = `data:text/javascript;base64,${Buffer.from(destinationCode.code).toString('base64')}`;
         let source = await readFile(new URL('../../frontend/src/pages/TripEdit.jsx', import.meta.url), 'utf8');
         source = `import React from '${reactUrl}';\n` + source.replace(/from 'react'/, `from '${reactUrl}'`)
+            .replace(/import \{ usePreferences \} from '[^']+';/, "const usePreferences = () => ({t:(vi,en)=>vi, language:'vi'});")
             .replace(/import \{ Link, useNavigate, useParams \} from '[^']+';/, "const Link = ({children}) => React.createElement('a', null, children); const useParams = () => ({id:'5'}); const useNavigate = () => globalThis.__planEditor.navigate;")
             .replace(/import \{ ([^}]+) \} from 'lucide-react';/, (_, names) => names.split(',').map(name => `const ${name.trim()} = () => null;`).join('\n'))
             .replace(/import Layout from '[^']+';/, "const Layout = ({children}) => React.createElement('div', null, children);")
@@ -61,8 +63,9 @@ test('Editor keeps all five sections as a draft, survives save failure and sends
             .replace(/import \{ useTrips \} from '[^']+';/, 'const useTrips = () => ({addTrip:globalThis.__planEditor.addTrip});')
             .replace(/import \{ itineraryService \} from '[^']+';/, 'const itineraryService = globalThis.__planEditor.service;')
             .replace(/import \{ friendService \} from '[^']+';/, 'const friendService = {getFriends: async () => []};')
-            .replace(/import apiClient from '[^']+';/, 'const apiClient = {get: async () => ({data:[]})};')
+            .replace(/import apiClient from '[^']+';/, 'const apiClient = {get: async () => ({data:[]}), post: async (path, payload) => { globalThis.__planEditor.plannerCalls.push({path, payload}); return {data:{plan:payload.plan, added:0, reason:"No additional places"}}; }};')
             .replace("from '../utils/planDraft'", `from '${utilsUrl}'`)
+            .replace("from '../utils/tripPreferences'", `from '${new URL('../../frontend/src/utils/tripPreferences.js', import.meta.url).href}'`)
             .replace("from '../Components/Layout/TripBudget'", `from '${budgetUrl}'`)
             .replace("from '../Components/Map/DestinationInput'", `from '${destinationUrl}'`)
             .replace("from '../Components/Layout/PlanDialog'", `from '${dialogUrl}'`)
@@ -129,6 +132,11 @@ test('Editor keeps all five sections as a draft, survives save failure and sends
         await act(async () => { editorRef.current.togglePacking('20'); });
         await act(async () => { editorRef.current.setPackingQuantity('20', '4'); });
         await act(async () => { editorRef.current.addStop({ id: 'map-result', name: 'Map stop', lat: 21.03, lng: 105.84, address: 'Hà Nội' }, 2); });
+        await act(async () => { await editorRef.current.autoFillDay(2); });
+        assert.equal(fixture.plannerCalls.at(-1).path, '/suggestions/manual-autofill');
+        assert.equal(fixture.plannerCalls.at(-1).payload.dayNumber, 2);
+        assert.equal(fixture.plannerCalls.at(-1).payload.plan.days.length, 2, 'Autofill payload must include every trip day');
+        assert.equal(fixture.plannerCalls.at(-1).payload.plan.days[1].items.length, 1, 'Autofill request preserves the selected day stops');
         await act(async () => { editorRef.current.addPacking({ itemName: 'Added in sidebar', quantity: 3 }); });
         assert.equal(fixture.calls.length, 2, 'Sidebar checklist changes must remain drafts');
         await click('Lưu toàn bộ thay đổi');
