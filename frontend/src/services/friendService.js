@@ -4,6 +4,7 @@ export const friendService = {
   getFriends: async () => (await api.get('/friends')).data,
   searchUsers: async (query = '') => (await api.get('/friends/search', { params: { q: query } })).data,
   sendFriendRequest: async userId => updated(await api.post('/friends/request', { userId })),
+  cancelFriendRequest: async userId => updated(await api.delete('/friends/request/' + userId)),
   acceptFriendRequest: async userId => updated(await api.post('/friends/accept/' + userId)),
   rejectFriendRequest: async userId => updated(await api.post('/friends/reject/' + userId)),
   removeFriend: async userId => updated(await api.delete('/friends/' + userId)),

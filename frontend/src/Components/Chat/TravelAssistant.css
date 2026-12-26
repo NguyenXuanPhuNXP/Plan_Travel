@@ -1,21 +1,16 @@
 .chat-assistant-mascot {
-  display: inline-flex;
+  display: grid;
   align-self: flex-end;
-  align-items: center;
-  gap: 8px;
-  min-height: 52px;
-  padding: 8px 14px 8px 10px;
-  border: 1px solid var(--border-color);
-  border-radius: 999px;
-  background: var(--bg-card);
-  color: var(--text-main);
-  box-shadow: var(--shadow-md);
-  font-size: .875rem;
-  font-weight: 700;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  border: 0;
+  background: transparent;
 }
 
-.chat-assistant-mascot:hover { background: var(--primary-soft); }
-.chat-assistant-mascot .brand-mascot { width: 29px; height: 31px; animation: none; }
+.chat-assistant-mascot:hover .brand-mascot { opacity: 0.82; }
+.chat-assistant-mascot .brand-mascot { width: 52px; height: 56px; animation-duration: 4s; }
 
 .chat-assistant-dialog {
   position: fixed;
@@ -313,8 +308,6 @@
 .assistant-open-trip { color: var(--forest); font-weight: 700; text-decoration: underline; }
 
 @media (max-width: 520px) {
-  .chat-assistant-mascot { display: grid; place-items: center; width: 52px; padding: 0; }
-  .chat-assistant-mascot > span { display: none; }
   .chat-assistant-dialog {
     inset: auto 12px max(10px, env(safe-area-inset-bottom)) 12px;
     width: calc(100% - 24px);

@@ -3,6 +3,7 @@ import { formatStopNote, getItineraryById, notifyItineraryParticipants } from '.
 import { resolveManualPlanLocation } from './manualPlanLocation.js';
 import { normalizeTripExpenses } from './tripExpenseInput.js';
 import { createNotification } from './notificationService.js';
+import { awardPlanXp } from './profileXpService.js';
 
 const fail = message => { throw { status: 400, message }; };
 const text = (value, limit, label, required = false) => {
@@ -266,7 +267,8 @@ export async function savePlan(itineraryId, userId, draft) {
             await tx.itinerary_collaborators.deleteMany({ where: { itinerary_id: planId, user_id: { notIn: [...keep].map(id) } } });
             if (keep.size && (update.visibility || existing.visibility) === 'private') update.visibility = 'shared';
         }
-        await tx.itineraries.update({ where: { id: planId }, data: update });
+        const saved = await tx.itineraries.update({ where: { id: planId }, data: update });
+        await awardPlanXp(tx, saved, preparedItems.map(item => item.data));
     }, { timeout: 20000 });
     await notifyItineraryParticipants(planId, actorId, {
         title: 'Lịch trình đã được chỉnh sửa',

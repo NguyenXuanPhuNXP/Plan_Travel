@@ -1,14 +1,24 @@
 import axios from 'axios';
 import { askAssistantV2 } from '../services/aiV2AssistantService.js';
 import { generatePlanDraft, revisePlanDraft, searchManualPlaces, searchManualPlacesByImage, suggestPlanLocations } from '../services/aiV2Service.js';
+import { hasPlannerLineage, markPlannerDraft } from '../services/plannerProof.js';
 
 export async function health(_req, res) {
   try { res.json((await axios.get(`${process.env.AI_V2_URL || 'http://127.0.0.1:8002'}/health`, { timeout: 3000 })).data); }
   catch { res.status(503).json({ service: 'plantravel-ai-v2', status: 'unavailable' }); }
 }
 export async function getPlannerLocations(req, res) { res.json(await suggestPlanLocations(req.body || {})); }
-export async function generatePlan(req, res) { res.json(await generatePlanDraft(req.body || {})); }
-export async function revisePlan(req, res) { res.json(await revisePlanDraft({ ...(req.body || {}), userId: req.user.id })); }
+export async function generatePlan(req, res) {
+  res.json(markPlannerDraft(await generatePlanDraft(req.body || {}), req.user.id));
+}
+export async function revisePlan(req, res) {
+  const { plan, plannerProof, ...input } = req.body || {};
+  const { plannerProof: nestedProof, ...cleanPlan } = plan || {};
+  const userId = req.user.id;
+  const result = await revisePlanDraft({ ...input, plan: cleanPlan, userId });
+  const revised = hasPlannerLineage(plannerProof || nestedProof, userId, cleanPlan);
+  res.json(revised ? { ...result, newPlan: markPlannerDraft(result.newPlan, userId, true) } : result);
+}
 export async function searchPlaces(req, res) { res.json(await searchManualPlaces(req.body || {})); }
 export async function searchPlacesByImage(req, res) { res.json(await searchManualPlacesByImage(req.body || {})); }
 const assistantRequestCache = new Map();

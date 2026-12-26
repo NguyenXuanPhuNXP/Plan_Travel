@@ -10,6 +10,7 @@ router.use(authenticate);
 router.get("/", asyncHandler(friendController.getFriends));
 router.get("/search", asyncHandler(friendController.searchUsers));
 router.post("/request", asyncHandler(friendController.sendFriendRequest));
+router.delete("/request/:id", asyncHandler(friendController.cancelFriendRequest));
 router.post("/accept/:id", asyncHandler(friendController.acceptFriendRequest));
 router.post("/reject/:id", asyncHandler(friendController.rejectFriendRequest));
 router.delete("/:id", asyncHandler(friendController.removeFriend));

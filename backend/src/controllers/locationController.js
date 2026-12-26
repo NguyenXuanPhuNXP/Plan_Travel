@@ -7,6 +7,8 @@ import {
 } from "../services/locationMapper.js";
 import { generateLocationEmbedding, refreshSearchCache } from "../services/embeddingService.js";
 import { EXPLORE_PUBLIC_SOURCES, getTrendingLocations, recordSignal, removeSignal } from '../services/rankService.js';
+import { awardActivityXp } from '../services/profileXpService.js';
+import { idOf } from '../services/mobileInput.js';
 
 const DEFAULT_CATEGORIES = [
     "tourism",
@@ -423,7 +425,7 @@ export async function saveLocation(req, res) {
     await prisma.$transaction(async tx => {
         const rows = await tx.$queryRaw`SELECT id FROM locations WHERE id = ${id} FOR UPDATE`;
         if (!rows.length) throw { status: 404, message: 'Không tìm thấy địa điểm.' };
-        await tx.$executeRaw`
+        const inserted = await tx.$executeRaw`
             INSERT INTO location_rank_signals (location_id, signal_type, subject_key)
             SELECT ${id}, 'saves', ${subject}
             WHERE NOT EXISTS (
@@ -431,6 +433,7 @@ export async function saveLocation(req, res) {
                 WHERE location_id = ${id} AND signal_type = 'saves' AND subject_key = ${subject}
             )
         `;
+        if (inserted) await awardActivityXp(tx, req.user.id, 'favorite', id);
     }, { isolationLevel: 'ReadCommitted' });
     res.status(201).json({ saved: true, locationId });
 }
@@ -440,6 +443,43 @@ export async function unsaveLocation(req, res) {
     if (!/^\d+$/.test(locationId)) throw { status: 400, message: 'Mã địa điểm không hợp lệ.' };
     await removeSignal({ locationId, signal: 'saves', subjectKey: String(req.user.id) });
     res.json({ saved: false, locationId });
+}
+
+const locationReviewFields = { id: true, rating: true, content: true };
+const findLocationReview = (db, locationId, userId) => db.reviews.findFirst({
+    where: { user_id: userId, location_id: locationId, business_id: null },
+    orderBy: { id: 'desc' },
+    select: locationReviewFields,
+});
+const locationReviewView = review => review ? { ...review, id: String(review.id) } : null;
+
+export async function getLocationReview(req, res) {
+    const review = await findLocationReview(prisma, idOf(req.params.id), idOf(req.user.id));
+    res.set('Cache-Control', 'private, no-store').json(locationReviewView(review));
+}
+
+export async function saveLocationReview(req, res) {
+    const locationId = idOf(req.params.id);
+    const userId = idOf(req.user.id);
+    const rating = Number(req.body?.rating);
+    const content = typeof req.body?.content === 'string' ? req.body.content.trim() : '';
+    if (!Number.isInteger(rating) || rating < 1 || rating > 5 || !content || content.length > 5000) {
+        throw { status: 400, message: 'Hãy chọn từ 1 đến 5 sao và nhập nhận xét tối đa 5.000 ký tự.' };
+    }
+    const review = await prisma.$transaction(async tx => {
+        const rows = await tx.$queryRaw`SELECT id FROM locations WHERE id = ${locationId} FOR UPDATE`;
+        if (!rows.length) throw { status: 404, message: 'Không tìm thấy địa điểm.' };
+        const existing = await findLocationReview(tx, locationId, userId);
+        if (existing) return tx.reviews.update({
+            where: { id: existing.id }, data: { rating, content }, select: locationReviewFields,
+        });
+        const created = await tx.reviews.create({
+            data: { user_id: userId, location_id: locationId, rating, content }, select: locationReviewFields,
+        });
+        await awardActivityXp(tx, userId, 'location_review', locationId);
+        return created;
+    });
+    res.json(locationReviewView(review));
 }
 
 async function upsertLocation(location) {

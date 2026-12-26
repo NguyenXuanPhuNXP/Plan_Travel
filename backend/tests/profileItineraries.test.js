@@ -5,6 +5,7 @@ import express from 'express';
 import prisma from '../src/config/db.js';
 import routes from '../src/routes/itineraries.js';
 import authRoutes from '../src/routes/auth.js';
+import friendRoutes from '../src/routes/friends.js';
 import { errorHandler } from '../src/middleware/errorMiddleware.js';
 import { generateAccessToken } from '../src/services/jwtService.js';
 
@@ -22,6 +23,7 @@ test('Owners see all their plans and profile visitors only see permitted manual 
     app.use(express.json());
     app.use('/itineraries', routes);
     app.use('/auth', authRoutes);
+    app.use('/friends', friendRoutes);
     app.use(errorHandler);
     server = app.listen(0, '127.0.0.1');
     await new Promise(resolve => server.once('listening', resolve));
@@ -48,6 +50,14 @@ test('Owners see all their plans and profile visitors only see permitted manual 
     const request = (path, viewer, method = 'GET', body) => fetch(base + path, {
       method,
       headers: { 'Content-Type': 'application/json', ...(viewer ? { Authorization: `Bearer ${generateAccessToken(viewer)}` } : {}) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const friends = (path, viewer, method = 'GET', body) => fetch(new URL(`/friends${path}`, base), {
+      method,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(viewer ? { Authorization: `Bearer ${generateAccessToken(viewer)}` } : {})
+      },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     const planInput = {
@@ -77,10 +87,40 @@ test('Owners see all their plans and profile visitors only see permitted manual 
     assert.equal((await (await request(profilePath, owner)).json()).plans.find(item => item.id === publicPlan.id).stopCount, 1);
     assert.deepEqual(await listed(null), [publicPlan.id]);
     assert.deepEqual(await listed(stranger), [publicPlan.id]);
-    const relation = await prisma.user_friends.create({ data: { user_id: friend.id, friend_id: owner.id, status: 'pending' } });
+    const profile = async (url, viewer) => (await (await request(url, viewer)).json());
+    const ownerFriendPath = `/profile/${friend.id}`;
+    assert.equal((await profile(profilePath, friend)).requestStatus, null);
+    assert.deepEqual((await profile(profilePath, null)).achievementCodes, []);
+    await prisma.user_achievements.create({ data: { user_id: owner.id, code: 'first-plan', xp: 20 } });
+    const publicProfile = await profile(profilePath, null);
+    assert.deepEqual(publicProfile.achievementCodes, ['first-plan']);
+    assert.doesNotMatch(JSON.stringify(publicProfile), /unlockedAt|totalXp|progress|private/i);
+    assert.deepEqual((await profile(ownerFriendPath, owner)).achievementCodes, []);
+    assert.equal((await friends(`/request/${owner.id}`, null, 'DELETE')).status, 401);
+
+    const send = () => friends('/request', friend, 'POST', { userId: String(owner.id) });
+    const sent = await send();
+    assert.equal(sent.status, 200);
+    assert.equal((await sent.json()).requestStatus, 'sent');
+    assert.equal((await profile(profilePath, friend)).requestStatus, 'sent');
+    assert.equal((await profile(ownerFriendPath, owner)).requestStatus, 'received');
+    assert.equal((await profile(profilePath, stranger)).requestStatus, null);
+    assert.equal((await profile(profilePath, owner)).requestStatus, null);
+    const cancel = (viewer, target) => friends(`/request/${target.id}`, viewer, 'DELETE').then(response => response.json());
+    assert.equal((await cancel(owner, friend)).requestStatus, 'received');
+    assert.equal((await cancel(stranger, owner)).requestStatus, null);
+    assert.equal((await profile(profilePath, friend)).requestStatus, 'sent');
     assert.deepEqual(await listed(friend), [publicPlan.id]);
     assert.equal((await request(`${profilePath}/${friendsPlan.id}`, friend)).status, 404);
-    await prisma.user_friends.update({ where: { id: relation.id }, data: { status: 'accepted' } });
+    assert.equal((await cancel(friend, owner)).requestStatus, null);
+    assert.equal((await cancel(friend, owner)).requestStatus, null);
+    assert.equal((await profile(ownerFriendPath, owner)).requestStatus, null);
+    assert.deepEqual((await (await friends('/notifications', owner)).json()).friendRequests, []);
+    assert.equal((await friends(`/accept/${friend.id}`, owner, 'POST')).status, 404);
+    assert.equal((await send()).status, 200);
+    assert.equal((await friends(`/accept/${friend.id}`, owner, 'POST')).status, 200);
+    assert.equal((await profile(profilePath, friend)).requestStatus, 'accepted');
+    assert.equal((await cancel(friend, owner)).requestStatus, 'accepted');
     assert.deepEqual(await listed(friend), [publicPlan.id, friendsPlan.id]);
     assert.equal((await request(`${profilePath}/${friendsPlan.id}`, friend)).status, 200);
     assert.equal((await request(`${profilePath}/${privatePlan.id}`, friend)).status, 404);
@@ -108,7 +148,7 @@ test('Owners see all their plans and profile visitors only see permitted manual 
     assert.equal((await request(updatePath, owner, 'PATCH', payload)).status, 200);
     assert.deepEqual(await listed(null), []);
     assert.equal((await request(`${profilePath}/${publicPlan.id}`)).status, 404);
-    await prisma.user_friends.delete({ where: { id: relation.id } });
+    assert.equal((await friends(`/${owner.id}`, friend, 'DELETE')).status, 200);
     assert.deepEqual(await listed(friend), []);
     assert.equal((await request(`${profilePath}/${friendsPlan.id}`, friend)).status, 404);
 

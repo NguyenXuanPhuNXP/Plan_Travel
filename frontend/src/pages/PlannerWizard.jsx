@@ -472,6 +472,7 @@ const PlannerWizard = () => {
       packingItems: [],
       collaboratorIds: selectedFriendIds,
       description: aiPlanDescription({ ...finalPlan, costAllocation: null }) + (finalPlan?.warnings?.length ? `\n\nCảnh báo cần xác nhận:\n${finalPlan.warnings.map(item => t(`Ngày ${item.day}: ${item.reason}`, `Day ${item.day}: ${item.reason}`)).join('\n')}` : ''),
+      plannerProof: finalPlan.plannerProof || '',
       items: allItems
     });
 

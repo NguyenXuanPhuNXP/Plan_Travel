@@ -16,6 +16,7 @@ export function generateAccessToken(user) {
         sub: user.id.toString(),
         email: user.email,
         role: user.role,
+        passwordVersion: user.password_version ?? 0,
         jti: crypto.randomUUID()
     };
 
@@ -69,4 +70,16 @@ export function generateLocationToken(userId, executionId, sharingVersion) {
 
 export function verifyLocationToken(token) {
     return jwt.verify(token, getJwtSecret(), { audience: 'TravelPlannerLocationUpload', algorithms: ['HS256'] });
+}
+
+export function signPlannerProof(userId, fingerprint, revised) {
+    return jwt.sign({ fingerprint, revised }, getJwtSecret(), {
+        subject: String(userId), audience: 'TravelPlannerDraft', expiresIn: '7d', algorithm: 'HS256'
+    });
+}
+
+export function verifyPlannerProof(token, userId) {
+    return jwt.verify(token, getJwtSecret(), {
+        subject: String(userId), audience: 'TravelPlannerDraft', algorithms: ['HS256']
+    });
 }

@@ -13,8 +13,9 @@ export async function authenticate(req, res, next) {
     try { decoded = verifyAccessToken(token); }
     catch { return res.status(401).json({ code: 'UNAUTHORIZED', message: 'Token không hợp lệ hoặc đã hết hạn.' }); }
     try {
-        const user = await prisma.users.findUnique({ where: { id: BigInt(decoded.sub) }, select: { id: true, email: true, role: true, is_active: true } });
+        const user = await prisma.users.findUnique({ where: { id: BigInt(decoded.sub) }, select: { id: true, email: true, role: true, is_active: true, password_version: true } });
         if (!user?.is_active) return res.status(401).json({ code: 'UNAUTHORIZED', message: 'Tài khoản không còn hoạt động.' });
+        if (user.password_version !== (decoded.passwordVersion ?? 0)) return res.status(401).json({ code: 'UNAUTHORIZED', message: 'Phiên đăng nhập đã hết hạn.' });
         req.user = { id: String(user.id), email: user.email, role: user.role };
         next();
     } catch (err) {
@@ -54,9 +55,9 @@ export async function optionalAuth(req, res, next) {
         const decoded = verifyAccessToken(token);
         const user = await prisma.users.findUnique({
             where: { id: BigInt(decoded.sub) },
-            select: { id: true, email: true, role: true, is_active: true }
+            select: { id: true, email: true, role: true, is_active: true, password_version: true }
         });
-        req.user = user?.is_active
+        req.user = user?.is_active && user.password_version === (decoded.passwordVersion ?? 0)
             ? { id: String(user.id), email: user.email, role: user.role }
             : null;
     } catch (err) {

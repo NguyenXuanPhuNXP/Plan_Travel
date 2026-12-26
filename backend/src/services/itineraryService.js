@@ -3,6 +3,8 @@ import { createNotification } from './notificationService.js';
 import { resolveManualPlanLocation } from './manualPlanLocation.js';
 import { deletePlanWithExecutionGuard } from './executionService.js';
 import { recordSignal } from './rankService.js';
+import { readPlannerProof } from './plannerProof.js';
+import { awardPlanXp } from './profileXpService.js';
 
 /**
  * Lấy danh mục đồ cần chuẩn bị mặc định (dùng chung cho tất cả)
@@ -23,10 +25,16 @@ export async function getPackingCatalog() {
 /**
  * Tạo itinerary mới kèm items và danh sách đồ mang theo
  */
-export async function createItinerary(userId, data, { afterCreate, profileVisibility } = {}) {
+export async function createItinerary(userId, data, { afterCreate, profileVisibility, planningSource } = {}) {
     const items = Array.isArray(data.items) ? data.items : [];
     const packingItems = Array.isArray(data.packingItems) ? data.packingItems : [];
     const collaboratorIds = Array.isArray(data.collaboratorIds) ? data.collaboratorIds : [];
+    const proof = readPlannerProof(data.plannerProof, userId, items);
+    let source = planningSource ?? 'manual';
+    if (planningSource === undefined) {
+        if (proof) source = proof.revised ? 'ai_revised' : 'ai';
+        else if (typeof data.plannerProof === 'string' || data.status === 'generated') source = null;
+    }
 
     const itinerary = await prisma.$transaction(async (tx) => {
         const requestedStartLocationId = toBigIntId(data.startLocationId);
@@ -39,7 +47,8 @@ export async function createItinerary(userId, data, { afterCreate, profileVisibi
             data: {
                 ...itineraryData,
                 visibility: collaboratorIds.length > 0 ? "shared" : (data.visibility || "private"),
-                profile_visibility: profileVisibility
+                profile_visibility: profileVisibility,
+                planning_source: source
             }
         });
 
@@ -107,7 +116,7 @@ export async function createItinerary(userId, data, { afterCreate, profileVisibi
         });
 
         if (afterCreate) await afterCreate(tx);
-        return tx.itineraries.findUnique({
+        const saved = await tx.itineraries.findUnique({
             where: { id: created.id },
             include: {
                 itinerary_items: {
@@ -126,6 +135,8 @@ export async function createItinerary(userId, data, { afterCreate, profileVisibi
                 }
             }
         });
+        await awardPlanXp(tx, saved, saved.itinerary_items);
+        return saved;
     });
 
     const result = serializeItinerary(itinerary);
@@ -378,7 +389,7 @@ export async function addItem(itineraryId, userId, data) {
         const plan = await tx.itineraries.findUnique({
             where: { id: planId },
             select: {
-                user_id: true, total_days: true,
+                id: true, user_id: true, total_days: true, name: true, status: true, planning_source: true,
                 collaborators: { where: { user_id: BigInt(userId), permission: 'edit' }, select: { user_id: true } },
             },
         });
@@ -428,6 +439,7 @@ export async function addItem(itineraryId, userId, data) {
         });
 
         await tx.itineraries.update({ where: { id: planId }, data: { updated_at: new Date() } });
+        await awardPlanXp(tx, plan, [inserted]);
         return { item: inserted, created: true };
     }, { isolationLevel: 'ReadCommitted' });
     if (!created) return serializeItem(item);

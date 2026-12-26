@@ -2,15 +2,12 @@ import { usePreferences } from '../context/PreferencesContext';
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
-import { Mail, Lock, Eye, EyeOff, Loader2, ArrowRight, Compass } from 'lucide-react';
+import { Mail, Lock, Eye, EyeOff, Loader2, ArrowRight } from 'lucide-react';
 import { motion } from 'framer-motion';
 import GoogleOneTap from '../Components/Auth/GoogleOneTap';
-import PreferenceControls from '../Components/Common/PreferenceControls';
+import AuthLayout from '../Components/Auth/AuthLayout';
 import { authRedirect } from '../utils/authRedirect';
-import { toast } from '../services/toast';
-import './Auth.css';
 
-const HERO_BG = 'https://images.unsplash.com/photo-1528127269322-539801943592?auto=format&fit=crop&q=80&w=1600';
 
 const Login = () => {
   const { t } = usePreferences();
@@ -55,40 +52,7 @@ const Login = () => {
   };
 
   return (
-    <div className="auth-split-wrapper">
-      {/* Left Column: Visual Showcase */}
-      <div
-        className="auth-hero-panel"
-        style={{ backgroundImage: `url(${HERO_BG})` }}
-      >
-        <div className="auth-hero-overlay" />
-
-        <div className="auth-hero-content">
-          <div className="auth-brand-logo">
-            <div className="auth-brand-icon">
-              <Compass size={22} />
-            </div>
-            <span className="auth-brand-title">PlanTravel</span>
-          </div>
-
-          <div className="auth-hero-middle">
-            <h2 className="auth-hero-heading">
-              {t("Lập kế hoạch và khám phá những điểm đến tuyệt vời", "Plan trips and discover remarkable destinations")}
-            </h2>
-            <p className="auth-hero-desc">
-              {t("Tạo lịch trình du lịch thông minh, tối ưu cung đường và lưu lại các điểm đến đáng nhớ.", "Build travel itineraries, find better routes, and save your favorite places.")}
-            </p>
-          </div>
-
-          <div className="auth-hero-footer">
-            <span>© 2026 PlanTravel</span>
-          </div>
-        </div>
-      </div>
-
-      {/* Right Column: Clean Form */}
-      <div className="auth-form-panel">
-        <PreferenceControls />
+    <AuthLayout>
         <motion.div
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
@@ -161,9 +125,9 @@ const Login = () => {
                 />
                 <span>{t("Ghi nhớ", "Remember me")}</span>
               </label>
-              <a href="#forgot" onClick={(e) => { e.preventDefault(); toast.info(t('Bạn có thể sử dụng Đăng nhập bằng Google để vào tài khoản ngay.', "You can use Google sign-in to access your account.")); }} className="auth-forgot-link">
+              <Link to="/login?recover=1" state={{ email, loginState: state }} className="auth-forgot-link">
                 {t("Quên mật khẩu?", "Forgot password?")}
-              </a>
+              </Link>
             </div>
 
             <button
@@ -189,8 +153,7 @@ const Login = () => {
             </Link>
           </div>
         </motion.div>
-      </div>
-    </div>
+    </AuthLayout>
   );
 };
 

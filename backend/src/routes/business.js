@@ -5,6 +5,7 @@ import { asyncHandler } from '../middleware/asyncHandler.js';
 import { idOf, validateProfile, publicBusiness, applicationView, requireManager, saveEvidence, readEvidence, normalizePlaceName, businessPlans, businessPlanView, businessRoleView, approvedRolePlan } from '../services/businessService.js';
 import { checkBusinessInformation, verificationRequestView } from '../services/businessVerificationService.js';
 import { createNotification } from '../services/notificationService.js';
+import { awardActivityXp } from '../services/profileXpService.js';
 
 const router = express.Router();
 const fail = (status, message) => { throw { status, message }; };
@@ -348,6 +349,7 @@ router.post('/:id/checkins', asyncHandler(async (req, res) => {
     const key = `${userId}:${id}:${Math.floor(Date.now() / (6 * 3600000))}`;
     await tx.$executeRaw`INSERT INTO visit_history (user_id, business_id, user_latitude, user_longitude, gps_point, distance_meters, check_in_time, accuracy_meters, captured_at, visit_key) VALUES (${userId}, ${id}, ${lat}, ${lng}, ST_SRID(POINT(${lng}, ${lat}), 4326), ${meters}, ${new Date()}, ${accuracy}, ${captured}, ${key})`;
     const visit = await tx.visit_history.findUnique({ where: { visit_key: key } });
+    await awardActivityXp(tx, userId, 'visit', b.location_id ? `place:${b.location_id}` : `business:${id}`);
     return { id: String(visit.id), distanceMeters: meters, reused: false };
   });
   res.status(result.reused ? 200 : 201).json({ ...result, note: 'GPS chỉ hỗ trợ xác nhận vị trí, không chống giả mạo tuyệt đối.' });
@@ -358,7 +360,14 @@ router.put('/:id/reviews/:visitId', asyncHandler(async (req, res) => {
   if (!visit || visit.user_id !== userId || visit.business_id !== businessId || !visit.visit_key) fail(403, 'Cần check-in hợp lệ tại đúng cơ sở trước khi đánh giá.');
   const rating = Number(req.body.rating), content = String(req.body.content || '').trim();
   if (!Number.isInteger(rating) || rating < 1 || rating > 5 || content.length > 5000) fail(400, 'Đánh giá không hợp lệ.');
-  const review = await prisma.reviews.upsert({ where: { visit_id: visitId }, create: { visit_id: visitId, user_id: userId, business_id: businessId, rating, content }, update: { rating, content } });
+  const review = await prisma.$transaction(async tx => {
+    await tx.$queryRaw`SELECT id FROM visit_history WHERE id = ${visitId} FOR UPDATE`;
+    const existing = await tx.reviews.findUnique({ where: { visit_id: visitId } });
+    if (existing) return tx.reviews.update({ where: { id: existing.id }, data: { rating, content } });
+    const created = await tx.reviews.create({ data: { visit_id: visitId, user_id: userId, business_id: businessId, rating, content } });
+    await awardActivityXp(tx, userId, 'business_review', visitId);
+    return created;
+  });
   res.json(reviewView(review));
 }));
 router.put('/:id/reviews/:reviewId/reply', asyncHandler(async (req, res) => {

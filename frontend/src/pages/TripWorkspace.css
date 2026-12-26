@@ -26,7 +26,6 @@
 .trip-info-more { margin: 20px 0; }
 .trip-info-more > summary { cursor: pointer; color: light-dark(#5d666e, var(--text-muted)); }
 .trip-info-more[open] > .plan-edit-grid { margin-top: 16px; }
-.layout-wrapper:has(.trip-workspace) .sidebar-cta-card { box-shadow: none; }
 .trip-workspace .trip-details-featured-hero {
   min-height: 0; background: var(--bg-card); box-shadow: none;
 }

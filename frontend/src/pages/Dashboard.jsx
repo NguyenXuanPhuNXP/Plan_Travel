@@ -85,16 +85,10 @@ const Dashboard = () => {
             </p>
           </div>
 
-          <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'center' }}>
-            <Link to="/planner/map" className="btn btn-primary dashboard-new-trip-btn">
-              <MapPin size={18} />
-              <span>{t("Lập kế hoạch thủ công", "Plan manually")}</span>
-            </Link>
-            <Link to="/planner" className="btn btn-outline">
-              <Plus size={18} />
-              <span>{t("Lập kế hoạch AI", "Plan with AI")}</span>
-            </Link>
-          </div>
+          {upcomingTrip && <Link to="/planner" className="btn btn-primary dashboard-new-trip-btn">
+            <Plus size={18} aria-hidden="true" />
+            {t("Tạo kế hoạch mới", "Plan a new trip")}
+          </Link>}
         </div>
 
         {/* Featured Trip Card */}
@@ -232,7 +226,7 @@ const Dashboard = () => {
               })
             ) : (
               <div className="dashboard-trips-empty card">
-                <p>{t("Chưa có chuyến đi nào được lưu. Bấm vào nút \"Tạo kế hoạch mới\" để bắt đầu.", "You haven’t saved any trips. Select “Plan a new trip” to get started.")}</p>
+                <p>{t("Chuyến đi bạn tạo sẽ xuất hiện ở đây.", "The trips you create will appear here.")}</p>
               </div>
             )}
           </div>

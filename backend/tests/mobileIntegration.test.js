@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import net from 'node:net';
 import { PrismaClient } from '@prisma/client';
 import express from 'express';
 import { createExecutionService, deletePlanWithExecutionGuard, reconcileExecutionMembers } from '../src/services/executionService.js';
 import { refreshToken, createAuthResponse, logout } from '../src/services/authService.js';
+import { requestPasswordReset, requestPasswordSetup } from '../src/services/passwordRecoveryService.js';
 import { getMessages, getTripGroupMessages } from '../src/services/chatService.js';
 import authRoutes from '../src/routes/auth.js';
 import locationRoutes from '../src/routes/locations.js';
@@ -102,6 +104,109 @@ test('Mobile API integration on a disposable migrated database', { skip: !isolat
     t.after(() => new Promise(resolve => server.close(resolve)));
     const base = `http://127.0.0.1:${server.address().port}`;
     const request = (method, path, token, body) => fetch(base + path, { method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    await t.test('Email recovery consumes the link once and invalidates previous sessions', async () => {
+        const email = 'recovery@example.test';
+        const registration = await request('POST', '/auth/register', null, {
+            email, fullName: 'Recovery Test', password: 'before-reset', confirmPassword: 'before-reset'
+        });
+        assert.equal(registration.status, 200);
+        const oldSession = await registration.json();
+        assert.equal((await request('POST', '/auth/forgot-password', null, { email })).status, 503);
+
+        const settings = { SMTP_HOST: 'smtp.example.test', SMTP_USER: 'test', SMTP_PASSWORD: 'test', FRONTEND_URL: 'https://travel.example.test' };
+        const previous = Object.fromEntries(Object.keys(settings).map(key => [key, process.env[key]]));
+        const emails = [];
+        const send = async message => { emails.push(message); return { sent: true }; };
+        let link;
+        try {
+            Object.assign(process.env, settings);
+            const [issued, repeated, missing] = await Promise.all([
+                requestPasswordReset({ email }, send),
+                requestPasswordReset({ email }, send),
+                requestPasswordReset({ email: 'missing@example.test' }, send)
+            ]);
+            assert.deepEqual(issued, repeated);
+            assert.deepEqual(issued, missing);
+            assert.equal(emails.length, 1);
+            assert.equal(emails[0].to, email);
+            link = new URL(emails[0].message.match(/https:\/\/[^\s]+/)[0]);
+        } finally {
+            for (const [key, value] of Object.entries(previous)) {
+                if (value === undefined) delete process.env[key];
+                else process.env[key] = value;
+            }
+        }
+
+        assert.equal(link.origin + link.pathname, 'https://travel.example.test/reset-password');
+        assert.equal(link.search, '');
+        const token = new URLSearchParams(link.hash.slice(1)).get('token');
+        const password = { token, newPassword: 'after-reset', confirmPassword: 'after-reset' };
+        const account = await db.users.findUnique({ where: { email } });
+        assert.notEqual(account.password_reset_hash, token);
+        await db.users.update({ where: { id: account.id }, data: { password_reset_expires_at: new Date(0) } });
+        assert.equal((await request('POST', '/auth/reset-password', null, password)).status, 400);
+        await db.users.update({ where: { id: account.id }, data: { password_reset_expires_at: account.password_reset_expires_at } });
+        const responses = await Promise.all([0, 1].map(() => request('POST', '/auth/reset-password', null, password)));
+        assert.deepEqual(responses.map(response => response.status).sort(), [200, 400]);
+        assert.equal((await request('GET', '/auth/me', oldSession.token)).status, 401);
+        assert.equal((await request('POST', '/auth/refresh', null, { refreshToken: oldSession.refreshToken })).status, 401);
+        assert.equal((await request('POST', '/auth/login', null, { email, password: 'before-reset' })).status, 401);
+        const newLogin = await request('POST', '/auth/login', null, { email, password: 'after-reset' });
+        assert.equal(newLogin.status, 200);
+        const newSession = await newLogin.json();
+        assert.equal((await request('PATCH', '/auth/change-password', newSession.token, {
+            currentPassword: 'incorrect', newPassword: 'after-profile', confirmPassword: 'after-profile'
+        })).status, 400);
+        assert.equal((await request('PATCH', '/auth/change-password', newSession.token, {
+            currentPassword: 'after-reset', newPassword: 'after-profile', confirmPassword: 'after-profile'
+        })).status, 200);
+        assert.equal((await request('GET', '/auth/me', newSession.token)).status, 200);
+        assert.equal((await request('POST', '/auth/login', null, { email, password: 'after-profile' })).status, 200);
+    });
+    await t.test('Password setup accepts the verification link only for the signed-in passwordless account', async () => {
+        const email = 'google-setup@example.test';
+        const account = await db.users.create({ data: { email, full_name: 'Google Settings Test' } });
+        const session = await createAuthResponse(account);
+        const wrongSession = await createAuthResponse(outsider);
+        assert.equal((await request('POST', '/auth/password-setup', null, {})).status, 401);
+        assert.equal((await request('POST', '/auth/password-setup', session.token, {})).status, 503);
+
+        const rejectedSmtp = net.createServer(socket => socket.end('421 SMTP unavailable\r\n'));
+        await new Promise(resolve => rejectedSmtp.listen(0, '127.0.0.1', resolve));
+        t.after(() => new Promise(resolve => rejectedSmtp.close(resolve)));
+        const settings = { SMTP_HOST: '127.0.0.1', SMTP_PORT: String(rejectedSmtp.address().port), SMTP_SECURE: 'false', SMTP_USER: 'test', SMTP_PASSWORD: 'test', FRONTEND_URL: 'https://travel.example.test' };
+        const previous = Object.fromEntries(Object.keys(settings).map(key => [key, process.env[key]]));
+        const emails = [];
+        const send = async message => { emails.push(message); return { sent: true }; };
+        try {
+            Object.assign(process.env, settings);
+            const failed = await request('POST', '/auth/password-setup', session.token, {});
+            assert.equal(failed.status, 503);
+            assert.equal((await failed.json()).code, 'EMAIL_DELIVERY_FAILED');
+            await requestPasswordSetup(account.id, send);
+            await assert.rejects(requestPasswordSetup(account.id, send), error => error.status === 429);
+        } finally {
+            for (const [key, value] of Object.entries(previous)) {
+                if (value === undefined) delete process.env[key];
+                else process.env[key] = value;
+            }
+        }
+
+        assert.equal(emails.length, 1);
+        assert.equal(emails[0].to, email);
+        const link = new URL(emails[0].message.match(/https:\/\/[^\s]+/)[0]);
+        assert.equal(link.origin + link.pathname, 'https://travel.example.test/settings');
+        const token = new URLSearchParams(link.hash.slice(1)).get('token');
+        const password = { token, newPassword: 'new-password', confirmPassword: 'new-password' };
+        assert.equal((await request('PATCH', '/auth/password-setup', wrongSession.token, password)).status, 400);
+        assert.equal((await request('PATCH', '/auth/password-setup', session.token, password)).status, 200);
+        const login = await request('POST', '/auth/login', null, { email, password: password.newPassword });
+        assert.equal(login.status, 200);
+        const signedIn = await login.json();
+        assert.equal(signedIn.user.hasPassword, true);
+        assert.equal((await request('PATCH', '/auth/password-setup', signedIn.token, password)).status, 400);
+        assert.equal((await request('POST', '/auth/password-setup', signedIn.token, {})).status, 409);
+    });
     assert.equal((await request('POST', '/locations', null, {})).status, 401);
     assert.equal((await request('POST', '/locations/cache', session.token, {})).status, 403);
     assert.equal((await request('GET', '/locations/cache')).status, 405);

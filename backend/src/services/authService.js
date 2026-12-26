@@ -102,7 +102,8 @@ export async function refreshToken(refreshTokenValue) {
             !savedToken ||
             savedToken.revoked_at !== null ||
             savedToken.expires_at <= new Date() ||
-            !savedToken.users.is_active
+            !savedToken.users.is_active ||
+            savedToken.password_version !== savedToken.users.password_version
         ) {
             throw { status: 401, message: "Refresh token không hợp lệ hoặc đã hết hạn." };
         }
@@ -221,31 +222,40 @@ export async function updateUserProfile(userId, dto) {
 }
 
 export async function changePassword(userId, dto) {
-    const currentPassword = String(dto.currentPassword || "");
-    const newPassword = String(dto.newPassword || "");
-    const confirmPassword = String(dto.confirmPassword || "");
-
-    if (!currentPassword || newPassword.length < 6) {
-        throw { status: 400, message: "Mật khẩu mới cần ít nhất 6 ký tự." };
-    }
-    if (newPassword !== confirmPassword) {
-        throw { status: 400, message: "Mật khẩu xác nhận không khớp." };
-    }
-
+    const currentPassword = dto?.currentPassword;
+    const newPassword = validateNewPassword(dto);
     const user = await prisma.users.findUnique({ where: { id: BigInt(userId) } });
-    if (!user || !user.password_hash || !(await bcrypt.compare(currentPassword, user.password_hash))) {
+    if (typeof currentPassword !== 'string' || !user?.is_active || !user.password_hash || !(await bcrypt.compare(currentPassword, user.password_hash))) {
         throw { status: 400, message: "Mật khẩu hiện tại không đúng." };
     }
 
-    await prisma.users.update({
-        where: { id: BigInt(userId) },
+    const changed = await prisma.users.updateMany({
+        where: { id: user.id, is_active: true, password_hash: user.password_hash },
         data: {
             password_hash: await bcrypt.hash(newPassword, 10),
-            updated_at: new Date()
+            updated_at: new Date(),
+            password_reset_hash: null,
+            password_reset_email: null,
+            password_reset_expires_at: null
         }
     });
+    if (!changed.count) throw { status: 409, message: 'Mật khẩu đã được cập nhật. Vui lòng thử lại.' };
 
     return { message: "Đổi mật khẩu thành công." };
+}
+
+export function validateNewPassword(dto) {
+    const { newPassword, confirmPassword } = dto ?? {};
+    if (typeof newPassword !== 'string' || newPassword.length < 6) {
+        throw { status: 400, message: 'Mật khẩu mới cần ít nhất 6 ký tự.' };
+    }
+    if (Buffer.byteLength(newPassword, 'utf8') > 72) {
+        throw { status: 400, message: 'Mật khẩu mới quá dài. Hãy dùng tối đa 72 byte UTF-8.' };
+    }
+    if (newPassword !== confirmPassword) {
+        throw { status: 400, message: 'Mật khẩu xác nhận không khớp.' };
+    }
+    return newPassword;
 }
 
 // ===== HELPERS =====
@@ -261,6 +271,7 @@ export async function createAuthResponse(user, db = prisma) {
         data: {
             user_id: user.id,
             token_hash: refreshTokenHash,
+            password_version: user.password_version ?? 0,
             expires_at: new Date(Date.now() + expiryDays * 24 * 60 * 60 * 1000)
         }
     });

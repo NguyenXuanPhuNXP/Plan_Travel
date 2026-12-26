@@ -9,7 +9,6 @@ import PreferenceControls from '../Components/Common/PreferenceControls';
 import { authRedirect } from '../utils/authRedirect';
 import './Auth.css';
 
-const HERO_BG = 'https://images.unsplash.com/photo-1559592443-7f87a79f6528?auto=format&fit=crop&q=80&w=1600';
 
 const Register = () => {
   const { t } = usePreferences();
@@ -72,39 +71,17 @@ const Register = () => {
 
   return (
     <div className="auth-split-wrapper">
-      {/* Left Column: Visual Showcase */}
-      <div
-        className="auth-hero-panel"
-        style={{ backgroundImage: `url(${HERO_BG})` }}
-      >
-        <div className="auth-hero-overlay" />
-
-        <div className="auth-hero-content">
-          <div className="auth-brand-logo">
-            <div className="auth-brand-icon">
-              <Compass size={22} />
-            </div>
-            <span className="auth-brand-title">PlanTravel</span>
-          </div>
-
-          <div className="auth-hero-middle">
-            <h2 className="auth-hero-heading">
-              {t("Khám phá và kết nối những điểm đến mơ ước", "Discover the places you’ve dreamed of visiting")}
-            </h2>
-            <p className="auth-hero-desc">
-              {t("Tạo tài khoản miễn phí để lưu trữ và quản lý tất cả chuyến đi của bạn.", "Create a free account to save and manage all your trips.")}
-            </p>
-          </div>
-
-          <div className="auth-hero-footer">
-            <span>© 2026 PlanTravel</span>
-          </div>
-        </div>
-      </div>
+      <figure className="auth-hero-panel">
+        <img className="auth-destination-photo" src="/images/destinations/sa-pa.jpg" alt="" fetchPriority="high" />
+        <figcaption className="auth-destination-caption">Sa Pa, Lào Cai</figcaption>
+      </figure>
 
       {/* Right Column: Register Form */}
       <div className="auth-form-panel">
-        <PreferenceControls />
+        <div className="auth-form-top">
+          <Link to="/landing" className="auth-home-link"><Compass size={23} aria-hidden="true" />PlanTravel</Link>
+          <PreferenceControls />
+        </div>
         <motion.div
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}

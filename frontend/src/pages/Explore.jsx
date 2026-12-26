@@ -1,8 +1,10 @@
 import { usePreferences } from '../context/PreferencesContext';
+import { useAuth } from '../context/AuthContext';
 import React, { useState, useEffect, useRef } from 'react';
 import { useDraft } from '../hooks/useDraft';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import Layout from '../Components/Layout/Layout';
+import LocationReviewForm from '../Components/LocationReviewForm';
 import { TRENDING_DESTINATIONS, PREFERENCE_TAGS } from '../utils/mockData';
 import { locationService } from '../services/locationService';
 import { LoaderCircle, Search, X } from 'lucide-react';
@@ -140,8 +142,52 @@ function ExploreCards({ items, onOpen, onPlan }) {
   );
 }
 
+function SaveDestinationButton({ locationId }) {
+  const { t } = usePreferences();
+  const [saved, setSaved] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    locationService.getSavedLocations(controller.signal).then(places => {
+      if (!controller.signal.aborted) setSaved(places.some(place => String(place.id) === locationId));
+    }).catch(() => {
+      if (!controller.signal.aborted) setError('load');
+    });
+    return () => controller.abort();
+  }, [locationId, attempt]);
+
+  async function toggleSaved() {
+    if (busy || saved === null) return;
+    setBusy(true);
+    setError('');
+    try {
+      const result = await locationService.setLocationSaved(locationId, !saved);
+      setSaved(result.saved);
+    } catch {
+      setError('save');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <div className="explore-save-destination">
+    {error === 'load' ? <button type="button" className="btn btn-outline" onClick={() => {
+      setError('');
+      setAttempt(current => current + 1);
+    }}>{t('Tải lại trạng thái lưu', 'Reload saved status')}</button> :
+      <button type="button" className="btn btn-outline" aria-pressed={saved ?? undefined} disabled={busy || saved === null} onClick={toggleSaved}>
+        {saved ? t('Đã lưu địa điểm', 'Place saved') : t('Lưu địa điểm', 'Save place')}
+      </button>}
+    {error === 'save' && <p role="alert">{t('Không thể cập nhật địa điểm đã lưu.', 'Could not update the saved place.')}</p>}
+  </div>;
+}
+
 const Explore = () => {
   const { t, locale } = usePreferences();
+  const { user } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const queryParam = searchParams.get('q') || '';
@@ -163,6 +209,7 @@ const Explore = () => {
   const hasDestination = Boolean(selectedDestination);
   const highlights = selectedDestination?.guide;
   const detailArea = highlights?.area || selectedDestination?.region || selectedDestination?.city || selectedDestination?.province;
+  const saveLocationId = selectedDestination?.primaryLocationId || selectedDestination?.locationId || selectedDestination?.id;
 
   useEffect(() => {
     let cancelled = false;
@@ -229,7 +276,8 @@ const Explore = () => {
           setSelectedDestination(normalizeExploreDestination({
             ...location,
             id: `destination-${String(locationIdParam)}`,
-            primaryLocationId: String(locationIdParam),
+            locationId: String(location.id),
+            primaryLocationId: String(location.id),
             name: destinationName,
             region: location.region || destinationName
           }));
@@ -301,7 +349,7 @@ const Explore = () => {
         ...dest,
         ...location,
         id: dest.id,
-        primaryLocationId: detailId,
+        primaryLocationId: String(location.id),
         name: dest.name,
         region: dest.region || location.region || dest.name
       }) : current);
@@ -531,6 +579,11 @@ const Explore = () => {
                   </div>
                 )}
 
+                {user?.role === 'user' && /^[1-9]\d*$/.test(String(saveLocationId)) &&
+                  <>
+                    <SaveDestinationButton key={`${user.id}:${saveLocationId}`} locationId={String(saveLocationId)} />
+                    <LocationReviewForm key={`review:${user.id}:${saveLocationId}`} locationId={String(saveLocationId)} />
+                  </>}
                 <button
                   type="button"
                   className="explore-modal-action"

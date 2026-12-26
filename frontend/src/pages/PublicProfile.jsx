@@ -15,6 +15,7 @@ export default function PublicProfile() {
       {loading ? <p role="status">{t("Đang tải hồ sơ…", "Loading profile…")}</p> : <ProfileItineraries
         key={`${userId}:${user?.id || 'guest'}`}
         profileId={userId}
+        viewerId={user?.id}
         linkedPlanId={params.get('plan')}
         onCloseLinkedPlan={() => setParams(current => {
           const next = new URLSearchParams(current);

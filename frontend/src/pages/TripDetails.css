@@ -451,7 +451,7 @@
   cursor: pointer;
 }
 .trip-suggestion-preview > span { display: grid; gap: .12rem; }
-.trip-suggestion-preview:hover strong { text-decoration: underline; }
+.trip-suggestion-preview:hover strong { color: var(--primary); }
 .trip-suggestion-preview:focus-visible { outline: 2px solid var(--forest); outline-offset: 3px; }
 .trip-suggestion-no-position { padding-inline-start: 1.6rem; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }

@@ -2,7 +2,7 @@ import { usePreferences } from '../../context/PreferencesContext';
 import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { Link } from 'react-router-dom';
-import { X, Search, UserPlus, Users, Check, Trash2, UserCheck, Loader2 } from 'lucide-react';
+import { X, Search, UserPlus, Users, Check, Trash2, UserCheck, UserRoundX, Loader2 } from 'lucide-react';
 import { friendService } from '../../services/friendService';
 import { useNotifications } from '../../context/NotificationContext';
 import './FriendModal.css';
@@ -31,6 +31,7 @@ const FriendModal = ({ isOpen, onClose }) => {
   const [searchResults, setSearchResults] = useState([]);
   const [loading, setLoading] = useState(false);
   const [isSearchingUser, setIsSearchingUser] = useState(false);
+  const [cancelingUser, setCancelingUser] = useState(null);
   const { pushNotification } = useNotifications();
 
   useEffect(() => {
@@ -81,12 +82,33 @@ const FriendModal = ({ isOpen, onClose }) => {
 
   const handleAddFriend = async (userId, name) => {
     try {
-      await friendService.sendFriendRequest(userId);
+      const result = await friendService.sendFriendRequest(userId);
+      if (Array.isArray(result)) {
+        setFriends(result);
+        setRequests(prev => prev.filter(request => String(request.id) !== String(userId)));
+        setSearchResults(prev => prev.map(u => String(u.id) === String(userId) ? { ...u, isFriend: true, requestStatus: 'accepted' } : u));
+        return;
+      }
       pushNotification({ id: `add_${userId}`, title: t("Thành công", "Success"), message: t(`Đã gửi lời mời kết bạn đến ${name}`, `Friend request sent to ${name}`) }, true, 'success');
       // Update local state
       setSearchResults(prev => prev.map(u => String(u.id) === String(userId) ? { ...u, requestStatus: 'sent' } : u));
     } catch (error) {
       pushNotification({ id: `err_${userId}`, title: t("Lỗi", "Error"), message: error.response?.data?.message || t("Không thể gửi lời mời.", "Could not send the request.") }, true, 'error');
+    }
+  };
+
+  const handleCancelRequest = async userId => {
+    if (cancelingUser !== null) return;
+    setCancelingUser(userId);
+    try {
+      const { requestStatus } = await friendService.cancelFriendRequest(userId);
+      setSearchResults(prev => prev.map(user => String(user.id) === String(userId)
+        ? { ...user, requestStatus, isFriend: requestStatus === 'accepted' } : user));
+      if (requestStatus != null) loadData();
+    } catch (error) {
+      pushNotification({ id: `cancel_err_${userId}`, title: t('Lỗi', 'Error'), message: error.response?.data?.message || t('Không thể hủy lời mời.', 'Could not cancel the request.') }, true, 'error');
+    } finally {
+      setCancelingUser(null);
     }
   };
 
@@ -238,7 +260,9 @@ const FriendModal = ({ isOpen, onClose }) => {
                             <UserCheck size={16}/>{t(" Bạn bè", " Friends")}
                           </span>
                         ) : user.requestStatus === 'sent' ? (
-                          <span className="friend-email" style={{color: 'var(--text-muted)'}}>{t("Đã gửi yêu cầu", "Request sent")}</span>
+                          <button type="button" className="btn btn-outline friend-btn" disabled={cancelingUser !== null} onClick={() => handleCancelRequest(user.id)}>
+                            <UserRoundX size={16} aria-hidden="true" />{t('Hủy lời mời', 'Cancel request')}
+                          </button>
                         ) : user.requestStatus === 'received' ? (
                           <button className="btn btn-primary friend-btn" onClick={() => handleAcceptRequest(user.id, user.name || user.fullName)}>
                             <Check size={16} />{t(" Đồng ý", " Accept")}

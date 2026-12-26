@@ -7,6 +7,7 @@ import prisma from '../config/db.js';
 import { createAuthResponse } from '../services/authService.js';
 import { createGoogleAuth } from '../services/googleAuthService.js';
 import { rateLimit } from '../middleware/rateLimit.js';
+import { syncAchievements } from '../services/achievementService.js';
 
 const router = express.Router();
 const googleAuth = createGoogleAuth({ prisma, createSession: createAuthResponse });
@@ -30,10 +31,15 @@ router.post('/google', asyncHandler(async (req, res) => {
 
 router.post("/register", asyncHandler(authController.register));
 router.post("/login", asyncHandler(authController.login));
+router.post('/forgot-password', rateLimit({ limit: 8, windowMs: 15 * 60_000 }), asyncHandler(authController.forgotPassword));
+router.post('/reset-password', rateLimit({ limit: 15, windowMs: 15 * 60_000 }), asyncHandler(authController.resetPassword));
 router.post("/refresh", asyncHandler(authController.refreshToken));
 router.post("/logout", asyncHandler(authController.logout));
 
 router.get("/me", authenticate, asyncHandler(authController.getMe));
+router.post('/achievements/sync', authenticate, asyncHandler(async (req, res) => {
+    res.set('Cache-Control', 'private, no-store').json(await syncAchievements(req.user.id));
+}));
 const presenceWindowMs = 90_000;
 router.post('/presence', authenticate, asyncHandler(async (req, res) => {
     const now = new Date();
@@ -61,6 +67,8 @@ router.get('/presence/:userId', authenticate, asyncHandler(async (req, res) => {
     res.set('Cache-Control', 'no-store').json({ online });
 }));
 router.patch("/profile", authenticate, asyncHandler(authController.updateProfile));
-router.patch("/change-password", authenticate, asyncHandler(authController.changePassword));
+router.patch("/change-password", authenticate, rateLimit({ limit: 10, windowMs: 15 * 60_000 }), asyncHandler(authController.changePassword));
+router.post('/password-setup', authenticate, rateLimit({ limit: 8, windowMs: 15 * 60_000 }), asyncHandler(authController.startPasswordSetup));
+router.patch('/password-setup', authenticate, rateLimit({ limit: 15, windowMs: 15 * 60_000 }), asyncHandler(authController.finishPasswordSetup));
 
 export default router;
