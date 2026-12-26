@@ -1,4 +1,5 @@
 import * as authService from "../services/authService.js";
+import * as passwordRecovery from '../services/passwordRecoveryService.js';
 
 export async function register(req, res) {
     const response = await authService.register(req.body);
@@ -52,3 +53,19 @@ export async function changePassword(req, res) {
     const response = await authService.changePassword(req.user.id, req.body);
     res.status(200).json(response);
 }
+
+async function handleRecovery(req, res, operation) {
+    res.set('Cache-Control', 'no-store');
+    try {
+        res.json(await operation(req.body));
+    } catch (error) {
+        if (error.status) throw error;
+        console.warn('Lỗi xử lý yêu cầu khôi phục mật khẩu:', error.code || error.name);
+        throw { status: 500, message: 'Không thể xử lý yêu cầu đặt lại mật khẩu. Vui lòng thử lại.' };
+    }
+}
+
+export const forgotPassword = (req, res) => handleRecovery(req, res, passwordRecovery.requestPasswordReset);
+export const resetPassword = (req, res) => handleRecovery(req, res, passwordRecovery.resetPassword);
+export const startPasswordSetup = (req, res) => handleRecovery(req, res, () => passwordRecovery.requestPasswordSetup(req.user.id));
+export const finishPasswordSetup = (req, res) => handleRecovery(req, res, body => passwordRecovery.resetPassword(body, req.user.id));

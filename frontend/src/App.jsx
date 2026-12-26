@@ -6,9 +6,11 @@ import { createDraftStore, DraftContext } from './hooks/useDraft';
 import ErrorBoundary from './Components/Common/ErrorBoundary';
 import PageLoader from './Components/Common/PageLoader';
 import { authRedirect, homeForRole } from './utils/authRedirect';
+import './travel-app.css';
 
 // Pages
 const Login = lazy(() => import('./pages/Login'));
+const PasswordRecovery = lazy(() => import('./pages/PasswordRecovery'));
 const Register = lazy(() => import('./pages/Register'));
 const LandingPage = lazy(() => import('./pages/LandingPage'));
 const Dashboard = lazy(() => import('./pages/Dashboard'));
@@ -25,6 +27,7 @@ const TripEditRedirect = () => {
   return <Navigate to={`/trip/${id}?edit=1`} replace />;
 };
 const Profile = lazy(() => import('./pages/Profile'));
+const AccountSettings = lazy(() => import('./pages/AccountSettings'));
 const PublicProfile = lazy(() => import('./pages/PublicProfile'));
 const SharedTripView = lazy(() => import('./pages/SharedTripView'));
 const GroupInvite = lazy(() => import('./pages/GroupInvite'));
@@ -78,6 +81,16 @@ function RoleHomeRedirect() {
   return user ? <Navigate to={homeForRole(user.role)} replace /> : <LandingPage />;
 }
 
+function AccountSettingsRoute() {
+  const { user, loading } = useAuth();
+  const { hash } = useLocation();
+  if (loading) return <PageLoader />;
+  if (!user && new URLSearchParams(hash.slice(1)).has('token')) {
+    return <PasswordRecovery reset />;
+  }
+  return <ProtectedRoute><AccountSettings /></ProtectedRoute>;
+}
+
 function AuthenticatedRoute({ children }) {
   const { user, loading } = useAuth();
   const { state } = useLocation();
@@ -90,11 +103,18 @@ function AuthenticatedRoute({ children }) {
 function AppRoutes() {
   const { t } = usePreferences();
   const location = useLocation();
-  return (
+  const path = location.pathname.replace(/\/+$/, '').toLowerCase();
+  const isLanding = path === '' || path === '/landing';
+  const recoverOnLogin = path === '/login' && new URLSearchParams(location.search).get('recover') === '1';
+  const isPasswordRecovery = recoverOnLogin || ['/forgot-password', '/reset-password'].includes(path);
+  const isSettingsWithLink = path === '/settings' && new URLSearchParams(location.hash.slice(1)).has('token');
+  const content = (
     <ErrorBoundary t={t}>
       <Suspense fallback={<PageLoader />}>
         <Routes>
-          <Route path="/login" element={<AuthenticatedRoute><Login /></AuthenticatedRoute>} />
+          <Route path="/login" element={recoverOnLogin ? <PasswordRecovery /> : <AuthenticatedRoute><Login /></AuthenticatedRoute>} />
+          <Route path="/forgot-password" element={<PasswordRecovery key="forgot" />} />
+          <Route path="/reset-password" element={<PasswordRecovery key="reset" reset />} />
           <Route path="/register" element={<AuthenticatedRoute><Register /></AuthenticatedRoute>} />
           <Route path="/forbidden" element={<Forbidden />} />
 
@@ -157,6 +177,7 @@ function AppRoutes() {
             </ProtectedRoute>
           } />
           <Route path="/profile/:userId" element={<PublicProfile />} />
+          <Route path="/settings" element={<AccountSettingsRoute />} />
           <Route path="/business" element={<ProtectedRoute roles={['business']}><BusinessOverview /></ProtectedRoute>} />
           <Route path="/business/registration" element={<ProtectedRoute roles={['business']}><BusinessRegistration /></ProtectedRoute>} />
           <Route path="/business/:id/edit" element={<ProtectedRoute roles={['business']}><BusinessEdit /></ProtectedRoute>} />
@@ -251,9 +272,10 @@ function AppRoutes() {
       </Suspense>
 
       {/* Floating Real-time Messaging / Chat Widget */}
-      {!['/', '/landing'].includes(location.pathname) && <ChatWidget />}
+      {!isLanding && !isPasswordRecovery && !isSettingsWithLink && <ChatWidget />}
     </ErrorBoundary>
   );
+  return isLanding ? content : <div className="travel-app">{content}</div>;
 }
 
 function DraftSession() {

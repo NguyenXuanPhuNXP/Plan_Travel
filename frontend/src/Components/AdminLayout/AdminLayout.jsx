@@ -1,10 +1,9 @@
 import { usePreferences } from '../../context/PreferencesContext';
 import React from 'react';
 import { NavLink, Link } from 'react-router-dom';
-import { BarChart3, Users, Home, LogOut, MapPinned, Route, Store } from 'lucide-react';
+import { BarChart3, Users, Home, LogOut, MapPinned, Route, Store, Settings } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import BrandLogo from '../Common/BrandLogo';
-import PreferenceControls from '../Common/PreferenceControls';
 import './AdminLayout.css';
 
 const AdminLayout = ({ children }) => {
@@ -50,7 +49,7 @@ const AdminLayout = ({ children }) => {
         <header className="admin-shell-topbar">
           <div className="admin-shell-topbar-title">{t("Quản trị", "Administration")}</div>
           <div className="admin-shell-user">
-            <PreferenceControls />
+            <Link to="/settings" className="btn btn-outline" aria-label={t('Cài đặt', 'Settings')} title={t('Cài đặt', 'Settings')}><Settings size={17} aria-hidden="true" /></Link>
             <strong className="admin-shell-name">{name}</strong>
             <div className="admin-shell-avatar" aria-hidden="true">{name.charAt(0).toUpperCase()}</div>
             <button type="button" className="btn btn-outline admin-shell-logout" onClick={logout} aria-label={t("Đăng xuất", "Sign out")} title={t("Đăng xuất", "Sign out")}>

@@ -5,7 +5,7 @@ import Navbar from './Navbar';
 import Sidebar from './Sidebar';
 import './Layout.css';
 
-const Layout = ({ children, className = '' }) => {
+const Layout = ({ children, className = '', showSidebar = true }) => {
   const { t } = usePreferences();
   const menuRef = useRef(null);
   useEffect(() => {
@@ -22,8 +22,8 @@ const Layout = ({ children, className = '' }) => {
         <div className="mobile-nav-heading"><strong>Menu</strong><button type="button" aria-label={t("Đóng menu", "Close menu")} onClick={() => menuRef.current.close()}><X size={22} /></button></div>
         <Sidebar />
       </dialog>
-      <div className="layout-content-area">
-        <Sidebar />
+      <div className={`layout-content-area${showSidebar ? '' : ' layout-content-area-wide'}`}>
+        {showSidebar && <Sidebar />}
         <main className={`layout-main ${className}`.trim()}>
           {children}
         </main>

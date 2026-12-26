@@ -89,6 +89,12 @@ export const mergeDestinationLocations = (locations = []) => {
 };
 
 export const locationService = {
+  getSavedLocations: async signal => (await apiClient.get('/locations/saved', { signal })).data,
+  setLocationSaved: async (id, saved) => (await apiClient({
+    url: `/locations/${id}/save`, method: saved ? 'post' : 'delete',
+  })).data,
+  getMyReview: async (id, signal) => (await apiClient.get(`/locations/${id}/review`, { signal })).data,
+  saveMyReview: async (id, review) => (await apiClient.put(`/locations/${id}/review`, review)).data,
   ensureDestination: async region => (await apiClient.post('/locations/ensure', { region }, { timeout: 25000 })).data,
   /**
    * Lấy tất cả địa điểm từ backend

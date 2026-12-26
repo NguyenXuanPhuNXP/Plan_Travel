@@ -6,6 +6,9 @@ import PlanDialog from './Layout/PlanDialog';
 import CommunityPlan from './CommunityPlan';
 import ProfileVisibilityOptions from './ProfileVisibilityOptions';
 import AccountPresence from './AccountPresence';
+import ProfileFriendActions from './ProfileFriendActions';
+import { PublicAchievementShowcase } from './ProfileAchievements';
+import { ProfileRankLabel } from './ProfileRank';
 import { itineraryService } from '../services/itineraryService';
 import { toast } from '../services/toast';
 import { destinationImage, handleImageError } from '../utils/destinationImages';
@@ -105,7 +108,7 @@ function ItineraryPreview({ profileId, item, canOpenTrip, onClose }) {
   </PlanDialog>;
 }
 
-export default function ProfileItineraries({ profileId, manage = false, canUsePlanner = false, linkedPlanId, onCloseLinkedPlan }) {
+export default function ProfileItineraries({ profileId, viewerId, manage = false, canUsePlanner = false, linkedPlanId, onCloseLinkedPlan }) {
   const { t } = usePreferences();
   const [result, setResult] = useState(null);
   const [reload, setReload] = useState(0);
@@ -120,6 +123,17 @@ export default function ProfileItineraries({ profileId, manage = false, canUsePl
       .catch(error => { if (active) setResult({ error: errorText(error, t('Không thể tải lịch trình trên hồ sơ.', "Could not load itineraries from this profile.")) }); });
     return () => { active = false; };
   }, [profileId, reload, t]);
+
+  useEffect(() => {
+    if (manage || !viewerId) return;
+    const refresh = () => setReload(value => value + 1);
+    window.addEventListener('friends:updated', refresh);
+    window.addEventListener('focus', refresh);
+    return () => {
+      window.removeEventListener('friends:updated', refresh);
+      window.removeEventListener('focus', refresh);
+    };
+  }, [manage, viewerId]);
 
   async function changeVisibility(plan, value) {
     if (saving || plan.profileVisibility === value) return;
@@ -137,14 +151,23 @@ export default function ProfileItineraries({ profileId, manage = false, canUsePl
   const activePlan = selected || linked;
 
   return <>
-    {!manage && result?.profile && <header className="profile-itinerary-person">
-      <img src={result.profile.avatarUrl || '/avatars/traveler.svg'} alt="" referrerPolicy="no-referrer"
-        onError={event => { if (!event.currentTarget.src.endsWith('/avatars/traveler.svg')) event.currentTarget.src = '/avatars/traveler.svg'; }} />
-      <div className="profile-person-label">
-        <h1>{result.profile.name}</h1>
-        <AccountPresence profileId={profileId} />
-      </div>
-    </header>}
+    {!manage && result?.profile && <>
+      <header className="profile-public-header">
+        <div className="profile-itinerary-person">
+          <img src={result.profile.avatarUrl || '/avatars/traveler.svg'} alt="" referrerPolicy="no-referrer"
+            onError={event => { if (!event.currentTarget.src.endsWith('/avatars/traveler.svg')) event.currentTarget.src = '/avatars/traveler.svg'; }} />
+          <div className="profile-person-label">
+            <h1>{result.profile.name}</h1>
+            <ProfileRankLabel rank={result.profile.rank} />
+            <AccountPresence profileId={profileId} />
+          </div>
+        </div>
+        <ProfileFriendActions profileId={result.profile.id} viewerId={viewerId} status={result.requestStatus}
+          onChange={requestStatus => setResult(current => current?.profile ? { ...current, requestStatus } : current)}
+          onRetry={() => setReload(value => value + 1)} />
+      </header>
+      <PublicAchievementShowcase codes={result.achievementCodes} />
+    </>}
     <section className="profile-itineraries" aria-labelledby="profile-itineraries-heading">
       <header className="profile-itinerary-heading">
         <h2 id="profile-itineraries-heading"><CalendarDays size={20} aria-hidden="true" />{t(" Kế hoạch chuyến đi", " Trip itineraries")}</h2>

@@ -2,9 +2,8 @@ import { usePreferences } from '../context/PreferencesContext';
 import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AnimatePresence, motion, useInView, useMotionValueEvent, useReducedMotion, useScroll, useSpring, useTransform } from 'framer-motion';
-import { ArrowDown, ArrowUpRight, Check, Compass, MapPin, Menu, Pause, Play } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpRight, Check, MapPin, Menu, Pause, Play } from 'lucide-react';
 import BrandLogo from '../Components/Common/BrandLogo';
-import PreferenceControls from '../Components/Common/PreferenceControls';
 import { useAuth } from '../context/AuthContext';
 import { homeForRole } from '../utils/authRedirect';
 import { handleImageError } from '../utils/destinationImages';
@@ -118,28 +117,6 @@ function VietnamJourney({ destinations }) {
   );
 }
 
-function ClosingScene({ plannerEntry, plannerLabel }) {
-  const { t } = usePreferences();
-  const sceneRef = useRef(null);
-  const reducedMotion = useReducedMotion();
-  const { scrollYProgress } = useScroll({ target: sceneRef, offset: ['start end', 'end end'] });
-  const smoothProgress = useSpring(scrollYProgress, scrollSpring);
-  const imageScale = useTransform(smoothProgress, [0, 1], [1.25, 1]);
-  const frameScale = useTransform(smoothProgress, [0, 0.8], [0.78, 1]);
-
-  return (
-    <section ref={sceneRef} className="landing-closing-scene" aria-labelledby="closing-title">
-      <div className="landing-closing">
-        <motion.div className="landing-closing-media" style={reducedMotion ? undefined : { scale: frameScale }}>
-          <motion.img style={reducedMotion ? undefined : { scale: imageScale }} src="/images/destinations/sa-pa.jpg" alt={t("Thung lũng và núi đồi Sa Pa", "Valleys and mountains in Sa Pa")} width="1600" height="900" loading="lazy" onError={handleImageError} />
-        </motion.div>
-        <div className="landing-closing-scrim" />
-        <div className="landing-closing-copy"><h2 id="closing-title" className="landing-reveal">{t("Chuyến đi tới,", "Your next trip")}<br />{t("là của bạn.", "is yours to make.")}</h2><p>{t("Một nơi mới. Những người thân quen.", "A new place. Familiar faces.")}<br />{t("Và một hành trình theo cách của riêng mình.", "A journey that feels like your own.")}</p><Link {...plannerEntry} className="landing-button">{plannerLabel} <ArrowUpRight size={21} aria-hidden="true" /></Link></div>
-      </div>
-    </section>
-  );
-}
-
 export default function LandingPage() {
   const { t } = usePreferences();
   const destinations = destinationsFor(t);
@@ -200,7 +177,7 @@ export default function LandingPage() {
   const closeMenu = () => { if (menuRef.current) menuRef.current.open = false; };
 
   return (
-    <div className="landing-page">
+    <div className="landing-page" id="landing-top">
       <a className="landing-skip" href="#landing-content">{t("Đến nội dung chính", "Skip to main content")}</a>
       <header className={`landing-header${scrolled ? ' is-scrolled' : ''}`}>
         <Link to="/landing" className="landing-brand" aria-label={t("PlanTravel — Trang chủ", "PlanTravel — Home")}>
@@ -213,7 +190,6 @@ export default function LandingPage() {
           <Link to="/community">{t("Diễn đàn", "Forum")}</Link>
         </nav>
         <div className="landing-header-actions">
-          <PreferenceControls />
           <Link className="landing-login" to={accountHome}>{accountLabel}</Link>
           {!requiresTravelerAccount && <Link className="landing-button landing-header-cta" {...plannerEntry()}>{plannerLabel} <ArrowUpRight size={18} aria-hidden="true" /></Link>}
           <details ref={menuRef} className="landing-mobile-menu" onKeyDown={event => {
@@ -310,14 +286,39 @@ export default function LandingPage() {
             <article className="landing-travel-story"><div className="landing-story-photo landing-photo-reveal"><img src="/images/destinations/phu-quoc.jpg" alt={t("Bờ cát trắng và hàng dừa bên biển Phú Quốc", "White sand and palms along the coast of Phú Quốc")} width="960" height="720" loading="lazy" onError={handleImageError} /></div><div className="landing-reveal"><h3>{t("Sẵn sàng từ trước lúc đi.", "Get ready before you go.")}</h3><p>{t("Theo dõi ngân sách, chia các khoản chi và chuẩn bị danh sách hành lý. Bớt những lần hỏi “ai mang gì, ai trả nhé?”.", "Track the budget, split expenses, and make a packing list. Spend less time asking who brings what and who pays.")}</p></div></article>
           </div>
         </section>
-
-        <ClosingScene plannerEntry={plannerEntry()} plannerLabel={plannerLabel} />
       </main>
 
       <footer className="landing-footer">
-        <div className="landing-footer-top"><Link to="/" className="landing-brand"><Compass size={27} strokeWidth={1.6} aria-hidden="true" /><span>{t("Hẹn ở một hành trình mới.", "See you on the next adventure.")}</span></Link><nav aria-label={t("Liên kết cuối trang", "Footer links")}><a href="#diem-den">{t("Điểm đến", "Destinations")}</a><a href="/images/credits.html">{t("Nguồn ảnh", "Photo credits")}</a><Link to={accountHome}>{accountLabel}</Link></nav></div>
-        <div className="landing-footer-wordmark" aria-hidden="true">PlanTravel</div>
-        <div className="landing-footer-bottom"><span>© {new Date().getFullYear()} PlanTravel</span><span>{t("Lên kế hoạch. Cùng nhau đi.", "Make a plan. Go together.")}</span></div>
+        <div className="landing-footer-inner">
+          <div className="landing-footer-top">
+            <div className="landing-footer-about">
+              <a href="#landing-top" className="landing-brand" aria-label={t('PlanTravel — Về đầu trang', 'PlanTravel — Back to top')}><BrandLogo /></a>
+              <h2>{t('Về PlanTravel', 'About PlanTravel')}</h2>
+              <p>{t('Khám phá các điểm đến ở Việt Nam, lên lịch trình và chia sẻ kế hoạch với bạn đồng hành.', 'Discover destinations in Vietnam, build itineraries, and share your plans with travel companions.')}</p>
+            </div>
+            <nav aria-label={t('Liên kết cuối trang', 'Footer links')}>
+              <div className="landing-footer-group">
+                <h2>{t('Khám phá', 'Explore')}</h2>
+                <a href="#diem-den">{t('Điểm đến nổi bật', 'Featured destinations')}</a>
+                <Link to="/community">{t('Bản tin cộng đồng', 'Community feed')}</Link>
+              </div>
+              <div className="landing-footer-group">
+                <h2>{t('Chuyến đi', 'Trips')}</h2>
+                <a href="#lich-trinh">{t('Xem lịch trình mẫu', 'View sample itineraries')}</a>
+                <Link {...plannerEntry()}>{plannerLabel}</Link>
+              </div>
+              <div className="landing-footer-group">
+                <h2>{t('Tài khoản', 'Account')}</h2>
+                <Link to={accountHome}>{accountLabel}</Link>
+                {user ? <Link to="/settings">{t('Cài đặt', 'Settings')}</Link> : <Link to="/register">{t('Tạo tài khoản', 'Create an account')}</Link>}
+              </div>
+            </nav>
+          </div>
+          <div className="landing-footer-bottom">
+            <span>© {new Date().getFullYear()} PlanTravel</span>
+            <a href="#landing-top" className="landing-footer-back-top">{t('Về đầu trang', 'Back to top')} <ArrowUp size={17} aria-hidden="true" /></a>
+          </div>
+        </div>
       </footer>
     </div>
   );

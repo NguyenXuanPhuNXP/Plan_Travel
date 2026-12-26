@@ -1,4 +1,5 @@
 .explore-page {
+  --font-sans: 'Source Sans Pro', system-ui, sans-serif;
   --explore-ink: light-dark(#103b3b, var(--text-main));
   --explore-on-accent: #103b3b;
   --explore-deep: light-dark(#0a3031, #19252c);
@@ -7,6 +8,9 @@
   --explore-muted: light-dark(#486460, var(--text-muted));
   --explore-line: light-dark(#d9e4d9, var(--border-color));
   background: light-dark(#eef4ee, var(--bg-main));
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  line-height: 1.6;
 }
 
 .explore-container {
@@ -312,7 +316,7 @@
   font-weight: 700;
 }
 
-.explore-card-action:hover { text-decoration: underline; text-underline-offset: 3px; }
+.explore-card-action:hover { background: var(--explore-line); }
 
 .explore-status {
   display: flex;
@@ -444,6 +448,11 @@ body:has(.explore-modal-card[open]) { overflow: hidden; }
 }
 
 .explore-modal-action:hover { background: var(--explore-deep); color: #fafbf6; }
+.explore-save-destination { margin-top: 14px; }
+.explore-save-destination .btn { min-height: 44px; }
+.explore-save-destination .btn[aria-pressed="true"] { background: var(--forest-soft); color: var(--forest); }
+.explore-save-destination p { color: var(--text-muted); margin-top: 4px; }
+
 .explore-guide-tip { padding-top: 12px; border-top: 1px solid var(--explore-line); color: var(--explore-muted); }
 .explore-highlights { margin: 22px 0; }
 .explore-highlights h3 { color: inherit; }
@@ -475,8 +484,6 @@ body:has(.explore-modal-card[open]) { overflow: hidden; }
   padding-inline: 8px;
   font-size: 0.85rem;
   font-weight: 600;
-  text-decoration: underline;
-  text-underline-offset: 3px;
 }
 .explore-highlights li a:hover { color: var(--explore-muted); }
 
@@ -516,3 +523,22 @@ body:has(.explore-modal-card[open]) { overflow: hidden; }
   .explore-card-cover:hover img { transform: none; }
 }
 
+.explore-review {
+  margin-block: 12px;
+  padding-block: 8px;
+  border-block: 1px solid var(--border-color);
+}
+
+.explore-review summary { padding-block: 6px; cursor: pointer; color: var(--forest); font-weight: 700; }
+.explore-review form, .explore-review label { display: grid; gap: 6px; }
+.explore-review form { gap: 10px; padding-block: 8px; }
+.explore-review form button { justify-self: start; }
+.explore-review :is(select, textarea) {
+  padding: 8px 10px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+  color: var(--text-main);
+  font: inherit;
+}
+.explore-review textarea { resize: vertical; }

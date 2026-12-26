@@ -12,7 +12,6 @@
 }
 
 .profile-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
-.profile-settings-button { min-height: 44px; }
 
 .profile-grid {
   display: grid;
@@ -32,6 +31,11 @@
 }
 
 .profile-itinerary-page { max-width: 860px; }
+.profile-public-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px 24px; }
+.profile-friend-buttons { display: flex; gap: 6px 12px; flex-wrap: wrap; align-items: center; }
+.profile-friend-buttons .btn, .profile-friend-login { min-height: 44px; }
+.profile-friend-status { display: inline-flex; align-items: center; gap: 6px; color: var(--forest); font-weight: 600; }
+.profile-friend-controls > p { margin-top: 5px; color: var(--text-muted); font-size: .9rem; }
 .profile-itinerary-person { display: flex; align-items: center; gap: 16px; overflow-wrap: anywhere; }
 .profile-itinerary-person img { width: 60px; height: 60px; border-radius: 50%; object-fit: cover; background: var(--bg-card); }
 .profile-itineraries { display: grid; gap: 16px; min-width: 0; overflow-wrap: anywhere; }
@@ -83,18 +87,9 @@
 .profile-identity .btn { justify-self: start; min-height: 44px; }
 .profile-identity .profile-business-link { justify-self: stretch; }
 
-.profile-settings-shell { display: grid; gap: 24px; }
-.profile-settings-heading { display: flex; align-items: center; gap: 8px; font-size: 1.1rem; }
-.profile-security-row, .notification-setting-row { display: flex; align-items: center; gap: 10px; min-height: 56px; border-bottom: 1px solid var(--border-color); }
-.profile-security-row { justify-content: space-between; }
-.profile-security-row .btn { min-height: 44px; }
-.notification-setting-row > .switch { margin-inline-start: auto; }
-.profile-password-field { position: relative; }
-.plan-dialog .profile-edit-form .profile-password-field input { padding-inline-end: 48px; }
-.profile-password-field button { position: absolute; right: 0; bottom: 0; width: 44px; height: 46px; display: grid; place-items: center; color: var(--text-muted); }
-
 .profile-edit-form fieldset { display: grid; gap: 14px; border: 0; min-width: 0; }
 .profile-edit-form label { display: grid; gap: 4px; min-width: 0; font-weight: 600; }
+.profile-editor-fields, .profile-editor-photo { display: grid; gap: 14px; min-width: 0; }
 .profile-edit-avatar { display: flex; align-items: end; gap: 12px; }
 .profile-edit-avatar label { flex: 1; }
 .profile-edit-form footer .btn { min-width: 0; min-height: 44px; border-radius: var(--radius-sm); }
@@ -126,22 +121,6 @@
   border-color: var(--primary);
 }
 
-.profile-logout-btn {
-  justify-self: start;
-  min-height: 44px;
-  color: light-dark(#dc2626, var(--accent-danger));
-  border-color: light-dark(#fecaca, var(--border-color));
-}
-
-.profile-settings-shell .switch { position: relative; display: grid; place-items: center; width: 46px; height: 44px; flex: 0 0 auto; }
-.plan-dialog .profile-settings-shell .switch input[type=checkbox] { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
-.profile-settings-shell .switch span { position: relative; width: 46px; height: 26px; pointer-events: none; border-radius: 999px; background: #768079; }
-.profile-settings-shell .switch span::before { content: ''; position: absolute; width: 20px; height: 20px; left: 3px; top: 3px; border-radius: 50%; background: light-dark(white, var(--bg-card)); }
-.profile-settings-shell .switch input:checked + span { background: var(--forest-fill); }
-.profile-settings-shell .switch input:checked + span::before { transform: translateX(20px); }
-.profile-settings-shell .switch input:focus-visible + span { outline: 2px solid var(--primary); outline-offset: 3px; }
-.profile-settings-shell .switch input:disabled + span { opacity: .6; }
-
 .profile-error {
   border: 1px solid light-dark(#fecaca, var(--border-color));
   border-radius: 8px;
@@ -156,7 +135,6 @@
     grid-template-columns: 1fr;
     gap: 1rem;
   }
-  .profile-security-row { flex-wrap: wrap; }
   .profile-itinerary-list { gap: 20px 12px; }
   .profile-itinerary-meta span + span::before { content: none; }
 }

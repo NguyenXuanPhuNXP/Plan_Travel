@@ -33,11 +33,14 @@ test('Password and Google sign-in use the returned account role on both authenti
     for (const page of ['Login', 'Register']) {
       let source = await readFile(new URL(`../../frontend/src/pages/${page}.jsx`, import.meta.url), 'utf8');
       source = source.replace("from 'react'", `from '${reactUrl}'`)
+        .replace(/import \{ usePreferences \} from '[^']+';/, 'const usePreferences = () => ({ t: text => text });')
         .replace(/import \{ useAuth \} from '[^']+';/, 'const useAuth = () => globalThis.__authRouteFixture.auth;')
         .replace(/import \{ useNavigate, useLocation, Link \} from '[^']+';/, "const useNavigate = () => (path, options) => { globalThis.__authRouteFixture.navigation = {path,options}; }; const useLocation = () => ({state:globalThis.__authRouteFixture.state}); const Link = ({children}) => React.createElement('a', null, children);")
         .replace(/import \{([^}]+)\} from 'lucide-react';/, (_, names) => names.split(',').map(name => `const ${name.trim()} = () => null;`).join('\n'))
         .replace("import { motion } from 'framer-motion';", "const motion = { div: ({children}) => React.createElement('div', null, children) };")
         .replace(/import GoogleOneTap from '[^']+';/, "const GoogleOneTap = ({onCredential}) => React.createElement('button', {type:'button', 'data-google':true, onClick:() => onCredential({credential:'test'})});")
+        .replace(/import AuthLayout from '[^']+';/, 'const AuthLayout = ({ children }) => children;')
+        .replace(/import PreferenceControls from '[^']+';/, 'const PreferenceControls = () => null;')
         .replace("from '../utils/authRedirect'", `from '${redirectUrl}'`)
         .replace(/import '[^']+\.css';/, '');
       const { code } = await transform(`${page}.jsx`, source, { jsx: { runtime: 'classic' } });

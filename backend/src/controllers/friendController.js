@@ -16,6 +16,10 @@ export async function sendFriendRequest(req, res) {
     res.json(result);
 }
 
+export async function cancelFriendRequest(req, res) {
+    res.json(await friendService.cancelFriendRequest(req.user.id, req.params.id));
+}
+
 export async function acceptFriendRequest(req, res) {
     const result = await friendService.acceptFriendRequest(req.user.id, req.params.id);
     res.json(result);

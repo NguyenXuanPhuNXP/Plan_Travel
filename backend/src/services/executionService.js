@@ -1,6 +1,7 @@
 import prisma from '../config/db.js';
 import { fail, idOf, pageInput } from './mobileInput.js';
 import { generateLocationToken } from './jwtService.js';
+import { awardActivityXp } from './profileXpService.js';
 
 const clearedLocation = { latitude: null, longitude: null, accuracy_meters: null, captured_at: null };
 const includeStops = { stops: { orderBy: { sort_order: 'asc' } } };
@@ -112,6 +113,8 @@ export function createExecutionService(db = prisma) {
                         const place = item.locations || item.businesses;
                         return { sort_order: index + 1, snapshot: {
                             sourceItemId: String(item.id), name: place?.name || item.custom_name,
+                            locationId: String(item.location_id ?? item.businesses?.location_id ?? '') || null,
+                            businessId: item.business_id == null ? null : String(item.business_id),
                             day: Number(String(item.note || '').match(/\[DAY:(\d+)\]/i)?.[1]) || 1,
                             note: String(item.note || '').replace(/\[DAY:\d+\]\s*/gi, ''),
                             address: place?.address || '', latitude: place?.latitude == null ? null : Number(place.latitude),
@@ -121,6 +124,10 @@ export function createExecutionService(db = prisma) {
                         } };
                     }) }
                 }, include: includeStops });
+                if (plan.status !== 'cancelled' && plan.name?.trim() &&
+                    items.some(item => item.location_id || item.business_id || item.custom_name?.trim())) {
+                    await awardActivityXp(tx, actor, 'trip_start', planId);
+                }
                 return executionView(row);
             }, { isolationLevel: 'ReadCommitted' });
         },
@@ -140,6 +147,21 @@ export function createExecutionService(db = prisma) {
                 const timestamp = { arrived: 'arrived_at', completed: 'completed_at', skipped: 'skipped_at' }[body.status];
                 await tx.trip_execution_stops.update({ where: { id: stop.id }, data: { status: body.status, [timestamp]: new Date() } });
                 await tx.trip_executions.update({ where: { id: row.id }, data: { version: { increment: 1 } } });
+                if (body.status === 'completed') {
+                    const { day, locationId, businessId, sourceItemId } = stop.snapshot;
+                    const previous = !Object.hasOwn(stop.snapshot, 'locationId') && /^\d+$/.test(sourceItemId ?? '')
+                        ? await tx.itinerary_items.findUnique({
+                            where: { id: BigInt(sourceItemId) },
+                            select: { location_id: true, business_id: true, businesses: { select: { location_id: true } } },
+                        }) : null;
+                    const location = locationId ?? previous?.location_id ?? previous?.businesses?.location_id;
+                    const business = businessId ?? previous?.business_id;
+                    if (location || business) await awardActivityXp(tx, row.user_id, 'visit', location ? `place:${location}` : `business:${business}`);
+                    const tripDay = day ?? 1;
+                    if (row.stops.every(other => (other.snapshot.day ?? 1) !== tripDay || other.id === stop.id || other.status === 'completed')) {
+                        await awardActivityXp(tx, row.user_id, 'trip_day', `${row.itinerary_id}:${tripDay}`);
+                    }
+                }
             });
         },
         finish(executionId, userId, body) {
@@ -151,6 +173,9 @@ export function createExecutionService(db = prisma) {
                     status: 'finished', finished_at: new Date(), active_user_id: null, version: { increment: 1 },
                     location_sharing: false, sharing_version: { increment: 1 }, ...clearedLocation
                 } });
+                if (row.stops.some(stop => stop.status === 'completed')) {
+                    await awardActivityXp(tx, row.user_id, 'trip_finish', row.itinerary_id);
+                }
             });
         },
         async setSharing(executionId, userId, body) {

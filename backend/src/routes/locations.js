@@ -19,6 +19,8 @@ router.get("/explore-search", optionalAuth, asyncHandler(locationController.sear
 router.get("/saved", authenticate, userOnly, asyncHandler(locationController.listSavedLocations));
 router.post("/:id/save", authenticate, userOnly, asyncHandler(locationController.saveLocation));
 router.delete("/:id/save", authenticate, userOnly, asyncHandler(locationController.unsaveLocation));
+router.get("/:id/review", authenticate, userOnly, asyncHandler(locationController.getLocationReview));
+router.put("/:id/review", authenticate, userOnly, asyncHandler(locationController.saveLocationReview));
 router.get("/:id", optionalAuth, asyncHandler(locationController.getLocationById));
 
 export default router;

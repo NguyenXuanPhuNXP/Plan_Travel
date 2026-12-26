@@ -37,7 +37,7 @@ export default function GoogleOneTap({ onCredential, onError, disabled = false }
   const { language, theme, t } = usePreferences();
   const container = useRef(null);
   const callbacks = useRef({ onCredential, onError, disabled });
-  const [message, setMessage] = useState('');
+  const [unavailable, setUnavailable] = useState(false);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => { callbacks.current = { onCredential, onError, disabled }; });
 
@@ -51,7 +51,7 @@ export default function GoogleOneTap({ onCredential, onError, disabled = false }
     const renewal = window.setTimeout(() => setAttempt(value => value + 1), 4 * 60 * 1000);
     (async () => {
       try {
-        setMessage('');
+        setUnavailable(false);
         const response = await fetch(`${API_BASE}/auth/google/challenge`, { signal: abort.signal });
         const challenge = await response.json();
         if (!response.ok) throw new Error(challenge.message || t('Không khởi tạo được đăng nhập Google.', "Could not start Google sign-in."));
@@ -72,10 +72,11 @@ export default function GoogleOneTap({ onCredential, onError, disabled = false }
           }
         });
         container.current.replaceChildren();
-        google.renderButton(container.current, { locale: language, theme: theme === 'dark' ? 'filled_black' : 'outline', size: 'large', text: 'continue_with', width: 300 });
+        const width = Math.min(300, container.current.clientWidth || 300);
+        google.renderButton(container.current, { locale: language, theme: theme === 'dark' ? 'filled_black' : 'outline', size: 'large', text: 'continue_with', width });
         google.prompt();
       } catch (error) {
-        if (!cancelled && error.name !== 'AbortError') setMessage(error.message);
+        if (!cancelled && error.name !== 'AbortError') setUnavailable(true);
       }
     })();
     return () => {
@@ -89,14 +90,14 @@ export default function GoogleOneTap({ onCredential, onError, disabled = false }
   if (!HAS_CLIENT_ID) {
     return <div className="auth-social-wrap">
       <button type="button" className="auth-google-btn" disabled>{t("Tiếp tục với Google", "Continue with Google")}</button>
-      <p role="status" style={{ fontSize: 13 }}>{t("Cần cấu hình Google OAuth Client ID thật để đăng nhập.", "Set up a valid Google OAuth client ID to sign in.")}</p>
+      <p className="auth-google-status" role="status">{t("Bạn có thể tiếp tục bằng email.", "You can continue with email.")}</p>
     </div>;
   }
   return <div aria-busy={disabled} style={{ marginBottom: 16 }}>
     <div ref={container} style={{ pointerEvents: disabled ? 'none' : 'auto', opacity: disabled ? 0.6 : 1 }} />
-    {message && <div role="status" style={{ fontSize: 13 }}>
-      <p>{message}</p>
-      <button type="button" onClick={() => setAttempt(value => value + 1)}>{t("Thử lại đăng nhập Google", "Retry Google sign-in")}</button>
+    {unavailable && <div className="auth-google-status">
+      <p role="status">{t("Tạm thời không kết nối được với Google. Bạn có thể tiếp tục bằng email.", "Google sign-in is temporarily unavailable. You can continue with email.")}</p>
+      <button type="button" onClick={() => setAttempt(value => value + 1)}>{t("Thử lại với Google", "Retry Google sign-in")}</button>
     </div>}
   </div>;
 }

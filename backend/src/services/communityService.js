@@ -4,6 +4,7 @@ import { saveCommunityPhotos, removeCommunityPhotos } from './communityPhotos.js
 import { createNotification } from './notificationService.js';
 import { createItinerary } from './itineraryService.js';
 import { publicPlan, dayOfPlan } from './itineraryPreview.js';
+import { awardActivityXp } from './profileXpService.js';
 
 const authorSelect = { id: true, full_name: true, avatar_url: true };
 const postInclude = viewerId => ({
@@ -194,6 +195,14 @@ export async function getPost(id, viewerId, beforeComment) {
   };
 }
 
+async function insertPost(data) {
+  return prisma.$transaction(async tx => {
+    const post = await tx.trip_posts.create({ data });
+    await awardActivityXp(tx, post.user_id, 'post', post.id);
+    return post;
+  });
+}
+
 export async function createPost(userId, input) {
   if (input?.kind === 'status') return saveStatus(userId, input);
   if (input?.kind !== undefined && input.kind !== 'trip') fail(400, 'Loại bài viết không hợp lệ.');
@@ -202,7 +211,7 @@ export async function createPost(userId, input) {
   const trip = await ownTrip(input.itineraryId, userId);
   const { photos, created } = await saveCommunityPhotos(input.photos ?? []);
   let post;
-  try { post = await prisma.trip_posts.create({ data: { ...data, destination: trip.destination || data.destination, cover_image: photos[0] || data.cover_image, photos, user_id: idValue(userId), itinerary_id: trip.id, itinerary_snapshot: publicPlan(trip) } }); }
+  try { post = await insertPost({ ...data, destination: trip.destination || data.destination, cover_image: photos[0] || data.cover_image, photos, user_id: idValue(userId), itinerary_id: trip.id, itinerary_snapshot: publicPlan(trip) }); }
   catch (error) { await removeCommunityPhotos(created); throw error; }
   return getPost(post.id, userId);
 }
@@ -236,7 +245,7 @@ async function saveStatus(userId, input, post) {
       if (!updated.count) fail(409, 'Bài viết đã thay đổi. Hãy mở lại bài viết trước khi lưu.');
       saved = post;
     } else {
-      saved = await prisma.trip_posts.create({ data: { ...data, user_id: idValue(userId) } });
+      saved = await insertPost({ ...data, user_id: idValue(userId) });
     }
   } catch (error) {
     await removeCommunityPhotos(created);
@@ -261,7 +270,7 @@ export async function copyPostPlan(postId, userId) {
     totalDays: Math.max(plan.totalDays || 1, ...items.map(item => item.day)),
     travelerCount: plan.travelerCount || 1, transportMode: plan.transportMode, budget: plan.budget,
     preferences: plan.preferences || [], status: 'draft', visibility: 'private', items,
-  }, { afterCreate: async tx => {
+  }, { planningSource: 'community', afterCreate: async tx => {
     await lockPost(tx, post.id);
     await tx.trip_post_copies.createMany({ data: [{ post_id: post.id, user_id: idValue(userId) }], skipDuplicates: true });
   } });
@@ -316,6 +325,7 @@ export async function addComment(id, userId, input) {
         data: { post_id: post.id, user_id: idValue(userId), content, photos, parent_id: parent?.parent_id ?? parent?.id ?? null },
         include: commentInclude(userId),
       });
+      await awardActivityXp(tx, comment.user_id, 'comment', comment.id);
       return { post, parent, comment };
     });
   } catch (error) { await removeCommunityPhotos(created); throw error; }
@@ -385,8 +395,12 @@ export async function setCommentLike(postId, commentId, userId, liked) {
     const post = await lockPost(tx, postId);
     const comment = await requireComment(tx, post.id, commentId);
     const data = { comment_id: comment.id, user_id: idValue(userId) };
-    if (liked) await tx.trip_comment_likes.createMany({ data: [data], skipDuplicates: true });
-    else await tx.trip_comment_likes.deleteMany({ where: data });
+    if (liked) {
+      const { count } = await tx.trip_comment_likes.createMany({ data: [data], skipDuplicates: true });
+      if (count && comment.user_id !== data.user_id) {
+        await awardActivityXp(tx, comment.user_id, 'comment_like', `${comment.id}:${data.user_id}`);
+      }
+    } else await tx.trip_comment_likes.deleteMany({ where: data });
     return { liked, likeCount: await tx.trip_comment_likes.count({ where: { comment_id: comment.id } }) };
   });
 }
@@ -395,8 +409,12 @@ export async function setPostLike(postId, userId, liked) {
   return prisma.$transaction(async tx => {
     const post = await lockPost(tx, postId);
     const data = { post_id: post.id, user_id: idValue(userId) };
-    if (liked) await tx.trip_post_likes.createMany({ data: [data], skipDuplicates: true });
-    else await tx.trip_post_likes.deleteMany({ where: data });
+    if (liked) {
+      const { count } = await tx.trip_post_likes.createMany({ data: [data], skipDuplicates: true });
+      if (count && post.user_id !== data.user_id) {
+        await awardActivityXp(tx, post.user_id, 'post_like', `${post.id}:${data.user_id}`);
+      }
+    } else await tx.trip_post_likes.deleteMany({ where: data });
     return { liked, likeCount: await tx.trip_post_likes.count({ where: { post_id: post.id } }) };
   });
 }

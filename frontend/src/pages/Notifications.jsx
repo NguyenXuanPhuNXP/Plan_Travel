@@ -26,7 +26,7 @@ const Notifications = () => {
   return (
     <Layout>
       <div className="notifications-page">
-        <div className="card notifications-header">
+        <header className="notifications-header">
           <div>
             <h1 className="notifications-title"><Bell size={24} />{t(" Thông báo", " Notifications")}</h1>
             <p style={{ marginTop: 8, color: 'var(--text-muted)' }}>
@@ -41,7 +41,7 @@ const Notifications = () => {
             <button className="btn btn-outline" onClick={markAllRead}>{t("Đánh dấu đã đọc", "Mark as read")}</button>
             <button className="btn btn-outline" onClick={clearNotifications}><Trash2 size={16} />{t(" Xóa", " Clear")}</button>
           </div>
-        </div>
+        </header>
 
         <div className="notification-list">
           {notifications.map((item) => (

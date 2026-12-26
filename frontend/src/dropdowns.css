@@ -5,7 +5,7 @@
   --dropdown-gap: 6px;
 }
 
-:is(.navbar-search-dropdown, .navbar-user-dropdown, .trip-place-search > ul, .community-comment-menu-items, .profile-itinerary-menu-body) {
+:is(.navbar-user-dropdown, .trip-place-search > ul, .community-comment-menu-items, .profile-itinerary-menu-body) {
   padding: 5px;
   border: 1px solid var(--border-color);
   border-radius: var(--radius-md);
@@ -15,12 +15,12 @@
   scrollbar-width: thin;
 }
 
-:is(.navbar-search-dropdown, .navbar-user-dropdown, .community-comment-menu-items, .profile-itinerary-menu-body) :is(button, a):focus-visible {
+:is(.navbar-user-dropdown, .community-comment-menu-items, .profile-itinerary-menu-body) :is(button, a):focus-visible {
   outline: 2px solid var(--secondary);
   outline-offset: -2px;
 }
 
-:is(.navbar-search-dropdown, .navbar-user-dropdown, .trip-place-search > ul)[data-open] {
+:is(.navbar-user-dropdown, .trip-place-search > ul)[data-open] {
   visibility: hidden;
   pointer-events: none;
   opacity: 0;
@@ -29,7 +29,7 @@
     visibility 0s var(--dropdown-exit);
 }
 
-:is(.navbar-search-dropdown, .navbar-user-dropdown, .trip-place-search > ul)[data-open="true"] {
+:is(.navbar-user-dropdown, .trip-place-search > ul)[data-open="true"] {
   visibility: visible;
   pointer-events: auto;
   opacity: 1;
@@ -145,6 +145,6 @@ select:disabled { cursor: not-allowed; }
 
 @media (prefers-reduced-motion: reduce) {
   :root { --dropdown-enter: 0s; --dropdown-exit: 0s; }
-  :is(.navbar-search-dropdown, .navbar-user-dropdown, .trip-place-search > ul)[data-open] { translate: none; }
+  :is(.navbar-user-dropdown, .trip-place-search > ul)[data-open] { translate: none; }
   select::picker(select) { translate: none; }
 }

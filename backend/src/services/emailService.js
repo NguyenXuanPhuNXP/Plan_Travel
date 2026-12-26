@@ -11,6 +11,7 @@ const getConfig = () => ({
 });
 
 const configured = config => Boolean(config.host && config.user && config.password && config.from);
+export const isEmailConfigured = () => configured(getConfig());
 const base64 = value => Buffer.from(String(value), 'utf8').toString('base64');
 const header = value => `=?UTF-8?B?${base64(value)}?=`;
 const fromAddress = value => String(value).match(/<([^>]+)>/)?.[1] || String(value).replace(/^['"]|['"]$/g, '').trim();
@@ -19,6 +20,13 @@ const fromHeader = value => String(value).includes('<') ? String(value).replace(
 function response(socket, accepted) {
     return new Promise((resolve, reject) => {
         let buffer = '';
+        const cleanup = () => {
+            socket.off('data', onData);
+            socket.off('error', onError);
+            socket.off('close', onClose);
+        };
+        const onError = error => { cleanup(); reject(error); };
+        const onClose = () => onError(new Error('SMTP connection closed before a response.'));
         const onData = chunk => {
             buffer += chunk.toString();
             const lines = buffer.split(/\r?\n/);
@@ -26,20 +34,22 @@ function response(socket, accepted) {
             for (const line of lines) {
                 if (!/^\d{3} /.test(line)) continue;
                 const code = Number(line.slice(0, 3));
-                socket.off('data', onData);
+                cleanup();
                 if (accepted.includes(code)) resolve(code);
-                else reject(new Error(`SMTP ${code}: ${line.slice(4)}`));
+                else reject(Object.assign(new Error(`SMTP ${code}: ${line.slice(4)}`), { smtpStatus: code }));
                 return;
             }
         };
         socket.on('data', onData);
-        socket.once('error', reject);
+        socket.once('error', onError);
+        socket.once('close', onClose);
     });
 }
 
 async function command(socket, text, accepted) {
+    const reply = response(socket, accepted);
     socket.write(`${text}\r\n`);
-    return response(socket, accepted);
+    return reply;
 }
 
 function openSocket(config) {
@@ -75,11 +85,10 @@ export async function sendNotificationEmail({ to, title, message }) {
         await command(socket, `MAIL FROM:<${fromAddress(config.from)}>`, [250]);
         await command(socket, `RCPT TO:<${to}>`, [250, 251]);
         await command(socket, 'DATA', [354]);
-        socket.write([`From: ${fromHeader(config.from)}`, `To: ${to}`, `Subject: ${header(title)}`, 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: 8bit', '', message, '.'].join('\r\n') + '\r\n');
-        await response(socket, [250]);
-        await command(socket, 'QUIT', [221]);
+        await command(socket, [`From: ${fromHeader(config.from)}`, `To: ${to}`, `Subject: ${header(title)}`, 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: 8bit', '', message, '.'].join('\r\n'), [250]);
+        socket.end('QUIT\r\n');
         return { sent: true };
     } finally {
-        if (!socket.destroyed) socket.end();
+        if (!socket.destroyed && !socket.writableEnded) socket.end();
     }
 }

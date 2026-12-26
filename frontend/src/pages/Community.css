@@ -1,9 +1,17 @@
-.community-page { max-width: 1180px; margin: 0 auto; color: var(--text-main); overflow-wrap: anywhere; }
-.community-hero { display: grid; grid-template-columns: 1.35fr 1fr; background: var(--forest-fill); color: white; }
+.community-page {
+  --font-sans: 'Source Sans Pro', system-ui, sans-serif;
+  max-width: 1180px;
+  margin: 0 auto;
+  color: var(--text-main);
+  overflow-wrap: anywhere;
+  font: 1rem/1.6 var(--font-sans);
+  container: forum / inline-size;
+}
+.community-hero { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); background: light-dark(#14342b, #344d46); color: white; }
 .community-hero > div { padding: 40px; align-self: center; }
 .community-hero h1 { color: inherit; font-size: clamp(32px, 4vw, 52px); line-height: 1.04; letter-spacing: -.03em; font-weight: 600; }
 .community-hero p { margin: 14px 0 0; max-width: 420px; font-size: 17px; }
-.community-hero > img { width: 100%; height: 100%; object-fit: cover; max-height: 210px; object-position: center 54%; }
+.community-hero > img { width: 100%; height: 100%; max-height: 210px; object-fit: cover; object-position: center 54%; }
 .community-composer-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; max-width: 680px; padding-bottom: 14px; }
 .community-compose-prompt { display: flex; align-items: center; gap: 10px; flex: 1 1 240px; min-height: 48px; padding: 10px 16px; border: 1px solid var(--border-color); border-radius: var(--radius-sm); background: var(--bg-card); color: var(--forest); text-align: left; font-weight: 600; }
 .community-composer-bar .btn { min-height: 48px; }
@@ -26,8 +34,8 @@
 .community-copy:hover { background: var(--forest-soft); }
 .community-copy-detail { margin-top: 24px; }
 .community-copy-detail > p { font-size: 14px; color: var(--text-muted); margin-top: 10px; }
-@media (max-width: 1100px) { .community-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 520px) { .community-filters { grid-template-columns: minmax(0, 1fr); } }
+@container forum (max-width: 52rem) { .community-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container forum (max-width: 30rem) { .community-filters { grid-template-columns: minmax(0, 1fr); } }
 .community-feed { display: grid; grid-template-columns: minmax(0, 680px); gap: 12px; }
 .community-post { background: light-dark(white, var(--bg-card)); min-width: 0; overflow: hidden; border: 1px solid var(--border-color); border-radius: var(--radius-md); }
 .community-trip-summary { display: flex; gap: 12px; align-items: center; }
@@ -36,7 +44,7 @@
 .community-post-cover img { width: 100%; height: 100%; display: block; object-fit: cover; }
 .community-post-cover img[src$="/images/destination-placeholder.svg"] { object-fit: contain; }
 .community-post-body { padding: 12px 14px 3px; }
-.community-post-header { display: flex; align-items: center; gap: 9px; margin-bottom: 8px; }
+.community-post-header { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; margin-bottom: 8px; }
 .community-post-header time { display: block; }
 .community-avatar { flex: 0 0 40px; height: 40px; display: grid; place-items: center; overflow: hidden; border-radius: 50%; background: var(--forest-soft); color: var(--forest); font-weight: 700; }
 .community-avatar img { width: 100%; height: 100%; object-fit: cover; }
@@ -159,5 +167,6 @@
 .community-trip-photos > p { font-size: 14px; color: var(--text-muted); margin-top: 12px; }
 .community-form input[type=file]::file-selector-button { font: inherit; padding: 8px 12px; margin-right: 12px; border: 0; background: var(--forest-fill); color: white; cursor: pointer; }
 @media (max-width: 600px) { .community-post-dialog .plan-dialog-content > header { margin: -20px -16px 20px; padding: 20px 16px 12px; } .community-plan-meta { grid-template-columns: 1fr; } .community-plan-day li { grid-template-columns: 70px minmax(0,1fr); gap: 12px; } .community-photo-gallery { grid-template-columns: 1fr; } .community-photo-gallery img { height: auto; max-height: 420px; object-fit: contain; background: var(--forest-soft); } }
-@media (max-width: 1100px) { .community-hero > div { padding: 28px; } }
-@media (max-width: 600px) { .community-hero { grid-template-columns: 1fr; } .community-hero > div { padding: 24px 20px; } .community-hero > img { height: 105px; } .community-empty { padding: 24px; } .community-form-row { grid-template-columns: 1fr; } }
+@container forum (max-width: 52rem) { .community-hero > div { padding: 28px; } }
+@container forum (max-width: 36rem) { .community-hero { grid-template-columns: minmax(0, 1fr); } .community-hero > div { padding: 24px 20px; } .community-hero > img { height: 105px; } .community-empty { padding: 24px; } }
+@media (max-width: 600px) { .community-form-row { grid-template-columns: 1fr; } }

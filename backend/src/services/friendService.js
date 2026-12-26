@@ -1,5 +1,30 @@
 import prisma from "../config/db.js";
 import { createNotification } from './notificationService.js';
+import { idOf } from './mobileInput.js';
+
+const pairFilter = (userId, targetId) => ({
+    OR: [{ user_id: userId, friend_id: targetId }, { user_id: targetId, friend_id: userId }],
+});
+
+function statusOf(relation, viewerId) {
+    if (!relation) return null;
+    if (relation.status === 'accepted') return 'accepted';
+    return relation.user_id === viewerId ? 'sent' : 'received';
+}
+
+async function relationFor(db, viewerId, targetId) {
+    const relations = await db.user_friends.findMany({
+        where: pairFilter(viewerId, targetId),
+        select: { user_id: true, status: true },
+    });
+    return relations.find(relation => relation.status === 'accepted') ?? relations[0];
+}
+
+export async function getFriendRequestStatus(viewerId, targetId) {
+    if (viewerId == null || String(viewerId) === String(targetId)) return null;
+    const viewer = idOf(viewerId);
+    return statusOf(await relationFor(prisma, viewer, idOf(targetId)), viewer);
+}
 
 function serializeUser(user, isFriend = false, requestStatus = null) {
     return {
@@ -88,20 +113,15 @@ export async function searchUsers(userId, query = "") {
     return users.map(u => {
         const uIdStr = u.id?.toString();
         const rel = relations.find(r => r.user_id?.toString() === uIdStr || r.friend_id?.toString() === uIdStr);
-        let status = null;
-        if (rel) {
-            if (rel.status === "accepted") status = "accepted";
-            else if (rel.user_id?.toString() === currentUserId.toString()) status = "sent";
-            else status = "received";
-        }
+        const status = statusOf(rel, currentUserId);
         return serializeUser(u, status === "accepted", status);
     });
 }
 
-export async function sendFriendRequest(userId, { email, userId: targetUserId }) {
-    const requesterId = BigInt(userId);
+export async function sendFriendRequest(userId, { email, userId: targetUserId } = {}) {
+    const requesterId = idOf(userId);
     const target = targetUserId
-        ? await prisma.users.findUnique({ where: { id: BigInt(targetUserId) } })
+        ? await prisma.users.findUnique({ where: { id: idOf(targetUserId) } })
         : await prisma.users.findUnique({ where: { email: String(email || "").trim().toLowerCase() } });
 
     if (!target || !target.is_active) {
@@ -112,53 +132,34 @@ export async function sendFriendRequest(userId, { email, userId: targetUserId })
         throw { status: 400, message: "Không thể tự kết bạn với chính mình." };
     }
 
-    // Check existing relation
-    const existing = await prisma.user_friends.findFirst({
-        where: {
-            OR: [
-                { user_id: requesterId, friend_id: target.id },
-                { user_id: target.id, friend_id: requesterId }
-            ]
-        }
-    });
-
-    if (existing) {
-        if (existing.status === "accepted") throw { status: 400, message: "Đã là bạn bè." };
-        if (existing.user_id === requesterId) throw { status: 400, message: "Đã gửi lời mời trước đó." };
-        // If they sent us a request, accept it
-        return acceptFriendRequest(userId, existing.user_id.toString());
-    }
-
-    await prisma.user_friends.create({
-        data: {
-            user_id: requesterId,
-            friend_id: target.id,
-            status: "pending"
-        }
-    });
+    const status = await prisma.$transaction(async tx => {
+        // The two directions share the same lock order.
+        await tx.$queryRaw`SELECT id FROM users WHERE id IN (${requesterId}, ${target.id}) ORDER BY id FOR UPDATE`;
+        const current = statusOf(await relationFor(tx, requesterId, target.id), requesterId);
+        if (current) return current;
+        await tx.user_friends.create({ data: { user_id: requesterId, friend_id: target.id, status: 'pending' } });
+        return null;
+    }, { isolationLevel: 'ReadCommitted' });
+    if (status === 'received') return acceptFriendRequest(userId, target.id);
+    if (status === 'accepted') throw { status: 400, message: "Đã là bạn bè." };
+    if (status === 'sent') throw { status: 400, message: "Đã gửi lời mời trước đó." };
 
     const requester = await prisma.users.findUnique({ where: { id: requesterId } });
 
     // Create notification
     await createNotification({ db: prisma, userId: target.id, type: "friend_request", title: "Lời mời kết bạn", message: `${requester?.full_name || "Một người dùng"} đã gửi cho bạn một lời mời kết bạn.` });
 
-    return { message: "Đã gửi lời mời kết bạn." };
+    return { message: "Đã gửi lời mời kết bạn.", requestStatus: 'sent' };
 }
 
 export async function acceptFriendRequest(userId, friendId) {
-    const targetId = BigInt(friendId);
-    const receiverId = BigInt(userId);
-
-    const relation = await prisma.user_friends.findFirst({
-        where: { user_id: targetId, friend_id: receiverId, status: "pending" }
-    });
-
-    if (!relation) throw { status: 404, message: "Không tìm thấy lời mời." };
-
-    await prisma.user_friends.update({
-        where: { id: relation.id },
+    const targetId = idOf(friendId);
+    const receiverId = idOf(userId);
+    const changed = await prisma.user_friends.updateMany({
+        where: { user_id: targetId, friend_id: receiverId, status: "pending" },
         data: { status: "accepted" }
     });
+    if (!changed.count) throw { status: 404, message: "Không tìm thấy lời mời." };
 
     const receiver = await prisma.users.findUnique({ where: { id: receiverId } });
 
@@ -166,6 +167,15 @@ export async function acceptFriendRequest(userId, friendId) {
     await createNotification({ db: prisma, userId: targetId, type: "friend_accept", title: "Đã chấp nhận kết bạn", message: `${receiver?.full_name || "Bạn của bạn"} đã chấp nhận lời mời kết bạn của bạn.` });
 
     return getFriends(userId);
+}
+
+export async function cancelFriendRequest(userId, friendId) {
+    const senderId = idOf(userId);
+    const targetId = idOf(friendId);
+    await prisma.user_friends.deleteMany({
+        where: { user_id: senderId, friend_id: targetId, status: 'pending' },
+    });
+    return { requestStatus: await getFriendRequestStatus(senderId, targetId) };
 }
 
 export async function rejectFriendRequest(userId, friendId) {

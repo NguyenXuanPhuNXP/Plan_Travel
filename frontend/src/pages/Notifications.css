@@ -49,13 +49,11 @@
   background: light-dark(white, var(--bg-card));
   text-align: left;
   cursor: pointer;
-  transition: border-color 0.2s, box-shadow 0.2s, background 0.2s;
+  transition: border-color 0.2s, background 0.2s;
 }
 
 .notification-item.unread {
-  border-color: #22c55e;
-  box-shadow: inset 4px 0 0 #22c55e;
-  background: light-dark(#f8fffb, var(--bg-card));
+  background: var(--primary-soft);
 }
 
 .notification-item:hover {

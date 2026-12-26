@@ -33,128 +33,6 @@
   max-width: 100%;
 }
 
-.navbar-brand-badge {
-  width: 36px;
-  height: 36px;
-  background: var(--primary-fill);
-  border-radius: var(--radius-sm);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: white;
-  box-shadow: none;
-}
-
-.navbar-brand-name {
-  font-size: 1.25rem;
-  font-weight: 800;
-  color: var(--forest);
-  letter-spacing: -0.02em;
-}
-
-.navbar-search-container {
-  position: relative;
-  width: 280px;
-}
-
-.navbar-search-icon {
-  position: absolute;
-  left: 12px;
-  top: 50%;
-  transform: translateY(-50%);
-  color: var(--text-muted);
-}
-
-.navbar-search-input {
-  width: 100%;
-  padding: 0.55rem 0.85rem 0.55rem 2.4rem;
-  border-radius: var(--radius-full);
-  border: 1px solid var(--border-color);
-  background: light-dark(#FFFFFF, var(--bg-card));
-  color: var(--text-main);
-  font-size: 0.875rem;
-  transition: var(--transition-fast);
-}
-
-.navbar-search-input:focus {
-  border-color: var(--secondary);
-}
-
-.navbar-search-input:focus-visible {
-  outline: 2px solid var(--secondary);
-  outline-offset: 2px;
-}
-
-/* Search Dropdown */
-.navbar-search-dropdown {
-  position: absolute;
-  top: calc(100% + var(--dropdown-gap));
-  left: 0;
-  right: 0;
-  z-index: 1000;
-  max-height: min(20rem, calc(100dvh - var(--header-height) - 12px));
-  overflow-y: auto;
-}
-
-.navbar-search-loading {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.75rem;
-  font-size: 0.85rem;
-  color: var(--text-muted);
-}
-
-.navbar-search-results {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.navbar-search-item {
-  display: flex;
-  align-items: center;
-  gap: 0.65rem;
-  min-height: 44px;
-  padding: 0.5rem 0.65rem;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  transition: background-color 120ms ease, color 120ms ease;
-}
-
-.navbar-search-item:is(:hover, :focus-visible) {
-  background: var(--forest-soft);
-}
-
-.navbar-search-item-icon {
-  color: var(--secondary);
-  flex-shrink: 0;
-}
-
-.navbar-search-item-info {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.navbar-search-item-name {
-  font-weight: 600;
-  font-size: 0.875rem;
-  color: var(--text-main);
-}
-
-.navbar-search-item-region {
-  font-size: 0.75rem;
-  color: var(--text-muted);
-}
-
-.navbar-search-no-results {
-  padding: 0.85rem;
-  font-size: 0.85rem;
-  color: var(--text-muted);
-}
-
 .navbar-right {
   display: flex;
   align-items: center;
@@ -292,7 +170,7 @@
 }
 
 .navbar-menu-toggle { display: none; }
-.navbar-search-item, .navbar-user-dropdown-item { text-align: left; width: 100%; }
+.navbar-user-dropdown-item { text-align: left; width: 100%; }
 @media (max-width: 900px) {
   .navbar-header { padding-inline: 1rem; }
   .navbar-left, .navbar-right { gap: 0.5rem; }
@@ -300,21 +178,13 @@
   .navbar-user-info { display: none; }
   .navbar-user { padding-left: 0; border: 0; }
   .navbar-bell, .navbar-user-trigger { min-width: 44px; min-height: 44px; }
-  .navbar-search-container { width: 220px; }
 }
 @media (max-width: 600px) {
-  :root { --header-height: 120px; }
-  .navbar-header { align-items: flex-start; padding-top: 8px; }
-  .navbar-left { height: 44px; }
-  .navbar-brand { gap: 0.4rem; }
-  .navbar-brand .brand-logo { width: clamp(76px, 22vw, 115px); }
-  .navbar-brand-name { font-size: 1rem; }
-  .navbar-brand-badge { width: 30px; height: 30px; }
+  .navbar-header { gap: 4px; padding-inline: 10px; }
+  .navbar-left, .navbar-right { gap: 4px; }
+  .navbar-brand .brand-logo { width: clamp(76px, 25vw, 130px); }
   .navbar-chevron { display: none; }
-  .navbar-search-container { position: absolute; top: 64px; left: 16px; right: 16px; width: auto; }
-  .navbar-search-input { height: 44px; font-size: 16px; }
-  .navbar-header:has(.navbar-auth) .navbar-brand .brand-logo { width: clamp(88px, 25vw, 130px); }
   .navbar-header:has(.navbar-auth) .navbar-bell { display: none; }
-  .navbar-auth { gap: 6px; }
-  .navbar-auth .btn { padding: 8px; min-height: 44px; font-size: 13px; white-space: nowrap; }
+  .navbar-auth { gap: 4px; }
+  .navbar-auth .btn { padding: 6px; min-height: 44px; font-size: 13px; white-space: nowrap; }
 }
