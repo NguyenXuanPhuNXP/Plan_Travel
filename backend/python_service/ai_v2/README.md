@@ -58,6 +58,25 @@ npm run ai:v2
 
 The launcher uses the `plantravel-ai-v2` environment if present, or the existing local `tttrainvenv`. Set `AI_V2_PYTHON` to another Python executable when needed. In separate windows run `npm run dev` from `backend` and `npm run dev` from `frontend`.
 
+## Admin Business review (local model)
+
+The Admin Business evidence suggestion and VietQR reconciliation summary use a separate Qwen2.5-0.5B-Instruct LoRA adapter at `models/business-review-qwen2.5-0.5b-lora`. The evidence path runs RapidOCR locally first, then sends OCR text and the submitted fields to the adapter. The original evidence remains available in the Admin screen. All output is advisory, and only an Admin can change the application decision. If the local service/OCR is unavailable or returns an invalid schema, the backend stores a `manual_review` fallback and marks AI status failed.
+
+The training corpus is synthetic only. Generate and validate it with:
+
+```powershell
+& "$venv\Scripts\python.exe" .\backend\python_service\ai_v2\datasets\generate_business_review_dataset.py
+& "$venv\Scripts\python.exe" .\backend\python_service\ai_v2\validate_business_dataset.py
+& "$venv\Scripts\python.exe" .\backend\python_service\ai_v2\train_lora.py business --max-steps 700 --eval-samples 240 --learning-rate 0.00005 --run-tag business-review-v1
+& "$venv\Scripts\python.exe" .\backend\python_service\ai_v2\evaluate_business_model.py
+```
+
+The generator writes 1,680 train, 240 validation, and 480 held-out test examples across OCR evidence review and VietQR summaries. The integrated adapter was trained on the clean corpus for 700 steps, then continued for 500 steps in run `business-review-v3-strict-schema` from the clean v2 adapter at learning rate `2e-5`. The final held-out test (200 samples, 100 per task) using the production prompt measured: schema validity 100%, exact extraction 100%, mismatch precision/recall 100%, recommendation accuracy 94%, risk-level accuracy 94%, high-risk manual-review recall 100%, inference errors 0. These are synthetic-only results and do not establish legal-review accuracy on real applications. See `datasets/BUSINESS_DATASET_CARD.md`, `models/business-review-qwen2.5-0.5b-lora/MODEL_CARD.md`, and `docs/business-ai-local-plan.md` before use.
+
+Run metrics and the exact hyperparameters are recorded in the adapter model card and `models/business-review-qwen2.5-0.5b-lora/training_metrics.json`. The training script's `--resume-adapter` flag resumes the adapter at the canonical `models/business-review-qwen2.5-0.5b-lora` path; copy a preserved source adapter into an isolated project copy before reproducing a continuation so that the integrated adapter is not overwritten accidentally.
+
+Express calls only `http://127.0.0.1:8002/business/review` by default. Override `BUSINESS_AI_LOCAL_URL` only with another loopback URL; public hosts are rejected. Set `BUSINESS_AI_TIMEOUT_MS` to bound requests. Install `rapidocr_onnxruntime==1.4.4` in the AI v2 Python environment before image review.
+
 Check `http://127.0.0.1:8002/health` for model readiness and `http://localhost:5000/api/ai-v2/health` for the Express bridge. `AI_V2_URL` defaults to `http://127.0.0.1:8002`; weather lookup uses `OPEN_WEATHER_KEY` when configured. The local assistant classifies each question before retrieval or weather requests.
 
 ## Image index

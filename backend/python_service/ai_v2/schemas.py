@@ -50,6 +50,14 @@ class AssistantRequest(BaseModel):
     context: dict[str, Any] = Field(default_factory=dict)
     evidence: list[dict[str, Any]] = Field(default_factory=list, max_length=30)
 
+class BusinessReviewRequest(BaseModel):
+    task: str = Field(pattern="^(evidence_ocr_review|vietqr_reconciliation_summary)$")
+    submitted: dict[str, Any] = Field(default_factory=dict)
+    official: dict[str, Any] = Field(default_factory=dict)
+    backendComparisons: dict[str, Any] = Field(default_factory=dict)
+    ocrText: str = Field(default="", max_length=20000)
+    images: list[dict[str, Any]] = Field(default_factory=list, max_length=3)
+
 class RankRequest(BaseModel):
     query: str = Field(min_length=1, max_length=500)
     candidates: list[Location] = Field(min_length=1, max_length=500)

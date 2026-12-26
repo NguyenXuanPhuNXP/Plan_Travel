@@ -10,3 +10,4 @@ sentencepiece==0.2.0
 safetensors==0.4.5
 Pillow==11.1.0
 requests==2.32.3
+rapidocr_onnxruntime==1.4.4

@@ -14,6 +14,7 @@ BASE_ID = os.getenv("AI_V2_BASE_MODEL", "Qwen/Qwen2.5-0.5B-Instruct")
 PLAN_ADAPTER = Path(os.getenv("AI_V2_PLAN_ADAPTER", str(ROOT / "models" / "planner-qwen2.5-0.5b-lora")))
 ASSISTANT_ADAPTER = Path(os.getenv("AI_V2_ASSISTANT_ADAPTER", str(ROOT / "models" / "assistant-qwen2.5-0.5b-lora")))
 HELP_TOPIC_ADAPTER = Path(os.getenv("AI_V2_HELP_TOPIC_ADAPTER", str(ROOT / "models" / "help-topic-qwen2.5-0.5b-lora")))
+BUSINESS_ADAPTER = Path(os.getenv("AI_V2_BUSINESS_ADAPTER", str(ROOT / "models" / "business-review-qwen2.5-0.5b-lora")))
 RANKER_DIR = Path(os.getenv("AI_V2_RANKER_MODEL", str(ROOT / "models" / "ranker-e5-small")))
 IMAGE_INDEX = Path(os.getenv("AI_V2_IMAGE_INDEX", str(ROOT / "models" / "image_index.json")))
 
@@ -96,6 +97,7 @@ def model_status():
             "assistantReady": _weights_ready(ASSISTANT_ADAPTER) and (ASSISTANT_ADAPTER / "adapter_config.json").exists(),
             "rankerReady": _weights_ready(RANKER_DIR) and (RANKER_DIR / "config.json").exists(),
             "placeReferenceReady": (ROOT / "models" / "place-reference-classifier" / "model.pt").exists(),
+            "businessReady": _weights_ready(BUSINESS_ADAPTER) and (BUSINESS_ADAPTER / "adapter_config.json").exists(),
             "imageSearchReady": image_ready, "baseModel": BASE_ID,
             "device": "cuda" if torch.cuda.is_available() else "cpu"}
 
@@ -103,7 +105,7 @@ def _load_generation_model(adapter_name: str):
     global _tokenizer, _model, _active_adapter
     with _lock:
         adapter_path = {"planner": PLAN_ADAPTER, "assistant": ASSISTANT_ADAPTER,
-                        "help_topic": HELP_TOPIC_ADAPTER}.get(adapter_name)
+                        "help_topic": HELP_TOPIC_ADAPTER, "business": BUSINESS_ADAPTER}.get(adapter_name)
         if adapter_path is None:
             raise RuntimeError(f"UNKNOWN_MODEL_ADAPTER:{adapter_name}")
         if not (adapter_path / "adapter_config.json").exists() or not _weights_ready(adapter_path):

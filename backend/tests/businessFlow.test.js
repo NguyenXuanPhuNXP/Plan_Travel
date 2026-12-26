@@ -75,10 +75,20 @@ test('Business application, approval, per-place rights, GPS visit and verified r
     assert.equal((await prisma.users.findUnique({ where: { id: users[0].id } })).role, 'business');
     assert.equal((await request('PUT', `/business/applications/${appId}`, owner, { ...profile, servicePlan: 'basic' })).status, 409);
     assert.equal((await request('POST', `/business/applications/${appId}/submit`, owner)).status, 200);
-    if (!process.env.GEMINI_API_KEY) {
-      assert.equal((await request('POST', `/admin/business/applications/${appId}/analyze`, admin)).status, 503);
-      assert.equal((await prisma.business_applications.findUnique({ where: { id: BigInt(appId) } })).status, 'pending');
-    }
+    const analysis = await request('POST', `/admin/business/applications/${appId}/analyze`, admin);
+    assert.equal(analysis.status, 200, JSON.stringify(analysis.data));
+    assert.equal(analysis.data.advisoryOnly, true);
+    assert.equal(analysis.data.decisionOwner, 'admin');
+    assert.equal(['approve', 'needs_info', 'reject', 'manual_review'].includes(analysis.data.approvalRecommendation), true);
+    assert.equal((await prisma.business_applications.findUnique({ where: { id: BigInt(appId) } })).status, 'pending', 'AI analysis cannot change the Admin decision state');
+    const missingEvidenceApplication = await prisma.business_applications.create({ data: { applicant_id: users[0].id, kind: 'location_info', status: 'pending', payload: profile } });
+    const missingEvidence = await request('POST', `/admin/business/applications/${missingEvidenceApplication.id}/analyze`, admin);
+    assert.equal(missingEvidence.status, 200);
+    assert.equal(missingEvidence.data.approvalRecommendation, 'manual_review');
+    assert.equal(missingEvidence.data.advisoryOnly, true);
+    const unchangedMissingEvidence = await prisma.business_applications.findUnique({ where: { id: missingEvidenceApplication.id } });
+    assert.equal(unchangedMissingEvidence.ai_status, 'failed');
+    assert.equal(unchangedMissingEvidence.status, 'pending');
     assert.equal((await request('GET', '/admin/business/applications', owner)).status, 403);
     assert.equal((await request('POST', `/admin/business/applications/${appId}/decision`, owner, { action: 'approve' })).status, 403);
     const needs = await request('POST', `/admin/business/applications/${appId}/decision`, admin, { action: 'needs_info', reason: 'Cần xác minh thêm' });

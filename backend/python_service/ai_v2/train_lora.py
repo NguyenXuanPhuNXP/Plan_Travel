@@ -32,7 +32,7 @@ def load_rows(file, tokenizer, predicate=None):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("task", choices=("planner", "assistant", "help_topic"))
+    parser.add_argument("task", choices=("planner", "assistant", "help_topic", "business"))
     parser.add_argument("--max-steps", type=int, default=0, help="Optional bounded fine-tuning run (0 uses the full configured epochs).")
     parser.add_argument("--resume-adapter", action="store_true", help="Continue fine-tuning the existing task adapter.")
     parser.add_argument("--learning-rate", type=float, default=5e-5)
@@ -52,7 +52,7 @@ def main():
     tokenizer.pad_token = tokenizer.pad_token or tokenizer.eos_token
     model = AutoModelForCausalLM.from_pretrained(BASE_MODEL, torch_dtype=torch.float16, low_cpu_mem_usage=True, local_files_only=True)
     model.config.use_cache = False
-    output = HERE / "models" / ("help-topic-qwen2.5-0.5b-lora" if args.task == "help_topic" else f"{args.task}-qwen2.5-0.5b-lora")
+    output = HERE / "models" / ({"help_topic": "help-topic-qwen2.5-0.5b-lora", "business": "business-review-qwen2.5-0.5b-lora"}.get(args.task, f"{args.task}-qwen2.5-0.5b-lora"))
     if args.resume_adapter:
         if not (output / "adapter_config.json").exists():
             raise FileNotFoundError(f"Cannot resume: adapter not found at {output}")
