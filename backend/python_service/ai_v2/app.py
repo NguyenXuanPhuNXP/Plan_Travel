@@ -8,10 +8,70 @@ from fastapi import FastAPI, HTTPException
 from .model_runtime import (IMAGE_INDEX, SYSTEM_ASSISTANT_ANSWER, SYSTEM_ASSISTANT_HELP_TOPIC, SYSTEM_ASSISTANT_TRIAGE,
     SYSTEM_PLANNER, generate_json, model_status, rank_candidates, norm_text)
 from .image_search import search_image
-from .schemas import AssistantRequest, ImageSearchRequest, PlannerRequest, RankRequest
+from .schemas import AssistantRequest, BusinessReviewRequest, ImageSearchRequest, PlannerRequest, RankRequest
 from .place_reference_model import classify_place_reference
+from .business_review_prompt import BUSINESS_REVIEW_SYSTEM
 
 app = FastAPI(title="PlanTravel independent local AI v2", version="2.0.0")
+
+def _business_schema(result: dict, task: str):
+    allowed_recommendations = {"approve", "needs_info", "reject", "manual_review"}
+    allowed_risks = {"low", "medium", "high"}
+    if not isinstance(result, dict) or result.get("task") != task or not isinstance(result.get("extracted"), dict):
+        raise ValueError("INVALID_BUSINESS_REVIEW_SCHEMA")
+    if result.get("approvalRecommendation") not in allowed_recommendations or result.get("riskLevel") not in allowed_risks:
+        raise ValueError("INVALID_BUSINESS_REVIEW_LABEL")
+    if not isinstance(result.get("summary"), str) or not result["summary"].strip():
+        raise ValueError("INVALID_BUSINESS_REVIEW_SUMMARY")
+    if any(result["extracted"].get(key) is not None and not isinstance(result["extracted"].get(key), str)
+           for key in ("legalName", "taxCode", "address")):
+        raise ValueError("INVALID_BUSINESS_REVIEW_EXTRACTION")
+    if result["riskLevel"] == "high":
+        result["approvalRecommendation"] = "manual_review"
+    for key in ("mismatches", "risks", "adminChecks"):
+        if not isinstance(result.get(key), list) or any(not isinstance(value, str) for value in result[key]):
+            raise ValueError("INVALID_BUSINESS_REVIEW_LIST")
+    result["extracted"] = {key: result["extracted"].get(key) for key in ("legalName", "taxCode", "address")}
+    result["advisoryOnly"] = True
+    result["decisionOwner"] = "admin"
+    return result
+
+def _business_model_payload(payload: dict):
+    # Image bytes are OCR inputs only and must not inflate text-model context.
+    return {key: value for key, value in payload.items() if key != "images"}
+
+@app.post("/business/review")
+def review_business(req: BusinessReviewRequest):
+    payload = req.model_dump(exclude_none=True)
+    if req.task == "evidence_ocr_review" and not req.ocrText.strip() and req.images:
+        try:
+            import base64
+            import io
+            import numpy as np
+            from PIL import Image
+            from rapidocr_onnxruntime import RapidOCR
+            engine = getattr(review_business, "ocr_engine", None)
+            if engine is None:
+                engine = RapidOCR(); review_business.ocr_engine = engine
+            text_parts = []
+            for image in req.images:
+                raw = base64.b64decode(str(image.get("data") or ""), validate=True)
+                if len(raw) > 5 * 1024 * 1024: raise ValueError("EVIDENCE_IMAGE_TOO_LARGE")
+                opened = Image.open(io.BytesIO(raw)).convert("RGB")
+                found, _ = engine(np.asarray(opened))
+                text_parts.extend(str(item[1]) for item in (found or []) if len(item) > 1 and item[1])
+            payload["ocrText"] = "\n".join(text_parts)
+            if not payload["ocrText"]: raise ValueError("LOCAL_OCR_NO_TEXT")
+        except Exception as exc:
+            raise HTTPException(status_code=503, detail={"code": "LOCAL_OCR_UNAVAILABLE", "message": "OCR cục bộ chưa đọc được ảnh; Admin cần kiểm tra thủ công."}) from exc
+    if req.task == "evidence_ocr_review" and not payload.get("ocrText", "").strip():
+        raise HTTPException(status_code=422, detail={"code": "EVIDENCE_TEXT_REQUIRED", "message": "Thiếu văn bản OCR để phân tích."})
+    try:
+        payload = _business_model_payload(payload)
+        return _business_schema(generate_json("business", BUSINESS_REVIEW_SYSTEM, payload, 420), req.task)
+    except Exception as exc:
+        logging.exception("Local business AI failed")
+        raise HTTPException(status_code=503, detail={"code": "BUSINESS_MODEL_UNAVAILABLE", "message": "Model Business local chưa sẵn sàng; Admin vẫn có thể xét duyệt thủ công."}) from exc
 
 def _normalize_mixed_word_case(text: str) -> str:
     """Normalize accidental inner capitals (e.g. `THời`) for model input only."""
@@ -178,7 +238,7 @@ def _materialize_model_schedule(result: dict, req: PlannerRequest):
 @app.get("/health")
 def health():
     status = model_status()
-    ready = status["plannerReady"] or status["assistantReady"] or status["rankerReady"]
+    ready = status["plannerReady"] or status["assistantReady"] or status["rankerReady"] or status["businessReady"]
     return {"service": "plantravel-ai-v2", "status": "ready" if ready else "models_missing", "models": status}
 
 @app.post("/planner/generate")
