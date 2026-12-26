@@ -135,14 +135,26 @@ export function schedulePlan(plan, {
     focusLocationId = null,
     costAllocation = plan?.costAllocation,
     costScope = plan?.costScope || 'GROUP',
-    costBreakdown = plan?.costBreakdown || plan?.costEstimates?.costBreakdown || []
+    costBreakdown = plan?.costBreakdown || plan?.costEstimates?.costBreakdown || [],
+    prioritizeRelevance = false,
+    includeLateNightMeal = false
 } = {}) {
     const warnings = [];
     const dailyLimit = Math.min(MAX_STOPS_PER_DAY, Math.max(1, Number(maxStopsPerDay) || 8));
     const addWarning = (entry) => {
         if (!warnings.some(item => item.day === entry.day && item.locationId === entry.locationId && item.location === entry.location && item.reason === entry.reason)) warnings.push(entry);
     };
-    const inputDays = Array.isArray(plan?.days) ? plan.days : [];
+    const inputDays = (Array.isArray(plan?.days) ? plan.days : []).map(day => prioritizeRelevance ? {
+        ...day,
+        items: (day.items || []).map(item => {
+            const location = item.location || item;
+            const latitude = Number(location.latitude ?? location.lat);
+            const longitude = Number(location.longitude ?? location.lng);
+            if (latitude !== 0 || longitude !== 0) return item;
+            const normalized = { ...location, latitude: null, longitude: null };
+            return item.location ? { ...item, location: normalized } : normalized;
+        })
+    } : day);
     const normalizedDays = [];
     let deferredItems = [];
     for (let index = 0; index < days; index += 1) {
@@ -168,15 +180,18 @@ export function schedulePlan(plan, {
         const retainedItems = allItems.filter(item => isAccommodationItem(item) || retainedActivities.has(item));
         const unscheduledItems = [];
         if (overflowItems.length) addWarning(warning(index + 1, null, `Vượt giới hạn ${dailyLimit} điểm hoạt động/ngày: đã xếp tối đa ${dailyLimit}; ${overflowItems.length} điểm còn lại được giữ trong danh sách gợi ý để bạn chọn ngày phù hợp (không tính nơi lưu trú).`, 'high'));
+        const dayEnd = prioritizeRelevance && includeLateNightMeal ? 23 * 60 + 30 : DAY_END;
         let cursor = index === 0 ? parseClock(departureTime) : DAY_START;
         const previousDayItems = index > 0 ? normalizedDays[index - 1]?.items || [] : [];
         const previousDayStay = [...previousDayItems].reverse().find(isAccommodationItem) || null;
         const previousDayEnd = previousDayStay ? (previousDayStay.location || previousDayStay) : [...previousDayItems].reverse().find(item => !item.scheduleConflict && item.startTime)?.location || null;
-        let previous = index === 0 ? startLocation : validPoint(previousDayEnd) ? previousDayEnd : null;
+        // If this day has no stay or scheduled stop to inherit as its origin,
+        // start from the itinerary's first known point supplied by the caller.
+        let previous = index === 0 ? startLocation : validPoint(previousDayEnd) ? previousDayEnd : validPoint(startLocation) ? startLocation : null;
         const hasScheduledWindows = retainedItems.some(item => item.notBeforeTime || item.latestStartTime);
         const items = index === 0 && selectedLocationOrder.length && !hasScheduledWindows
             ? preserveDayOneOrder(retainedItems, selectedLocationOrder)
-            : optimizeDayOrder(retainedItems, previous, cursor, routeEstimates, transportMode, focusLocationId, selectedLocationOrder);
+            : optimizeDayOrder(retainedItems, previous, cursor, routeEstimates, transportMode, focusLocationId, selectedLocationOrder, prioritizeRelevance, includeLateNightMeal);
         const scheduled = items.map((item) => {
             const location = item.location || item;
             const routeKey = previous && location ? routeEstimateKey(previous, location) : null;
@@ -185,7 +200,9 @@ export function schedulePlan(plan, {
                 : estimateTravel(haversineDistanceKm(previous, location), transportMode);
             const travelMinutes = travel.minutes ?? 0;
             if (!validPoint(location)) {
-                addWarning(warning(index + 1, location?.name || item.locationName || 'Địa điểm', 'Thiếu tọa độ hợp lệ; không thể tính tuyến và thời gian di chuyển cho điểm này', 'medium', item.locationId || location?.id || null));
+                addWarning(warning(index + 1, location?.name || item.locationName || 'Địa điểm', prioritizeRelevance
+                    ? 'Thiếu tọa độ; giờ hoạt động được xếp theo khung tham khảo nhưng chưa xác minh được tuyến di chuyển'
+                    : 'Thiếu tọa độ hợp lệ; không thể tính tuyến và thời gian di chuyển cho điểm này', 'medium', item.locationId || location?.id || null));
             } else if (previous && !validPoint(previous)) {
                 addWarning(warning(index + 1, location?.name || item.locationName || 'Địa điểm', 'Điểm xuất phát của chặng trước thiếu tọa độ; thời gian di chuyển chưa được xác định', 'medium', item.locationId || location?.id || null));
             }
@@ -217,9 +234,11 @@ export function schedulePlan(plan, {
             const start = Math.max(arrival, opening ?? arrival, notBefore ?? arrival, isOvernightStay ? 18 * 60 : arrival);
             const waitingMinutes = Math.max(0, start - arrival);
             const closing = getClosingMinutes(location);
-            const routeConflictReason = !validPoint(location)
+            const routeConflictReason = !validPoint(location) && !prioritizeRelevance
                 ? 'Địa điểm thiếu tọa độ nên chưa tính được thời gian di chuyển'
-                : !validPoint(previous)
+                : item.mealWindowUnavailable
+                    ? 'Không còn khung giờ ăn phù hợp; địa điểm được giữ lại để bạn sắp xếp thủ công'
+                : !validPoint(previous) && !prioritizeRelevance
                     ? 'Chưa xác định được tọa độ điểm xuất phát của chặng nên chưa thể xếp giờ đến'
                     : latestStart != null && start > latestStart
                         ? 'Khung giờ ăn/nghỉ tham khảo đã bị vượt; cần điều chỉnh lịch'
@@ -228,11 +247,14 @@ export function schedulePlan(plan, {
                 ? 'Ngoài giờ mở cửa tại thời điểm dự kiến đến'
                 : closing != null && start + duration > closing
                     ? 'Không đủ thời gian tham quan trước giờ đóng cửa'
-                    : !isOvernightStay && start + duration > DAY_END
+                    : !isOvernightStay && start + duration > dayEnd
                     ? 'Thời lượng hoạt động vượt quá 21:30 của ngày'
                     : null);
-            const exceedsDayEnd = !isOvernightStay && start + duration > DAY_END;
-            if (exceedsDayEnd && index + 1 < days) {
+            const exceedsDayEnd = !isOvernightStay && start + duration > dayEnd;
+            // Manual optimization is scoped to each user's chosen day. Keep
+            // infeasible stops there and surface a conflict instead of moving
+            // them into another date; AI-plan carry-over keeps its old policy.
+            if (exceedsDayEnd && index + 1 < days && !prioritizeRelevance) {
                 deferredItems.push({
                     ...item,
                     location,
@@ -246,28 +268,31 @@ export function schedulePlan(plan, {
                 const reason = conflictReason || 'Thời lượng hoạt động không đủ tối thiểu 30 phút';
                 const locationName = location?.name || item.locationName || 'Địa điểm';
                 addWarning(warning(index + 1, locationName, `${reason}; điểm được giữ lại để bạn xác nhận điều chỉnh`, 'high', item.locationId || location?.id || null));
-                unscheduledItems.push({
+                const unscheduledItem = {
                     ...item, location, startTime: null, endTime: null, durationMinutes: duration,
                     waitingMinutes, travelMinutesFromPrevious: travel.minutes,
                     travelDistanceFromPreviousKm: travel.distanceKm,
                     travelMinutesFromStart: index === 0 && startLocation ? travel.minutes : null,
                     travelDistanceFromStartKm: index === 0 && startLocation ? travel.distanceKm : null,
                     travelMinutesToNext: null, travelDistanceKm: null,
-                    travelIsEstimatedToNext: true, travelIsEstimated: travel.isEstimated,
+                    travelIsEstimatedToNext: true, travelIsEstimated: travel.isEstimated || (prioritizeRelevance && !validPoint(location)),
+                    travelDataMissing: prioritizeRelevance && !validPoint(location),
                     scheduleConflict: reason
-                });
+                };
+                if (prioritizeRelevance) return unscheduledItem;
+                unscheduledItems.push(unscheduledItem);
                 return null;
             }
             const end = start + duration;
-            const endConflict = !isOvernightStay && end > DAY_END;
+            const endConflict = !isOvernightStay && end > dayEnd;
             if (endConflict) addWarning(warning(index + 1, location?.name || item.locationName, 'Tổng thời gian di chuyển và tham quan vượt khung giờ khả dụng', 'high', item.locationId || location?.id || null));
-            cursor = isOvernightStay ? DAY_END : end;
-            previous = location;
+            cursor = isOvernightStay ? dayEnd : end;
+            if (validPoint(location)) previous = location;
             return {
                 ...item,
                 location,
                 startTime: formatClock(start),
-                endTime: isOvernightStay ? formatClock(DAY_END) : formatClock(end),
+                endTime: isOvernightStay ? formatClock(dayEnd) : formatClock(end),
                 durationMinutes: duration,
                 isOvernightStay,
                 overnightRestMinutes: isOvernightStay ? duration : null,
@@ -280,7 +305,8 @@ export function schedulePlan(plan, {
                 travelMinutesToNext: null,
                 travelDistanceKm: null,
                 travelIsEstimatedToNext: true,
-                travelIsEstimated: travel.isEstimated,
+                travelIsEstimated: travel.isEstimated || (prioritizeRelevance && !validPoint(location)),
+                travelDataMissing: prioritizeRelevance && !validPoint(location),
                 scheduleConflict: endConflict ? 'Tổng thời gian vượt khung giờ khả dụng; cần xác nhận giờ kết thúc hoặc điều chỉnh lịch' : null
             };
         }).filter(Boolean);
@@ -394,37 +420,102 @@ export function isAccommodationItem(item) {
         .filter(Boolean).join(' ').toLowerCase();
     return /khách sạn|khach san|hotel|hostel|resort|homestay|guest.?house|accommodation|nhà nghỉ|nha nghi|lưu trú|luu tru/.test(text);
 }
-function optimizeDayOrder(items, startLocation, startMinutes, routeEstimates, transportMode, focusLocationId, selectedLocationOrder) {
+function optimizeDayOrder(items, startLocation, startMinutes, routeEstimates, transportMode, focusLocationId, selectedLocationOrder, prioritizeRelevance = false, includeLateNightMeal = false) {
     const activities = items.filter(item => !isAccommodationItem(item));
     const stays = items.filter(isAccommodationItem);
+    const lockedOrder = new Map(activities
+        .map((item, index) => ({ index, start: getLockedStartMinutes(item) }))
+        .filter(item => item.start != null)
+        .sort((a, b) => a.start - b.start || a.index - b.index)
+        .map((item, rank) => [item.index, rank]));
     // Compare complete partial routes, not just the nearest next stop. A nearby
     // viewpoint must not consume the only window in which a museum is open.
-    let beam = [{ order: [], remaining: activities.map((_,i)=>i), previous: startLocation, cursor:startMinutes, score:0 }];
+    let beam = [{ order: [], remaining: activities.map((_,i)=>i), previous: startLocation, cursor:startMinutes, mealSlots:[], mealAssignments:[], score:0 }];
     for (let depth=0; depth<activities.length; depth++) {
         const nextStates=[];
         for(const state of beam) for(const index of state.remaining){
+            const lockedRank = lockedOrder.get(index);
+            if (lockedRank != null) {
+                const hasEarlierLockedStop = [...lockedOrder.entries()].some(([earlierIndex, earlierRank]) =>
+                    earlierRank < lockedRank && !state.order.includes(earlierIndex));
+                if (hasEarlierLockedStop) continue;
+            }
             const item=activities[index], location=item.location||item;
             const key=state.previous&&location?routeEstimateKey(state.previous,location):null;
             const leg=key&&routeEstimates[key]?routeEstimates[key]:estimateTravel(haversineDistanceKm(state.previous,location),transportMode);
             const arrival=state.cursor+(leg.minutes??0);
-            const start=Math.max(arrival,getOpeningMinutes(location)??arrival,item.notBeforeTime?parseClock(item.notBeforeTime):arrival);
             const duration=Math.max(15,Number(item.durationMinutes)||parseSuggestedDuration(location?.suggestedDuration)||90);
             const closing=getClosingMinutes(location);
             const latest=item.latestStartTime?parseClock(item.latestStartTime):null;
-            const invalid=(closing!=null&&(start>=closing||start+duration>closing))||(latest!=null&&start>latest)||start+duration>DAY_END;
-            let score=state.score+(invalid?10000000:0)+(leg.minutes??0)+Math.max(0,start-arrival);
+            const lockedStart = getLockedStartMinutes(item);
+            let lockedOrderPenalty = 0;
+            if (lockedStart != null) {
+                for (const priorIndex of state.order) {
+                    const priorLockedStart = getLockedStartMinutes(activities[priorIndex]);
+                    if (priorLockedStart != null && lockedStart < priorLockedStart) lockedOrderPenalty += 1000000000;
+                }
+            }
+            let start=Math.max(arrival,getOpeningMinutes(location)??arrival,item.notBeforeTime?parseClock(item.notBeforeTime):arrival);
+            let assignedMealSlot = item.scheduleSlot || null;
+            let mealWindowUnavailable = false;
+            let selectedMealWindow = null;
+            // Meal windows and preference-first ordering are opt-in for manual
+            // planning; the AI wizard keeps its pre-existing route scoring.
+            if (prioritizeRelevance && isMainMealItem(item, location) && !item.startTime && !item.notBeforeTime) {
+                const mealWindow = chooseMainMealWindow({ arrival, duration, opening: getOpeningMinutes(location), closing, usedSlots: state.mealSlots, includeLateNightMeal });
+                if (mealWindow) {
+                    selectedMealWindow = mealWindow;
+                    start = mealWindow.start;
+                    assignedMealSlot = mealWindow.slot;
+                } else {
+                    mealWindowUnavailable = true;
+                }
+            }
+            const dayEnd = includeLateNightMeal ? 23 * 60 + 30 : DAY_END;
+            const invalid=(mealWindowUnavailable)||(closing!=null&&(start>=closing||start+duration>closing))||(latest!=null&&start>latest)||start+duration>dayEnd;
+            let score=state.score+(invalid?10000000:0)+lockedOrderPenalty+(leg.minutes??0)+Math.max(0,start-arrival);
+            if (prioritizeRelevance && isMainMealItem(item, location) && assignedMealSlot && !mealWindowUnavailable) {
+                // Reserve real space for the day's meals before lower-priority
+                // sightseeing can push their arrival beyond the meal windows.
+                score -= assignedMealSlot === 'late-night' ? 7000 : 10000;
+            }
             if(isMealItem(item,location)&&item.scheduleSlot!=='rest')score+=mealTimingPenalty(start);
+            if (prioritizeRelevance) {
+                const rank = Number(item.manualPreferenceRank ?? location?.manualPreferenceRank);
+                if (Number.isFinite(rank) && rank >= 0) score += rank * 90 * (activities.length - depth);
+            }
             const id=item.locationId||location?.id;
             if(depth===0&&focusLocationId!=null&&String(id)!==String(focusLocationId))score+=200;
             score+=index*0.0001;
             nextStates.push({order:[...state.order,index],remaining:state.remaining.filter(i=>i!==index),
-                previous:invalid?state.previous:location,cursor:invalid?state.cursor:start+duration,score});
+                previous:invalid?state.previous:location,cursor:invalid?state.cursor:start+duration,
+                mealSlots:prioritizeRelevance&&!invalid&&isMainMealItem(item,location)&&assignedMealSlot?[...state.mealSlots,assignedMealSlot]:state.mealSlots,
+                mealAssignments:prioritizeRelevance&&isMainMealItem(item,location)&&!item.startTime&&!item.notBeforeTime
+                    ? [...state.mealAssignments,{index,slot:assignedMealSlot,start,end:selectedMealWindow?.end ?? null,unavailable:mealWindowUnavailable}]
+                    : state.mealAssignments,
+                score});
         }
         nextStates.sort((a,b)=>a.score-b.score);
         beam=nextStates.slice(0,128);
     }
     const order=beam[0]?.order||activities.map((_,i)=>i);
-    return [...order.map(i=>activities[i]),...stays];
+    const best = beam[0];
+    const assignmentByIndex = new Map(best?.mealAssignments.map(assignment => [assignment.index, assignment]) || []);
+    return [...order.map((i, depth) => {
+        const item = activities[i], location = item.location || item;
+        const assignment = assignmentByIndex.get(i);
+        if (!assignment) return item;
+        return assignment.unavailable
+            ? { ...item, mealWindowUnavailable: true }
+            : { ...item, scheduleSlot: assignment.slot, notBeforeTime: formatClock(assignment.start), latestStartTime: formatClock(assignment.end) };
+    }),...stays];
+}
+function getLockedStartMinutes(item) {
+    const value = item?.notBeforeTime || item?.startTime;
+    if (!value) return null;
+    const text = String(value);
+    const clock = text.length > 5 ? text.slice(11, 16) : text.slice(0, 5);
+    return /^([01]\d|2[0-3]):[0-5]\d$/.test(clock) ? parseClock(clock) : null;
 }
 function preserveDayOneOrder(items, selectedLocationOrder = []) {
     const orderIndex = new Map((Array.isArray(selectedLocationOrder) ? selectedLocationOrder : []).map((id, index) => [String(id), index]));
@@ -441,6 +532,33 @@ function preserveDayOneOrder(items, selectedLocationOrder = []) {
 function isMealItem(item, location) {
     const text = `${item?.locationName || ''} ${location?.name || ''} ${location?.category || ''} ${location?.subcategory || ''}`.toLowerCase();
     return /restaurant|food|catering|cafe|coffee|quán ăn|quan an|nhà hàng|nha hang|ẩm thực|am thuc|ăn uống|an uong/.test(text);
+}
+function isSnackOrDrinkItem(item, location) {
+    const text = `${item?.locationName || ''} ${location?.name || ''} ${location?.category || ''} ${location?.subcategory || ''} ${(location?.tags || []).join(' ')}`.toLowerCase();
+    return /cafe|coffee|tea|bubble.?tea|juice|dessert|ice.?cream|bakery|catering\.cafe|catering\.dessert|quán nước|quan nuoc|trà sữa|tra sua|ăn vặt|an vat|nước ép|nuoc ep|chè|kem|tiệm bánh|tiem banh/.test(text);
+}
+export function isMainMealItem(item, location) {
+    if (isSnackOrDrinkItem(item, location)) return false;
+    const duration = Number(item?.durationMinutes ?? location?.durationMinutes);
+    if ((Number.isFinite(duration) && duration > 4 * 60) || /\b(?:day|days|ngày)\b/i.test(String(location?.suggestedDuration || location?.suggested_duration || ''))) return false;
+    const tags = Array.isArray(location?.tags) ? location.tags.join(' ') : '';
+    const text = `${item?.locationName || ''} ${location?.name || ''} ${location?.category || ''} ${location?.subcategory || ''} ${location?.type || ''} ${tags}`.toLowerCase();
+    return /catering\.(restaurant|fast_food)|amenity\.restaurant|food\.restaurant|(?:^|[\s._-])food(?:$|[\s._-])|(?:^|[\s._-])catering(?:$|[\s._-])|restaurant|nhà hàng|nha hang|quán ăn|quan an|food court|cơm|com|phở|pho|bún|bun|mì|mi |bánh canh|banh canh|lẩu|lau |bê thui|be thui/.test(text);
+}
+function chooseMainMealWindow({ arrival, duration, opening, closing, usedSlots = [], includeLateNightMeal = false }) {
+    const windows = [
+        { slot: 'breakfast', start: 7 * 60, end: 9 * 60 + 30 },
+        { slot: 'lunch', start: 11 * 60, end: 14 * 60 },
+        { slot: 'dinner', start: 17 * 60, end: 20 * 60 + 30 }
+    ];
+    if (includeLateNightMeal) windows.push({ slot: 'late-night', start: 21 * 60 + 30, end: 22 * 60 + 30 });
+    for (const window of windows) {
+        if (usedSlots.includes(window.slot)) continue;
+        const start = Math.max(arrival, window.start, opening ?? window.start);
+        const dayEnd = includeLateNightMeal ? 23 * 60 + 30 : DAY_END;
+        if (start <= window.end && start + duration <= Math.min(window.end + 60, closing ?? dayEnd, dayEnd)) return { ...window, start };
+    }
+    return null;
 }
 function costCategoryForItem(item) {
     if (isAccommodationItem(item)) return 'accommodation';

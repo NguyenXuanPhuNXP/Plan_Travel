@@ -2,7 +2,7 @@ import { usePreferences } from '../context/PreferencesContext';
 import { useCallback, useEffect, useEffectEvent, useState, useRef, useImperativeHandle, useMemo } from 'react';
 import { useClearDraft, useDraft } from '../hooks/useDraft';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, ArrowDown, ArrowUp, Check, Loader2, Plus, Save, Search, Trash2, X } from 'lucide-react';
+import { ArrowLeft, ArrowDown, ArrowUp, Check, Loader2, Plus, Save, Search, Trash2, X, Sparkles } from 'lucide-react';
 import Layout from '../Components/Layout/Layout';
 import TripBudget from '../Components/Layout/TripBudget';
 import { expenseTotals } from '../utils/tripExpenses';
@@ -64,6 +64,9 @@ export default function TripEdit({ embedded = false, onSaved, onCancel, onDraftC
   const [pending, setPending] = useDraft(scope, 'pending', null);
   const savedDraft = useMemo(() => trip && createPlanDraft(trip), [trip]);
   const draft = pending?.data ?? savedDraft;
+  const latestDraftRef = useRef(null);
+  const plannerActionLock = useRef(false);
+  latestDraftRef.current = draft;
   const dirty = Boolean(pending);
   const [tab, setTab] = useDraft(scope, 'tab', 'general');
   const [loading, setLoading] = useState(true);
@@ -72,6 +75,9 @@ export default function TripEdit({ embedded = false, onSaved, onCancel, onDraftC
   const [query, setQuery] = useDraft(scope, 'query', '');
   const [results, setResults] = useState([]);
   const [searching, setSearching] = useState(false);
+  const [plannerAction, setPlannerAction] = useState('');
+  const [plannerMessage, setPlannerMessage] = useState('');
+  const [plannerPreview, setPlannerPreview] = useState(null);
   const [catalog, setCatalog] = useState([]);
   const [friends, setFriends] = useState([]);
   const [memberEmail, setMemberEmail] = useDraft(scope, 'memberEmail', '');
@@ -102,6 +108,8 @@ export default function TripEdit({ embedded = false, onSaved, onCancel, onDraftC
   }));
   useEffect(() => { if (canEdit && draft) onDraftChange?.(draft); }, [canEdit, draft, onDraftChange]);
   useImperativeHandle(editorRef, () => ({
+    autoFillDay: dayNumber => runPlannerAction('autofill', dayNumber),
+    optimizeItinerary: () => runPlannerAction('optimize'),
     saveStatus: async status => {
       if (saving) return null;
       if (dirty) throw new Error(t('Hãy lưu hoặc bỏ các thay đổi đang chỉnh sửa trước khi đổi trạng thái.', "Save or discard your edits before changing the status."));
@@ -177,6 +185,132 @@ export default function TripEdit({ embedded = false, onSaved, onCancel, onDraftC
     catch { setError(t('Không thể tìm địa điểm. Vui lòng thử lại.', "Could not search for places. Try again.")); }
     finally { setSearching(false); }
   };
+  const getPlannerDayCount = current => {
+    const start = current.startDate?.slice(0, 10).split('-').map(Number);
+    const end = current.endDate?.slice(0, 10).split('-').map(Number);
+    const startDay = start ? Date.UTC(start[0], start[1] - 1, start[2]) : NaN;
+    const endDay = end ? Date.UTC(end[0], end[1] - 1, end[2]) : NaN;
+    const calendarDays = Number.isFinite(startDay) && Number.isFinite(endDay) && endDay >= startDay
+      ? Math.floor((endDay - startDay) / 86400000) + 1
+      : 1;
+    return Math.min(30, Math.max(1, Number(current.totalDays) || 1, calendarDays, ...current.items.map(item => Number(item.day) || 1)));
+  };
+  const buildPlannerPayload = current => ({
+    itineraryId: id,
+    expectedUpdatedAt: pending?.updatedAt || trip?.updatedAt,
+    preferences: current.preferences || [],
+    maxStopsPerDay: current.maxStopsPerDay || 8,
+    plan: {
+      destination: current.destination, budget: current.budget, travelerCount: current.travelerCount,
+      transportMode: current.transportMode || 'other', departureTime: current.departureTime || '08:00',
+      maxStopsPerDay: current.maxStopsPerDay || 8,
+      startLocationPoint: current.startLocationLatitude !== '' && current.startLocationLongitude !== '' ? { name: current.startLocation, latitude: Number(current.startLocationLatitude), longitude: Number(current.startLocationLongitude) } : null,
+      days: Array.from({ length: getPlannerDayCount(current) }, (_, index) => ({
+        dayNumber: index + 1,
+        items: current.items.filter(item => Number(item.day) === index + 1).map(item => ({
+          ...item, locationId: item.locationId || item.location?.id || null,
+          locationName: item.displayName || item.customName,
+          location: item.location || (item.startLocationLatitude ? { latitude: item.startLocationLatitude, longitude: item.startLocationLongitude } : null),
+          startTime: item.startTime ? item.startTime.slice(11, 16) : null,
+          endTime: item.endTime ? item.endTime.slice(11, 16) : null,
+          durationMinutes: Number(item.durationMinutes) || null
+        }))
+      }))
+    }
+  });
+  const runPlannerAction = async (action, dayNumber = null, confirmed = false) => {
+    if (plannerActionLock.current || !draft) return false;
+    plannerActionLock.current = true;
+    const snapshot = draft;
+    const snapshotKey = JSON.stringify(snapshot.items.map(item => [item.id || item.key, item.day, item.startTime, item.endTime]));
+    let keepPreview = false;
+    setPlannerAction(action);
+    setPlannerMessage('');
+    try {
+      const response = await apiClient.post(`/suggestions/${action === 'autofill' ? 'manual-autofill' : 'manual-optimize'}`, { ...buildPlannerPayload(snapshot), dayNumber });
+      if (latestDraftRef.current !== snapshot || JSON.stringify(latestDraftRef.current.items.map(item => [item.id || item.key, item.day, item.startTime, item.endTime])) !== snapshotKey) {
+        setPlannerMessage(t('Lịch đã được bạn sửa trong lúc xử lý. Kết quả cũ không được áp dụng; hãy thử lại.', 'The itinerary changed while this was processing. The stale result was discarded; try again.'));
+        return false;
+      }
+      const result = response.data;
+      if (action === 'optimize' && snapshot.items.length === 0 && result.plan.days.every(day => day.items.length === 0)) {
+        setPlannerMessage(t('Chưa có điểm dừng để tối ưu. Hãy thêm địa điểm trước.', 'There are no stops to optimize yet. Add a place first.'));
+        return true;
+      }
+      if (action === 'optimize' && !confirmed && hasPinnedTimes) {
+        const originalOrder = snapshot.items.map(item => `${item.day}:${item.locationId || item.location?.id || item.displayName || item.customName}`);
+        const nextOrder = result.plan.days.flatMap(day => day.items.map(item => `${day.dayNumber}:${item.locationId || item.location?.id || item.locationName || item.location?.name}`));
+        const lockedOrderChanged = snapshot.items.some(item => item.startTime && originalOrder.indexOf(`${item.day}:${item.locationId || item.location?.id || item.displayName || item.customName}`) !== nextOrder.indexOf(`${item.day}:${item.locationId || item.location?.id || item.displayName || item.customName}`));
+        if (lockedOrderChanged) {
+          setPlannerPreview({ summary: t('Tối ưu sẽ đổi thứ tự một hoặc nhiều điểm có giờ đã nhập. Giờ khóa được giữ nguyên; hãy xem lại trước khi áp dụng.', 'Optimization will reorder one or more stops with entered times. Locked times stay unchanged; review before applying.'), result });
+          keepPreview = true;
+          return false;
+        }
+      }
+      if (action === 'autofill') {
+        const target = result.plan.days.find(day => Number(day.dayNumber) === Number(dayNumber));
+        const targetItems = target?.items || [];
+        const priorDayItems = snapshot.items.filter(item => Number(item.day) === Number(dayNumber));
+        const usedOriginals = new Set();
+        const mapped = targetItems.map(item => {
+          const original = priorDayItems.find(row => !usedOriginals.has(row) && (
+            (item.locationId && String(row.locationId || row.location?.id || '') === String(item.locationId)) ||
+            ((row.displayName || row.customName) && (row.displayName || row.customName) === (item.locationName || item.location?.name))
+          ));
+          if (original) {
+            usedOriginals.add(original);
+            const visitDate = snapshot.startDate ? new Date(snapshot.startDate) : null;
+            if (visitDate) visitDate.setDate(visitDate.getDate() + Number(dayNumber) - 1);
+            const date = visitDate ? `${visitDate.getFullYear()}-${String(visitDate.getMonth() + 1).padStart(2, '0')}-${String(visitDate.getDate()).padStart(2, '0')}` : '';
+            return { ...original,
+              startTime: original.startTime || (date && item.startTime ? `${date}T${item.startTime}` : ''),
+              endTime: original.endTime || (date && item.endTime ? `${date}T${item.endTime}` : ''),
+              durationMinutes: original.durationMinutes || item.durationMinutes || '',
+              travelMinutesFromPrevious: item.travelMinutesFromPrevious ?? original.travelMinutesFromPrevious ?? '',
+              travelDistanceFromPreviousKm: item.travelDistanceFromPreviousKm ?? original.travelDistanceFromPreviousKm ?? '',
+              travelIsEstimatedFromPrevious: item.travelIsEstimatedFromPrevious ?? original.travelIsEstimatedFromPrevious ?? false,
+              scheduleConflict: item.scheduleConflict || (!date && item.startTime ? t('Chưa có ngày chuyến đi để lưu giờ ước tính.', 'Add trip dates to save this estimated time.') : null)
+            };
+          }
+          const visitDate = snapshot.startDate ? new Date(snapshot.startDate) : null;
+          if (visitDate) visitDate.setDate(visitDate.getDate() + Number(dayNumber) - 1);
+          const date = visitDate ? `${visitDate.getFullYear()}-${String(visitDate.getMonth() + 1).padStart(2, '0')}-${String(visitDate.getDate()).padStart(2, '0')}` : '';
+          return {
+          key: newKey(), locationId: item.locationId || item.location?.id || null, location: item.location || null,
+          customName: '', displayName: item.locationName || item.location?.name || '', day: Number(dayNumber),
+          startTime: date && item.startTime ? `${date}T${item.startTime}` : '',
+          endTime: date && item.endTime ? `${date}T${item.endTime}` : '',
+          durationMinutes: item.durationMinutes || '', travelMinutes: item.travelMinutesFromPrevious || '',
+          travelDistanceKm: item.travelDistanceFromPreviousKm || '', travelIsEstimated: Boolean(item.travelIsEstimatedFromPrevious),
+          note: item.note || '', scheduleConflict: item.scheduleConflict || (!date && item.startTime ? t('Chưa có ngày chuyến đi để lưu giờ ước tính.', 'Add trip dates to save this estimated time.') : null)
+          };
+        });
+        change('items', snapshot.items.filter(item => Number(item.day) !== Number(dayNumber)).concat(mapped).sort((left, right) => {
+          if (Number(left.day) !== Number(right.day)) return Number(left.day) - Number(right.day);
+          return mapped.indexOf(left) - mapped.indexOf(right);
+        }));
+        const mealSummary = Number.isFinite(Number(result.scheduledMealCount))
+          ? Number(result.missingMealCount) > 0
+            ? t(` Đã xếp ${result.scheduledMealCount}/${result.requestedMealCount || 3} khung bữa chính.`, ` Scheduled ${result.scheduledMealCount}/${result.requestedMealCount || 3} main-meal windows.`)
+            : t(' Đã xếp đủ bữa sáng, trưa và tối.', ' Breakfast, lunch, and dinner are scheduled.')
+          : '';
+        setPlannerMessage(result.added ? t(`Đã thêm ${result.added} địa điểm vào Ngày ${dayNumber}.${mealSummary}${result.reason ? ` ${result.reason}` : ''}`, `Added ${result.added} places to Day ${dayNumber}.${mealSummary}${result.reason ? ` ${result.reason}` : ''}`) : t(result.reason || 'Không có địa điểm mới phù hợp để thêm.', result.reason || 'No new matching places to add.'));
+      } else {
+        const lockedChanged = snapshot.items.some(item => item.startTime && result.plan.days.find(day => day.dayNumber === Number(item.day))?.items.find(next => String(next.locationId || next.location?.id || '') === String(item.locationId || item.location?.id || ''))?.startTime !== item.startTime.slice(11, 16));
+        change('items', result.plan.days.flatMap(day => day.items.map(item => {
+          const original = snapshot.items.find(row => Number(row.day) === Number(day.dayNumber) && (String(row.locationId || row.location?.id || '') === String(item.locationId || item.location?.id || '') || (row.displayName || row.customName) === (item.locationName || item.location?.name)));
+          const date = snapshot.startDate?.slice(0, 10) || '';
+          return { ...(original || {}), key: original?.key || newKey(), locationId: item.locationId || item.location?.id || original?.locationId || null, location: item.location || original?.location || null, customName: original?.customName || '', displayName: item.locationName || item.location?.name || original?.displayName || '', day: Number(day.dayNumber), startTime: original?.startTime || (date && item.startTime ? `${date}T${item.startTime}` : ''), endTime: original?.endTime || (date && item.endTime ? `${date}T${item.endTime}` : ''), durationMinutes: item.durationMinutes || original?.durationMinutes || '', travelMinutesFromPrevious: item.travelMinutesFromPrevious ?? original?.travelMinutesFromPrevious ?? '', travelDistanceFromPreviousKm: item.travelDistanceFromPreviousKm ?? original?.travelDistanceFromPreviousKm ?? '', travelIsEstimatedFromPrevious: item.travelIsEstimatedFromPrevious ?? original?.travelIsEstimatedFromPrevious ?? false, scheduleConflict: item.scheduleConflict || (!date && item.startTime ? t('Chưa có ngày chuyến đi để lưu giờ ước tính.', 'Add trip dates to save this estimated time.') : null), note: original?.note || item.note || '' };
+        })));
+        setPlannerMessage(lockedChanged ? t('Đã tối ưu các điểm chưa khóa; giờ đã nhập được giữ nguyên.', 'Optimized the itinerary while preserving entered times.') : t('Đã tối ưu lịch trình. Các giờ đã nhập và mọi địa điểm được giữ lại.', 'Itinerary optimized. Existing times and every stop were preserved.'));
+      }
+      return true;
+    } catch (err) {
+      setPlannerMessage(err.response?.data?.message || t('Không thể xử lý lịch trình lúc này. Lịch hiện tại được giữ nguyên.', 'Could not process the itinerary. Your current draft was kept.'));
+      return false;
+    } finally { plannerActionLock.current = false; setPlannerAction(''); if (!keepPreview) setPlannerPreview(null); }
+  };
+  const hasPinnedTimes = Boolean(draft?.items?.some(item => item.startTime));
   const addMember = () => {
     const friend = friends.find(item => String(item.id) === friendId);
     if (!friend && !memberEmail.trim()) return;
@@ -226,6 +360,11 @@ export default function TripEdit({ embedded = false, onSaved, onCancel, onDraftC
       <nav className="plan-edit-tabs" aria-label={t("Các phần chỉnh sửa", "Edit sections")}>{TABS.map(([key, vi, en]) => <button type="button" key={key} aria-current={tab === key ? 'page' : undefined} onClick={() => setTab(key)}>{t(vi, en)}{key === 'schedule' ? ` (${draft.items.length})` : key === 'packing' ? ` (${draft.packingItems.length})` : ''}</button>)}</nav>
     </>}
     {error && (!embedded || !dirty) && <p className="plan-edit-error" role="alert">{error}</p>}
+    {embedded && <div className="plan-edit-planner-feedback" aria-live="polite">
+      {plannerAction && <p role="status">{plannerAction === 'autofill' ? t('Đang tự động điền địa điểm…', 'Finding places…') : t('Đang tối ưu lịch trình…', 'Optimizing itinerary…')}</p>}
+      {plannerMessage && <p role="status">{plannerMessage}</p>}
+      {plannerPreview && <div className="plan-edit-preview" role="dialog" aria-modal="true" aria-labelledby="plan-optimize-confirm-title"><h3 id="plan-optimize-confirm-title">{t('Xem trước tối ưu lịch trình', 'Review itinerary optimization')}</h3><p>{plannerPreview.summary}</p><ul>{plannerPreview.result?.plan.days.flatMap(day => day.items.map((item, index) => <li key={`${day.dayNumber}-${item.locationId || item.location?.id || index}`}>{t('Ngày ', 'Day ')}{day.dayNumber}: {index + 1}. {item.locationName || item.location?.name || t('Địa điểm', 'Place')}{item.startTime ? ` · ${item.startTime}` : ''}</li>))}</ul><button type="button" className="btn btn-outline" onClick={() => setPlannerPreview(null)}>{t('Hủy', 'Cancel')}</button><button type="button" className="btn btn-primary" disabled={Boolean(plannerAction)} onClick={() => runPlannerAction('optimize', null, true)}>{t('Áp dụng tối ưu', 'Apply optimization')}</button></div>}
+    </div>}
     <fieldset className="plan-edit-panel" disabled={saving}>
       <EditorSection embedded={embedded} section="general" visible={tab === 'general'}><div className="plan-edit-grid">
         <Field label={t("Tên kế hoạch", "Itinerary name")}>{input('name', 'text', { maxLength: 200 })}</Field>
@@ -268,8 +407,12 @@ export default function TripEdit({ embedded = false, onSaved, onCancel, onDraftC
         <Field label={t("Ghi chú riêng cho chuyến đi", "Private trip notes")}><textarea rows={3} value={draft.description} onChange={event => change('description', event.target.value)} /></Field>
       </EditorSection>
       {!embedded && <EditorSection section="schedule" visible={tab === 'schedule'}><h2>{t("Tự sắp xếp từng điểm dừng", "Arrange your stops")}</h2><p className="plan-edit-help">{t("Thêm địa điểm có sẵn hoặc hoạt động riêng, sửa ngày giờ và đổi thứ tự. Điểm mới chưa có giờ sẽ để trống.", "Add a place or custom activity, adjust day and time, and reorder stops. Times are optional for new stops.")}</p>
+        <div className="plan-edit-planner-actions"><button type="button" className="btn btn-outline" disabled={Boolean(plannerAction)} onClick={() => runPlannerAction('optimize')}><Sparkles size={16} />{plannerAction === 'optimize' ? t('Đang tối ưu…', 'Optimizing…') : t('Tối ưu hóa lịch trình', 'Optimize itinerary')}</button></div>
+        {plannerPreview && <div className="plan-edit-preview" role="dialog" aria-modal="true" aria-labelledby="plan-optimize-confirm-title"><h3 id="plan-optimize-confirm-title">{t('Xem trước tối ưu lịch trình', 'Review itinerary optimization')}</h3><p>{plannerPreview.summary}</p><ul>{plannerPreview.result?.plan.days.flatMap(day => day.items.map((item, index) => <li key={`${day.dayNumber}-${item.locationId || item.location?.id || index}`}>{t('Ngày ', 'Day ')}{day.dayNumber}: {index + 1}. {item.locationName || item.location?.name || t('Địa điểm', 'Place')}{item.startTime ? ` · ${item.startTime}` : ''}{item.scheduleConflict ? <span className="plan-edit-preview-conflict"> · {item.scheduleConflict}</span> : null}</li>))}</ul><button type="button" className="btn btn-outline" onClick={() => setPlannerPreview(null)}>{t('Hủy', 'Cancel')}</button><button type="button" className="btn btn-primary" onClick={() => runPlannerAction('optimize', null, true)}>{t('Áp dụng tối ưu', 'Apply optimization')}</button></div>}
+        {plannerMessage && <p className="plan-edit-planner-message" role="status" aria-live="polite">{plannerMessage}</p>}
         <form className="plan-edit-search" onSubmit={searchPlaces}><input aria-label={t("Tìm địa điểm", "Find places")} placeholder={t("Tìm tên địa điểm hoặc thành phố", "Search by city or place name")} value={query} onChange={event => setQuery(event.target.value)} /><button className="btn btn-outline" disabled={searching || !query.trim()}>{searching ? <Loader2 size={16} className="animate-spin" /> : <Search size={16} />}{t(" Tìm địa điểm", " Find places")}</button></form>
         {results.length > 0 && <div className="plan-edit-results">{results.map(place => <button type="button" key={place.id} onClick={() => addStop(place)}><Plus size={14} /> {place.name}</button>)}</div>}
+        {Array.from({ length: Math.min(30, Number(draft.totalDays) || 1) }, (_, dayIndex) => <div className="plan-edit-day-actions" key={`day-actions-${dayIndex + 1}`}><h3>{t('Ngày ', 'Day ')}{dayIndex + 1}</h3><button type="button" className="btn btn-outline" disabled={Boolean(plannerAction)} onClick={() => runPlannerAction('autofill', dayIndex + 1)}><Sparkles size={15} />{plannerAction ? t('Đang xử lý…', 'Working…') : t('Tự động điền địa điểm', 'Auto-fill places')}</button></div>)}
         <button type="button" className="btn btn-outline" onClick={() => addStop(null)}><Plus size={16} />{t(" Thêm hoạt động riêng", " Add custom activity")}</button>
         {!draft.items.length && <p>{t("Chưa có điểm dừng. Thêm địa điểm hoặc hoạt động đầu tiên.", "No stops yet. Add your first place or activity.")}</p>}
         {draft.items.map((item, index) => <section key={item.key} className="plan-edit-row"><div className="plan-edit-row-heading"><h3>{index + 1}. {item.customName || item.displayName}</h3><div><button type="button" aria-label={t("Đưa điểm dừng lên", "Move stop up")} disabled={index === 0} onClick={() => moveStop(index, -1)}><ArrowUp size={16} /></button><button type="button" aria-label={t("Đưa điểm dừng xuống", "Move stop down")} disabled={index === draft.items.length - 1} onClick={() => moveStop(index, 1)}><ArrowDown size={16} /></button><button type="button" aria-label={t("Xóa điểm dừng", "Remove stop")} onClick={() => removeRow('items', index)}><Trash2 size={16} /></button></div></div>

@@ -597,3 +597,11 @@
     flex-direction: column;
   }
 }
+.plan-edit-planner-actions, .plan-edit-day-actions { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: .75rem 0; flex-wrap: wrap; }
+.plan-edit-day-actions { padding: .65rem .8rem; border: 1px solid var(--border-color, #dbe3ed); border-radius: .75rem; }
+.plan-edit-day-actions h3 { margin: 0; font-size: 1rem; }
+.plan-edit-planner-message { padding: .7rem .85rem; border-radius: .65rem; background: var(--surface-subtle, #f1f5f9); }
+.plan-edit-preview { position: fixed; z-index: 1000; inset: 50% auto auto 50%; transform: translate(-50%, -50%); width: min(92vw, 34rem); padding: 1.25rem; border: 1px solid var(--border-color, #dbe3ed); border-radius: 1rem; background: var(--surface, #fff); box-shadow: 0 18px 60px #0003; }
+.plan-edit-preview button { margin: .35rem .35rem 0 0; }
+.plan-edit-preview-conflict { color: var(--danger-color, #b42318); }
+@media (max-width: 600px) { .plan-edit-day-actions { align-items: stretch; flex-direction: column; } .plan-edit-day-actions button { width: 100%; min-height: 44px; } }

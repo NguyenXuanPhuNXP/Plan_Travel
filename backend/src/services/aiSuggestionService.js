@@ -2,8 +2,10 @@ import axios from 'axios';
 import prisma from "../config/db.js";
 import { geocodeRegionInVietnam, fetchPlacesByBbox } from "./geoapify.js";
 import { mapGeoapifyFeatureToLocation, isVietnamLocation } from "./locationMapper.js";
+import { isAccommodationItem, isMainMealItem } from './aiPlannerEngine.js';
 
 const PYTHON_AI_URL = process.env.PYTHON_AI_URL || 'http://localhost:8001';
+const AI_V2_URL = process.env.AI_V2_URL || 'http://127.0.0.1:8002';
 
 /**
  * AI tự động tạo lịch trình chi tiết bằng Python Service (từ nhánh Xphu cũ)
@@ -87,6 +89,265 @@ export async function getSuggestions({ region, days, budget, preferences }) {
     console.log(`[AI] Returning ${Math.min(result.length, 30)} suggestions`);
 
     return result.slice(0, 30); // Max 30 suggestions
+}
+
+// Candidate ranking for the manual editor. The ranker only receives region,
+// preference and place summary fields; scheduling and routing stay in the
+// existing planner engine below.
+export async function getManualRankedLocations({ region, days, budget, preferences, excludeKeys = [], limit = 30, anchor = null }) {
+    const generalLocations = await ensureDestinationLocations(region);
+    const mealLocations = await getMealLocationsFromDB(region);
+    const locations = mergeManualRankingPool(generalLocations, mealLocations);
+    if (!locations.length) throw { status: 503, message: `Chưa tìm được địa điểm thực tại ${region}. Vui lòng thử lại sau.` };
+    let rankings = null;
+    try {
+        const candidates = locations.slice(0, 200).map(location => ({
+            id: String(location.id), name: location.name, region: location.region, city: location.city,
+            district: location.district, address: location.address, province: location.province,
+            category: location.category, subcategory: location.subcategory, description: location.description,
+            tags: Array.isArray(location.tags) ? location.tags.slice(0, 30) : [],
+            estimatedCost: location.estimatedCost == null ? null : Number(location.estimatedCost),
+            latitude: location.latitude == null ? null : Number(location.latitude),
+            longitude: location.longitude == null ? null : Number(location.longitude),
+            openingHours: location.openingHours || null,
+            rating: location.rating == null ? null : Number(location.rating)
+        }));
+        const query = [region, ...(preferences || []), 'địa điểm phù hợp nhu cầu người dùng trong lịch trình trong ngày', 'nhà hàng quán món chính ăn sáng ăn trưa ăn tối'].filter(Boolean).join(', ').slice(0, 500);
+        const response = await axios.post(`${AI_V2_URL}/places/rank`, {
+            query, region, candidates, limit: candidates.length,
+            needs: (preferences || []).slice(0, 30), maxBudget: budget == null ? null : Number(budget),
+            anchor: anchor?.latitude != null && anchor?.longitude != null
+                ? { latitude: Number(anchor.latitude), longitude: Number(anchor.longitude) }
+                : null
+        }, { timeout: 25000 });
+        if (Array.isArray(response.data?.results)) {
+            rankings = response.data.results.map(item => ({ id: String(item.id), score: Number(item.score) || 0, reason: item.reason || '' }));
+        }
+    } catch (error) {
+        console.warn('[AI] Local manual place ranker unavailable; using existing rule-based ranking:', error?.response?.status || error?.code || error?.message || 'unknown error');
+    }
+    return rankAndFilterManualCandidates({ locations, rankings, preferences, excludeKeys, limit });
+}
+
+export function mergeManualRankingPool(generalLocations = [], mealLocations = []) {
+    const merged = new Map();
+    // Put meal venues into the model input first so a bounded pool still has
+    // enough candidates for breakfast, lunch and dinner even when DB's top
+    // rating results are dominated by attractions.
+    for (const location of [...mealLocations, ...generalLocations]) {
+        if (isAccommodationItem(location)) continue;
+        const key = location?.id != null ? `id:${location.id}` : locationDuplicateKeys(location)[0];
+        if (!key || merged.has(key)) continue;
+        merged.set(key, location);
+        if (merged.size >= 200) break;
+    }
+    return [...merged.values()];
+}
+
+export function rankAndFilterManualCandidates({ locations = [], rankings, preferences = [], excludeKeys = [], limit = 30 }) {
+    const rankingFallback = !Array.isArray(rankings);
+    const merged = mergeAISuggestions(locations, rankingFallback ? null : rankings, preferences);
+    const excluded = new Set(excludeKeys);
+    const eligible = merged.filter(location => !locationDuplicateKeys(location).some(key => excluded.has(key))).slice(0, Math.min(100, limit));
+    return {
+        // Preserve rank order as explicit relevance metadata for the manual scheduler.
+        locations: eligible.map((location, manualPreferenceRank) => ({ ...location, manualPreferenceRank })),
+        rankingFallback
+    };
+}
+
+export function selectManualAutofillCandidates(locations = [], remaining = 0, { includeLateNightMeal = false, requiredMealCount = null } = {}) {
+    const limit = Math.max(0, Math.min(8, Number(remaining) || 0));
+    const activities = locations.filter(location => !isAccommodationItem(location) && !isMultiDayPlace(location));
+    if (!limit) return [];
+    // Reserve ranked main-meal choices for breakfast, lunch and dinner.
+    // A fourth is reserved only when the user's nightlife preference requests
+    // a late meal window.
+    const requestedMeals = Number.isInteger(requiredMealCount) && requiredMealCount >= 0
+        ? requiredMealCount : includeLateNightMeal ? 4 : 3;
+    const mealLimit = Math.min(requestedMeals, limit);
+    const mealCandidates = activities.filter(location => isMainMealItem(location, location)).slice(0, mealLimit);
+    const selected = new Map(mealCandidates.map(location => [String(location.id), location]));
+    let mealCount = mealCandidates.length;
+    for (const location of activities) {
+        if (selected.size >= limit) break;
+        if (selected.has(String(location.id))) continue;
+        // Do not fill every remaining slot with more restaurants than the
+        // scheduler has meal windows for. Extra venues become misleading
+        // unscheduled stops, especially when the day starts after breakfast.
+        if (isMainMealItem(location, location)) {
+            if (mealCount >= mealLimit) continue;
+            mealCount += 1;
+        }
+        selected.set(String(location.id), location);
+    }
+    return [...selected.values()].sort((a, b) => locations.indexOf(a) - locations.indexOf(b));
+}
+
+function isMultiDayPlace(location = {}) {
+    const duration = Number(location.durationMinutes);
+    const suggested = String(location.suggestedDuration || location.suggested_duration || '').toLowerCase();
+    return (Number.isFinite(duration) && duration > 8 * 60) || /\b(?:day|days|ngày)\b/.test(suggested);
+}
+
+export function locationDuplicateKeys(location = {}) {
+    const keys = [];
+    if (location.id != null) keys.push(`id:${location.id}`);
+    if (location.externalId) keys.push(`external:${String(location.externalId).trim().toLowerCase()}`);
+    const name = normalizePlaceText(location.name);
+    const address = normalizePlaceText(location.address);
+    if (name && address) keys.push(`place-address:${name}:${address}`);
+    if (name) {
+        for (const locality of [location.city, location.district, location.province, location.region]) {
+            const normalizedLocality = normalizePlaceText(locality);
+            if (normalizedLocality) keys.push(`place-locality:${name}:${normalizedLocality}`);
+        }
+    }
+    const lat = Number(location.latitude ?? location.lat), lng = Number(location.longitude ?? location.lng);
+    if (name && Number.isFinite(lat) && Number.isFinite(lng)) keys.push(`place:${name}:${lat.toFixed(4)}:${lng.toFixed(4)}`);
+    return keys;
+}
+
+export function isManualLocationAlreadyPlanned(candidate, plan = {}) {
+    const candidateKeys = new Set(locationDuplicateKeys(candidate));
+    const candidateName = normalizePlaceText(candidate?.name || candidate?.locationName);
+    const candidatePoint = getManualPoint(candidate);
+    return (plan.days || []).some(day => (day.items || []).some(item => {
+        if (isAccommodationItem(item)) return false;
+        const existing = {
+            ...(item.location || item.manualLocation || {}),
+            id: item.locationId ?? item.location?.id,
+            externalId: item.externalId ?? item.location?.externalId ?? item.location?.external_id,
+            name: item.locationName || item.displayName || item.customName || item.location?.name,
+            address: item.address || item.location?.address,
+            city: item.city || item.location?.city,
+            district: item.district || item.location?.district,
+            province: item.province || item.location?.province,
+            region: item.region || item.location?.region,
+            latitude: item.latitude ?? item.location?.latitude ?? item.location?.lat,
+            longitude: item.longitude ?? item.location?.longitude ?? item.location?.lng
+        };
+        if (locationDuplicateKeys(existing).some(key => candidateKeys.has(key))) return true;
+        // Providers sometimes assign a new local ID or slightly different
+        // address text to the same POI. Require a matching normalized name
+        // plus near-identical coordinates before treating it as the same place.
+        const existingPoint = getManualPoint(existing);
+        if (!candidateName || candidateName !== normalizePlaceText(existing.name)) return false;
+        const candidateAddress = normalizePlaceText(candidate.address);
+        const existingAddress = normalizePlaceText(existing.address);
+        if (candidateAddress && candidateAddress === existingAddress) return true;
+        return candidatePoint && existingPoint && haversineDistanceMeters(candidatePoint, existingPoint) <= 150;
+    }));
+}
+
+function normalizePlaceText(value) {
+    return String(value || '').trim().toLocaleLowerCase().replace(/đ/g, 'd').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+}
+
+function getManualPoint(location = {}) {
+    if (!location || typeof location !== 'object') return null;
+    if (location.latitude == null && location.lat == null || location.longitude == null && location.lng == null) return null;
+    const latitude = Number(location.latitude ?? location.lat);
+    const longitude = Number(location.longitude ?? location.lng);
+    return Number.isFinite(latitude) && latitude >= -90 && latitude <= 90 && Number.isFinite(longitude) && longitude >= -180 && longitude <= 180
+        && !(latitude === 0 && longitude === 0)
+        ? { latitude, longitude } : null;
+}
+
+function haversineDistanceMeters(from, to) {
+    const radians = value => value * Math.PI / 180;
+    const dLat = radians(to.latitude - from.latitude), dLng = radians(to.longitude - from.longitude);
+    const a = Math.sin(dLat / 2) ** 2 + Math.cos(radians(from.latitude)) * Math.cos(radians(to.latitude)) * Math.sin(dLng / 2) ** 2;
+    return 6371000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+// Overnight lodging is not a visited stop, so it must not consume its place
+// from the ranked pool. Activities elsewhere in the itinerary do consume it.
+export function manualAutofillExcludeKeys(plan = {}) {
+    return (plan.days || []).flatMap(day => day.items || [])
+        .filter(item => !isAccommodationItem(item))
+        .flatMap(item => {
+            const location = item.location || item.manualLocation || {};
+            return locationDuplicateKeys({
+                ...location,
+                id: item.locationId ?? location.id,
+                externalId: item.externalId ?? location.externalId ?? location.external_id,
+                name: item.locationName || item.displayName || item.customName || location.name,
+                address: location.address ?? item.address,
+                city: location.city ?? item.city,
+                district: location.district ?? item.district,
+                province: location.province ?? item.province,
+                region: location.region ?? item.region,
+                latitude: location.latitude ?? location.lat ?? item.latitude,
+                longitude: location.longitude ?? location.lng ?? item.longitude
+            });
+        });
+}
+
+export async function scheduleManualDraft({ plan, dayNumber = null, optimize = false, preferences = [] }) {
+    const { schedulePlan } = await import('./aiPlannerEngine.js');
+    const planDays = plan.days;
+    const firstItineraryPoint = planDays.flatMap(day => day.items || [])
+        .map(item => item.location || item)
+        .find(location => getManualPoint(location));
+    const scheduleInput = {
+        ...plan,
+        days: planDays.map(day => ({ ...day, items: day.items.map(item => ({
+            ...item,
+            // Existing times represent user decisions. Scheduler windows pin them.
+            ...(item.startTime ? { notBeforeTime: item.startTime.slice(11, 16) || item.startTime.slice(0, 5), latestStartTime: item.startTime.slice(11, 16) || item.startTime.slice(0, 5) } : {}),
+            ...(item.endTime && item.startTime ? { durationMinutes: Math.max(15, (Date.parse(`2000-01-01T${item.endTime.slice(11, 16) || item.endTime.slice(0, 5)}:00Z`) - Date.parse(`2000-01-01T${item.startTime.slice(11, 16) || item.startTime.slice(0, 5)}:00Z`)) / 60000) } : {})
+        })) }))
+    };
+    const options = {
+        days: planDays.length,
+        departureTime: plan.departureTime || '08:00',
+        // When the user has not set a departure point, use the first saved
+        // itinerary location as the route origin instead of leaving every leg unknown.
+        startLocation: getManualPoint(plan.startLocationPoint) ? plan.startLocationPoint : firstItineraryPoint || null,
+        maxStopsPerDay: Math.min(20, Number(plan.maxStopsPerDay) || 8),
+        transportMode: plan.transportMode || 'other',
+        budget: plan.budget ?? null,
+        travelerCount: plan.travelerCount || 1,
+        prioritizeRelevance: true,
+        includeLateNightMeal: preferences.some(value => /khuya|late.?night|midnight|nightlife|về đêm/i.test(String(value))),
+        selectedLocationOrder: optimize ? [] : undefined
+    };
+    // Optimize only requested day for autofill; retain all pre-existing items.
+    const routeDraft = schedulePlan(scheduleInput, options);
+    const routeEstimates = await buildRouteEstimates(routeDraft, { startLocation: options.startLocation, transportMode: options.transportMode });
+    const scheduled = schedulePlan(scheduleInput, { ...options, routeEstimates });
+    // Locked user times remain exact; expose any resulting overlap/closing issue.
+    for (const day of scheduled.days) {
+        const locked = (planDays.find(source => Number(source.dayNumber) === Number(day.dayNumber))?.items || []).filter(item => item.startTime);
+        for (const item of day.items) {
+            const original = locked.find(value => String(value.locationId || value.location?.id || '') === String(item.locationId || item.location?.id || ''));
+            if (original) {
+                item.startTime = original.startTime.slice(11, 16) || original.startTime.slice(0, 5);
+                if (original.endTime) item.endTime = original.endTime.slice(11, 16) || original.endTime.slice(0, 5);
+            }
+        }
+        for (let index = 1; index < day.items.length; index += 1) {
+            const previous = day.items[index - 1], current = day.items[index];
+            if (previous.endTime && current.startTime && previous.endTime > current.startTime) current.scheduleConflict = [current.scheduleConflict, 'Giờ người dùng đã khóa bị chồng lấn; hãy điều chỉnh thủ công.'].filter(Boolean).join(' · ');
+        }
+        day.items.sort((left, right) => {
+            const startMinute = item => {
+                const raw = String(item?.startTime || '');
+                const clock = raw.length > 5 ? raw.slice(11, 16) : raw.slice(0, 5);
+                return /^([01]\d|2[0-3]):[0-5]\d$/.test(clock)
+                    ? Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3, 5))
+                    : Number.POSITIVE_INFINITY;
+            };
+            return startMinute(left) - startMinute(right);
+        });
+    }
+    if (dayNumber) {
+        const target = scheduled.days.find(day => Number(day.dayNumber) === Number(dayNumber));
+        if (!target) throw { status: 400, message: 'Ngày cần xếp lịch không hợp lệ.' };
+        return { ...scheduled, days: planDays.map(day => Number(day.dayNumber) === Number(dayNumber) ? target : day) };
+    }
+    return scheduled;
 }
 
 /**
@@ -251,6 +512,27 @@ async function getLocationsFromDB(region) {
     );
 
     return (rows || []).map(serializeLocation);
+}
+
+async function getMealLocationsFromDB(region) {
+    const searchPattern = `%${region || ''}%`;
+    const rows = await prisma.$queryRawUnsafe(
+        `SELECT * FROM locations
+         WHERE (country = 'Vietnam' OR country IS NULL)
+         AND (region LIKE ? OR city LIKE ? OR province LIKE ? OR name LIKE ? OR address LIKE ?)
+         AND (
+           LOWER(COALESCE(category, '')) LIKE '%catering%'
+           OR LOWER(COALESCE(category, '')) LIKE '%restaurant%'
+           OR LOWER(COALESCE(subcategory, '')) LIKE '%restaurant%'
+           OR LOWER(COALESCE(CAST(tags AS CHAR), '')) LIKE '%restaurant%'
+           OR LOWER(COALESCE(CAST(tags AS CHAR), '')) LIKE '%quan-an%'
+           OR LOWER(COALESCE(name, '')) REGEXP 'com|pho|bun|mien|hu tieu|banh canh|lau|hai san|restaurant|nha hang|quan an'
+         )
+         ORDER BY rating DESC, updated_at DESC
+         LIMIT 100`,
+        searchPattern, searchPattern, searchPattern, searchPattern, searchPattern
+    );
+    return (rows || []).map(serializeLocation).filter(location => isMainMealItem(location, location));
 }
 
 function resolveTransportMode(requestedMode, suggestion = '') {
@@ -507,8 +789,8 @@ function serializeLocation(row) {
         category: row.category,
         subcategory: row.subcategory,
         description: row.description,
-        latitude: Number(row.latitude),
-        longitude: Number(row.longitude),
+        latitude: row.latitude == null || row.latitude === '' ? null : Number(row.latitude),
+        longitude: row.longitude == null || row.longitude === '' ? null : Number(row.longitude),
         estimatedCost: row.estimated_cost != null && Number(row.estimated_cost) > 0 ? Number(row.estimated_cost) : null,
         suggestedDuration: row.suggested_duration,
         imageUrl: row.image_url,

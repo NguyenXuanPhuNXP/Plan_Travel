@@ -25,6 +25,36 @@ test('AI planner places meals and rest inside their requested windows', () => {
     assert.ok(Number(bySlot.get('dinner').startTime.slice(0, 2)) * 60 + Number(bySlot.get('dinner').startTime.slice(3)) >= 17 * 60 + 30);
 });
 
+test('manual relevance ranking wins over a shorter route when requested', () => {
+    const plan = schedulePlan({ days: [{ dayNumber: 1, items: [
+        { locationId: 'near', locationName: 'Nearby', location: { latitude: 10, longitude: 105.001 }, manualPreferenceRank: 1, durationMinutes: 30 },
+        { locationId: 'preferred', locationName: 'Preferred', location: { latitude: 10.05, longitude: 105 }, manualPreferenceRank: 0, durationMinutes: 30 }
+    ] }] }, { days: 1, departureTime: '08:00', startLocation: { latitude: 10, longitude: 105 }, transportMode: 'car', prioritizeRelevance: true });
+    assert.equal(plan.days[0].items[0].locationId, 'preferred');
+});
+
+test('main meal places occupy distinct meal windows while snack and drink places stay flexible', () => {
+    const point = (name, longitude, category, subcategory = '') => ({ name, latitude: 10, longitude, category, subcategory });
+    const plan = schedulePlan({ days: [{ dayNumber: 1, items: [
+        { locationId: 'restaurant-a', locationName: 'Restaurant A', location: point('Restaurant A', 105.001, 'catering', 'catering.restaurant'), manualPreferenceRank: 0, durationMinutes: 60 },
+        { locationId: 'restaurant-b', locationName: 'Restaurant B', location: point('Restaurant B', 105.002, 'catering', 'catering.restaurant'), manualPreferenceRank: 1, durationMinutes: 60 },
+        { locationId: 'restaurant-c', locationName: 'Local eatery', location: { ...point('Local eatery', 105.0025, 'food', 'restaurant'), tags: ['meal'] }, manualPreferenceRank: 2, durationMinutes: 60 },
+        { locationId: 'cafe', locationName: 'Cafe', location: point('Cafe', 105.003, 'catering', 'catering.cafe'), manualPreferenceRank: 3, durationMinutes: 30 }
+    ] }] }, { days: 1, departureTime: '08:00', startLocation: { latitude: 10, longitude: 105 }, prioritizeRelevance: true });
+    const byId = new Map(plan.days[0].items.map(item => [item.locationId, item]));
+    const minute = id => { const [hour, minutePart] = byId.get(id).startTime.split(':').map(Number); return hour * 60 + minutePart; };
+    const mainMealMinutes = [minute('restaurant-a'), minute('restaurant-b'), minute('restaurant-c')].sort((a,b)=>a-b);
+    assert.ok(mainMealMinutes[0] >= 7 * 60 && mainMealMinutes[0] <= 9 * 60 + 30);
+    assert.ok(mainMealMinutes[1] >= 11 * 60 && mainMealMinutes[1] <= 14 * 60);
+    assert.ok(mainMealMinutes[2] >= 17 * 60 && mainMealMinutes[2] <= 20 * 60 + 30);
+    assert.equal(byId.get('cafe').scheduleSlot, undefined, 'cafe is not classified into a main meal window');
+    const aiWizardPlan = schedulePlan({ days: [{ dayNumber: 1, items: [
+        { locationId: 'restaurant-a', locationName: 'Restaurant A', location: point('Restaurant A', 105.001, 'catering', 'catering.restaurant'), durationMinutes: 60 },
+        { locationId: 'restaurant-b', locationName: 'Restaurant B', location: point('Restaurant B', 105.002, 'catering', 'catering.restaurant'), durationMinutes: 60 }
+    ] }] }, { days: 1, departureTime: '08:00', startLocation: { latitude: 10, longitude: 105 } });
+    assert.ok(aiWizardPlan.days[0].items.every(item => item.scheduleSlot == null), 'AI wizard keeps its prior scheduling behavior');
+});
+
 test('AI planner does not use a car route or car speed as a flight/train itinerary', () => {
     const flight = estimateTravel(500, 'flight');
     const localFlightTransfer = estimateTravel(12, 'flight');
