@@ -586,6 +586,7 @@ enum business_role_status {
   approved
   rejected
   cancelled
+  revoked
 }
 
 model business_payments {

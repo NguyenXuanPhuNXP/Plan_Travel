@@ -4,12 +4,14 @@ import express from 'express';
 import prisma from '../src/config/db.js';
 import businessRoutes from '../src/routes/business.js';
 import adminRoutes from '../src/routes/businessAdmin.js';
+import adminUsersRoutes from '../src/routes/admin.js';
 import { errorHandler } from '../src/middleware/errorMiddleware.js';
 import { generateAccessToken } from '../src/services/jwtService.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PayOS } from '@payos/node';
+import { getProfileItineraries } from '../src/services/profileItineraryService.js';
 
 test('Business payOS checkout, application approval, GPS visit and verified review', async t => {
   const links = new Map();
@@ -49,7 +51,8 @@ test('Business payOS checkout, application approval, GPS visit and verified revi
   const users = [];
   let appId, businessId, locationId, privateTripId;
   const app = express(); app.use(express.json({ limit: '15mb' }));
-  app.use('/business', businessRoutes); app.use('/admin/business', adminRoutes); app.use(errorHandler);
+  app.use('/business', businessRoutes); app.use('/admin/business', adminRoutes);
+  app.use('/admin', adminUsersRoutes); app.use(errorHandler);
   const server = app.listen(0);
   await new Promise(resolve => server.once('listening', resolve));
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -121,6 +124,9 @@ test('Business payOS checkout, application approval, GPS visit and verified revi
     assert.equal((await request('POST', '/business/payments', owner)).status, 409);
     assert.equal((await request('POST', '/business/role/cancel', owner)).status, 409);
     assert.equal((await request('GET', '/business/role', owner)).data.canRegister, true);
+    const businessProfile = (await getProfileItineraries(users[0].id)).profile;
+    assert.equal(businessProfile.isBusiness, true);
+    assert.equal(Object.hasOwn(businessProfile, 'role'), false);
     assert.equal(await prisma.business_managers.count({ where: { user_id: users[0].id } }), 0);
     const draft = await request('POST', '/business/applications', owner, { ...profile, servicePlan: 'basic' });
     assert.equal(draft.status, 201, JSON.stringify(draft.data)); appId = draft.data.id;
@@ -254,6 +260,41 @@ test('Business payOS checkout, application approval, GPS visit and verified revi
     Object.assign(links.get(Number(upgrade.orderCode)), { status: 'PAID', amountPaid: 100_000 });
     assert.equal((await request('POST', `/business/payments/${upgrade.orderCode}/sync`, outsider)).data.status, 'paid');
     assert.equal((await request('GET', '/business/role', outsider)).data.activePlan.id, 'advanced');
+
+    const ownerManager = { business_id: BigInt(businessId), user_id: users[0].id };
+    await prisma.business_managers.update({ where: { business_id_user_id: ownerManager }, data: { status: 'active' } });
+    await prisma.business_managers.create({ data: { business_id: BigInt(businessId), user_id: users[1].id } });
+    await prisma.business_role_requests.update({ where: { user_id: users[0].id }, data: { plan: 'basic' } });
+    const outstanding = (await request('POST', '/business/payments', owner)).data;
+    const account = `/admin/users/${users[0].id}`;
+    const revoke = { role: 'user', reason: 'Thu hồi quyền kiểm thử' };
+    assert.equal((await request('PATCH', account, owner, revoke)).status, 403);
+    const revoked = await request('PATCH', account, admin, revoke);
+    assert.equal(revoked.status, 200, JSON.stringify(revoked.data));
+    assert.equal(revoked.data.role, 'user');
+    assert.equal(revoked.data.isActive, true);
+    assert.equal((await request('PATCH', account, admin, revoke)).status, 200);
+    assert.equal(await prisma.user_notifications.count({ where: { user_id: users[0].id, title: 'Đã gỡ quyền Business' } }), 1);
+    const roleAfterRevoke = (await request('GET', '/business/role', owner)).data;
+    assert.equal(roleAfterRevoke.canRegister, false);
+    assert.equal((await getProfileItineraries(users[0].id)).profile.isBusiness, false);
+    assert.equal(roleAfterRevoke.request.status, 'revoked');
+    assert.equal(roleAfterRevoke.request.reason, revoke.reason);
+    assert.equal(roleAfterRevoke.payments.find(payment => payment.orderCode === `${orderCode}`).status, 'paid');
+    assert.equal((await request('POST', '/business/role', owner, { plan: 'basic' })).status, 403);
+    assert.equal((await request('POST', '/business/payments', owner)).status, 403);
+    assert.equal((await request('POST', '/business/applications', owner, profile)).status, 403);
+    assert.equal((await request('GET', `/business/${businessId}/dashboard`, owner)).status, 403);
+    assert.equal((await request('GET', `/business/${businessId}/dashboard`, outsider)).status, 200);
+    const settledLink = links.get(Number(outstanding.orderCode));
+    Object.assign(settledLink, { status: 'PAID', amountPaid: 100_000 });
+    const lateData = { ...data, orderCode: settledLink.orderCode, paymentLinkId: settledLink.id };
+    assert.equal((await request('POST', webhook, '', { ...webhookBody, data: lateData, signature: await sign(lateData) })).status, 200);
+    assert.equal((await request('POST', `/business/payments/${outstanding.orderCode}/sync`, owner)).data.status, 'review');
+    assert.equal((await request('GET', '/business/role', owner)).data.request.status, 'revoked');
+    assert.equal((await request('PATCH', account, admin, { role: 'business' })).data.role, 'business');
+    assert.equal((await request('GET', '/business/role', owner)).data.request.status, 'approved');
+    assert.equal((await request('GET', `/business/${businessId}/dashboard`, owner)).status, 403);
   } finally {
     if (privateTripId) await prisma.itineraries.delete({ where: { id: privateTripId } });
     const evidence = users.length ? await prisma.business_evidence.findMany({ where: { application: { applicant_id: users[0].id } }, select: { storage_key: true } }) : [];
