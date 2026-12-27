@@ -19,6 +19,24 @@
 .wizard-trip-advice > summary { padding: 12px 0; min-height: 48px; color: var(--forest); font-size: 18px; font-weight: 600; cursor: pointer; }
 .wizard-container .card { box-shadow: none; }
 .wizard-container .timeline-day { border: 1px solid var(--border-color); border-radius: 12px; }
+.actual-time-adjuster { margin: 0 0 1rem; padding: 1rem; border: 1px solid var(--border-color); }
+.actual-time-adjuster h3 { margin: 0 0 .3rem; color: var(--forest); }
+.actual-time-adjuster > p { margin: 0 0 .9rem; color: var(--text-muted); }
+.actual-time-adjuster form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; gap: .75rem; }
+.actual-time-adjuster label { display: grid; gap: .3rem; color: var(--text-main); font-size: .88rem; font-weight: 600; }
+.actual-time-adjuster input, .actual-time-adjuster select, .actual-time-adjuster textarea { box-sizing: border-box; width: 100%; min-height: 42px; padding: .5rem .65rem; color: var(--text-main); background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-sm); font: inherit; }
+.actual-time-adjuster textarea { resize: vertical; }
+.actual-time-adjuster .actual-time-description { grid-column: span 2; }
+.actual-time-adjuster form > button { min-height: 42px; }
+.actual-time-notice { margin: .75rem 0 0; padding: .7rem .85rem; color: var(--text-main); background: var(--bg-subtle, var(--bg-card)); border: 1px solid var(--border-color); border-radius: var(--radius-sm); }
+.actual-time-preview { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--border-color); }
+.actual-time-preview > strong { color: var(--forest); }
+.actual-time-preview ol, .actual-time-change-list { display: grid; gap: .45rem; padding-left: 1.4rem; }
+.actual-time-preview li { line-height: 1.5; }
+.actual-time-preview li small { color: var(--text-muted); }
+.actual-time-preview li span { color: var(--accent-danger); }
+.actual-time-change-list { color: var(--text-muted); }
+.actual-time-change-list strong { color: var(--forest); }
 
 .planner-revision-panel {
   display: flex;
@@ -377,6 +395,8 @@
   }
 
   .planner-revision-panel { align-items: stretch; flex-direction: column; padding: 1rem; }
+  .actual-time-adjuster form { grid-template-columns: 1fr; }
+  .actual-time-adjuster .actual-time-description { grid-column: auto; }
   .planner-revision-overlay .planner-revision-modal { width: calc(100vw - 2rem); max-width: none; flex-basis: auto; }
   .planner-revision-trigger { width: 100%; }
   .planner-revision-overlay .trip-details-modal-header,

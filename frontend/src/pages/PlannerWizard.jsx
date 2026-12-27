@@ -144,6 +144,17 @@ const PlannerWizard = () => {
   const [optimizationLoading, setOptimizationLoading] = useState(false);
   const [optimizationPreview, setOptimizationPreview] = useState(null);
   const [optimizationFeedback, setOptimizationFeedback] = useState(null);
+  const [showActualTimeAdjuster, setShowActualTimeAdjuster] = useState(false);
+  const [actualTimeLoading, setActualTimeLoading] = useState(false);
+  const [actualTimePreview, setActualTimePreview] = useState(null);
+  const [actualTimeNotice, setActualTimeNotice] = useState(null);
+  const [actualTimeForm, setActualTimeForm] = useState({ dayNumber: '1', itemIndex: '0', description: '' });
+  const actualTimeRequestRef = useRef(false);
+  const updateActualTimeForm = updater => {
+    setActualTimeForm(previous => typeof updater === 'function' ? updater(previous) : updater);
+    setActualTimePreview(null);
+    setActualTimeNotice(null);
+  };
   const optimizationRequestRef = useRef(false);
   const currentPlanRef = useRef(currentPlan);
   currentPlanRef.current = currentPlan;
@@ -455,13 +466,22 @@ const PlannerWizard = () => {
         return;
       }
       if (!result?.plan || !result.changed) {
-        setOptimizationFeedback(result?.conflicts?.length ? result.conflicts : null);
-        setPlanNotice(result?.conflicts?.length
-          ? t(`Lịch được giữ nguyên; còn ${result.conflicts.length} xung đột cần bạn xử lý.`, `The itinerary was kept; ${result.conflicts.length} conflicts still need your review.`)
-          : t('Không tìm thấy thay đổi khả thi. Lịch trình hiện tại được giữ nguyên.', 'No feasible improvement was found. The current itinerary was kept.'));
+        if (result?.plan) {
+          setOptimizationPreview({ plan: result.plan, changes: [], conflicts: result.conflicts || [],
+            warnings: result.warnings || result.plan.warnings || [], warningSummary: result.warningSummary || null, fingerprint,
+            routeEstimateCount: result.routeEstimateCount || 0, unchanged: true });
+          setPlanNotice(result.conflicts?.length
+            ? t(`Lịch hiện tại vẫn được giữ nguyên; ${result.conflicts.length} xung đột được liệt kê trong bản xem trước.`, `The current itinerary stays unchanged; ${result.conflicts.length} conflicts are listed in the preview.`)
+            : t('Lịch hiện tại vẫn phù hợp, không cần đổi giờ hoặc thứ tự.', 'The current itinerary still fits; no time or order changes are needed.'));
+        } else {
+          setOptimizationFeedback(null);
+          setPlanNotice(t('Không tìm thấy thay đổi khả thi. Lịch trình hiện tại được giữ nguyên.', 'No feasible improvement was found. The current itinerary was kept.'));
+        }
         return;
       }
-      setOptimizationPreview({ plan: result.plan, changes: result.changes || [], conflicts: result.conflicts || [], fingerprint, routeEstimateCount: result.routeEstimateCount || 0 });
+      setOptimizationPreview({ plan: result.plan, changes: result.changes || [], conflicts: result.conflicts || [],
+        warnings: result.warnings || result.plan.warnings || [], warningSummary: result.warningSummary || null,
+        fingerprint, routeEstimateCount: result.routeEstimateCount || 0 });
     } catch (error) {
       setPlanNotice(error.response?.data?.message || error.message || t('Không thể tối ưu lịch trình lúc này. Lịch hiện tại vẫn được giữ nguyên.', 'Could not optimize the itinerary. Your current plan was kept.'));
     } finally {
@@ -478,8 +498,57 @@ const PlannerWizard = () => {
       return;
     }
     setCurrentPlan(optimizationPreview.plan);
+    setOptimizationFeedback(null);
     setPlanNotice(t('Đã áp dụng phương án tối ưu. Các giờ bạn đã khóa được giữ nguyên; xung đột còn lại được đánh dấu trong lịch.', 'Optimization applied. Your locked times were preserved; remaining conflicts are marked in the itinerary.'));
     setOptimizationPreview(null);
+  };
+
+  const requestActualTimeAdjustment = async event => {
+    event?.preventDefault();
+    if (!currentPlan || actualTimeRequestRef.current) return;
+    const snapshot = currentPlan;
+    const fingerprint = JSON.stringify(snapshot);
+    actualTimeRequestRef.current = true;
+    setActualTimeLoading(true);
+    setActualTimePreview(null);
+    setActualTimeNotice(null);
+    try {
+      const result = await locationService.adjustAutoPlanToActualTime({
+        plan: snapshot,
+        adjustment: { dayNumber: Number(actualTimeForm.dayNumber), itemIndex: Number(actualTimeForm.itemIndex), description: actualTimeForm.description.trim() },
+        travelerCount: Number(tripInfo.travelerCount) || 1,
+        maxStopsPerDay: tripInfo.maxStopsPerDay === 'auto' ? 8 : Number(tripInfo.maxStopsPerDay),
+        transportMode: snapshot.transportMode || tripInfo.transportMode || 'auto',
+        startLocation: tripInfo.startLocation || snapshot.startLocation || null,
+        budget: getEffectiveBudget()
+      });
+      if (JSON.stringify(currentPlanRef.current) !== fingerprint) {
+        setActualTimeNotice(t('Lịch đã đổi trong lúc tính lại. Phương án cũ bị bỏ; hãy gửi yêu cầu trên lịch mới.', 'The itinerary changed during recalculation. The stale proposal was discarded; submit again on the latest plan.'));
+        return;
+      }
+      if (!result?.plan || !result.changed) {
+        setActualTimeNotice(t('Lịch hiện tại vẫn phù hợp; chưa có thay đổi cần áp dụng.', 'The current itinerary still works; there is no useful change to apply.'));
+        return;
+      }
+      setActualTimePreview({ ...result, fingerprint, scenario: actualTimeForm.scenario });
+    } catch (error) {
+      setActualTimeNotice(error.response?.data?.message || error.message || t('Không thể tính lại lịch lúc này. Lịch hiện tại vẫn được giữ.', 'Could not recalculate the itinerary. Your current plan was kept.'));
+    } finally {
+      actualTimeRequestRef.current = false;
+      setActualTimeLoading(false);
+    }
+  };
+
+  const applyActualTimePreview = () => {
+    if (!actualTimePreview) return;
+    if (JSON.stringify(currentPlanRef.current) !== actualTimePreview.fingerprint) {
+      setActualTimePreview(null);
+      setActualTimeNotice(t('Lịch đã được sửa sau khi xem trước. Phương án cũ không được áp dụng; hãy tính lại.', 'The itinerary changed after preview. The stale proposal was not applied; recalculate it.'));
+      return;
+    }
+    setCurrentPlan(actualTimePreview.plan);
+    setActualTimeNotice(actualTimePreview.summary);
+    setActualTimePreview(null);
   };
 
   const saveManualPlan = async () => {
@@ -683,31 +752,69 @@ const PlannerWizard = () => {
               className="wizard-step-content"
             >
               <div className="wizard-nav-buttons" style={{ justifyContent: 'flex-start', marginBottom: '.75rem' }}>
+                <button type="button" className="btn btn-outline" onClick={() => { setShowActualTimeAdjuster(value => !value); setActualTimePreview(null); setActualTimeNotice(null); }} aria-expanded={showActualTimeAdjuster}>
+                  {t('Điều chỉnh theo giờ thực tế', 'Adjust for actual timing')}
+                </button>
                 <button type="button" className="btn btn-primary" onClick={optimizeCurrentPlan} disabled={optimizationLoading || adjustmentLoading} aria-busy={optimizationLoading}>
                   {optimizationLoading ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
                   {optimizationLoading ? t(' Đang tối ưu lịch…', ' Optimizing itinerary…') : t(' Tối ưu lịch trình', ' Optimize itinerary')}
                 </button>
               </div>
+              {showActualTimeAdjuster && <section className="card actual-time-adjuster" aria-label={t('Điều chỉnh lịch theo giờ thực tế', 'Adjust itinerary for actual timing')}>
+                <h3>{t('Điều gì đã thay đổi?', 'What changed?')}</h3>
+                <p>{t('Mô tả điều đã thay đổi hoặc điểm bạn muốn ưu tiên. AI sẽ hiểu câu của bạn rồi sắp lại phần lịch còn lại; ngày trước và điểm trước mốc vẫn được giữ nguyên.', 'Describe what changed or which stop you prefer. AI will interpret your request and rearrange the remaining schedule; earlier days and stops before the anchor stay unchanged.')}</p>
+                <form onSubmit={requestActualTimeAdjustment}>
+                  <label>{t('Ngày', 'Day')}<select disabled={actualTimeLoading} value={actualTimeForm.dayNumber} onChange={event => updateActualTimeForm(previous => ({ ...previous, dayNumber: event.target.value, itemIndex: '0' }))}>{(currentPlan?.days || []).map((day, index) => <option key={day.dayNumber || index} value={index + 1}>{t(`Ngày ${index + 1}`, `Day ${index + 1}`)}</option>)}</select></label>
+                  <label>{t('Điểm mặc định nếu câu chưa nêu điểm', 'Default stop if not named in your message')}<select disabled={actualTimeLoading} value={actualTimeForm.itemIndex} onChange={event => updateActualTimeForm(previous => ({ ...previous, itemIndex: event.target.value }))}>{(currentPlan?.days?.[Number(actualTimeForm.dayNumber) - 1]?.items || []).map((item, index) => <option key={`${item.locationId || item.location?.id || item.locationName}-${index}`} value={index}>{item.locationName || item.location?.name || item.customName || t('Địa điểm', 'Place')} · {item.startTime || t('chưa đặt giờ', 'unscheduled')}</option>)}</select></label>
+                  <label className="actual-time-description">{t('Tình huống hoặc mong muốn', 'Situation or preference')}<textarea disabled={actualTimeLoading} rows={3} maxLength={500} value={actualTimeForm.description} onChange={event => updateActualTimeForm(previous => ({ ...previous, description: event.target.value }))} placeholder={t('Ví dụ: Trễ 30 phút; tôi thích điểm thứ 3; không thích điểm này; đến điểm thứ 2 lúc 14:00; không thể đến điểm này.', 'For example: I am 30 minutes late; I like stop 3; I do not like this stop; reach stop 2 at 2 pm; I cannot visit this stop.')} required /></label>
+                  <button type="submit" className="btn btn-primary" disabled={actualTimeLoading || !actualTimeForm.description.trim() || !currentPlan?.days?.[Number(actualTimeForm.dayNumber) - 1]?.items?.length} aria-busy={actualTimeLoading}>{actualTimeLoading ? <Loader2 size={16} className="animate-spin" /> : null}{actualTimeLoading ? t('Đang phân tích và sắp lại…', 'Understanding and rescheduling…') : t('Xem trước lịch mới', 'Preview updated itinerary')}</button>
+                </form>
+                {actualTimeNotice && <p className="actual-time-notice" role="status">{actualTimeNotice}</p>}
+                {actualTimePreview && <div className="actual-time-preview" aria-live="polite">
+                  <strong>{actualTimePreview.summary}</strong>
+                  <ol>{actualTimePreview.plan.days[Number(actualTimeForm.dayNumber) - 1]?.items.map((item, index) => <li key={`${item.locationId || item.location?.id || item.locationName}-${index}`}><b>{item.startTime || t('Chưa xếp giờ', 'Time unavailable')}–{item.endTime || '—'}</b> · {item.locationName || item.location?.name || item.customName || t('Địa điểm', 'Place')} · {item.durationMinutes ? t(`${item.durationMinutes} phút`, `${item.durationMinutes} min`) : t('thời lượng chưa rõ', 'duration unknown')}{item.travelMinutesFromPrevious != null && <small> · {t('Di chuyển: ', 'Travel: ')}{item.travelMinutesFromPrevious}{t(' phút', ' min')}{item.travelIsEstimated && t(' (ước tính)', ' (estimated)')}</small>}{item.scheduleConflict && <span> · {t('Cần kiểm tra: ', 'Please check: ')}{item.scheduleConflict}</span>}</li>)}</ol>
+                  {actualTimePreview.changes?.length > 0 && <ul className="actual-time-change-list">{actualTimePreview.changes.map((change, index) => <li key={`${change.name}-${index}`}><strong>{change.reordered ? t('Đổi thứ tự', 'Order changed') : t('Đổi giờ', 'Time changed')}</strong> · {change.name}: {change.fromStart || t('chưa đặt giờ', 'unscheduled')} → {change.toStart || t('chưa xếp được', 'unscheduled')} — {change.reason}</li>)}</ul>}
+                  {actualTimePreview.skipped?.map((item, index) => <p key={`skip-${index}`}><strong>{t('Có thể bỏ qua:', 'May skip:')}</strong> {item.name} — {item.reason}</p>)}
+                  {actualTimePreview.missingData?.length > 0 && <p>{actualTimePreview.missingData.join(' ')}</p>}
+                  <div className="wizard-nav-buttons"><button type="button" className="btn btn-primary" onClick={applyActualTimePreview}>{t('Áp dụng lịch này', 'Apply this itinerary')}</button><button type="button" className="btn btn-outline" onClick={() => { setActualTimePreview(null); setActualTimeNotice(t('Lịch hiện tại được giữ nguyên.', 'The current itinerary was kept.')); }}>{t('Giữ lịch hiện tại', 'Keep current itinerary')}</button></div>
+                </div>}
+              </section>}
               {planNotice && <p role="status" className="card" style={{ padding: '1rem', marginBottom: '1rem' }}>{planNotice}</p>}
               {optimizationFeedback && <section className="card" style={{ padding: '1rem', marginBottom: '1rem' }} aria-label={t('Xung đột chưa giải quyết', 'Unresolved conflicts')}>
                 <ul>{optimizationFeedback.map((conflict, index) => <li key={`${conflict.day}-${conflict.name}-${index}`}>{t(`Ngày ${conflict.day}`, `Day ${conflict.day}`)} · {conflict.name}: {conflict.reason} {conflict.suggestion}</li>)}</ul>
               </section>}
               {optimizationPreview && <section className="card" style={{ padding: '1rem', marginBottom: '1rem', border: '1px solid var(--color-primary, #6f7f57)' }} aria-label={t('Xem trước tối ưu lịch trình', 'Itinerary optimization preview')}>
                 <strong>{t('Xem trước phương án tối ưu', 'Preview optimization')}</strong>
-                <p>{t(`Đề xuất thay đổi ${optimizationPreview.changes.length} điểm về thứ tự, ngày hoặc giờ. Không có địa điểm nào bị xóa; xem lại trước khi áp dụng.`, `The proposal changes the order, day, or time of ${optimizationPreview.changes.length} stops. No locations are removed; review before applying.`)}</p>
+                <p>{optimizationPreview.unchanged
+                  ? t('Lịch hiện tại vẫn được giữ nguyên vì chưa có cách cải thiện khả thi. Các xung đột còn lại được liệt kê bên dưới.', 'The current itinerary stays unchanged because no feasible improvement was found. Remaining conflicts are listed below.')
+                  : optimizationPreview.changes.some(change => change.removed)
+                    ? t(`Đề xuất điều chỉnh ${optimizationPreview.changes.length} điểm; ${optimizationPreview.changes.filter(change => change.removed).length} điểm không thể xếp trong ngày cuối sẽ được lược bỏ nếu bạn áp dụng.`, `The proposal changes ${optimizationPreview.changes.length} stops; ${optimizationPreview.changes.filter(change => change.removed).length} infeasible final-day stops will be removed if you apply it.`)
+                    : t(`Đề xuất thay đổi ${optimizationPreview.changes.length} điểm về thứ tự, ngày hoặc giờ. Không có địa điểm nào bị xóa; xem lại trước khi áp dụng.`, `The proposal changes the order, day, or time of ${optimizationPreview.changes.length} stops. No locations are removed; review before applying.`)}</p>
                 <p role="status">{optimizationPreview.routeEstimateCount > 0
                   ? t(`Có dữ liệu tuyến cho ${optimizationPreview.routeEstimateCount} chặng; các chặng còn lại dùng thời gian ước tính.`, `Route data is available for ${optimizationPreview.routeEstimateCount} legs; remaining legs use estimated travel times.`)
                   : t('Chưa có dữ liệu tuyến đường; thời gian di chuyển dùng ước tính và được đánh dấu trong lịch.', 'Route data is unavailable; travel times are estimates and are marked in the itinerary.')}</p>
+                {optimizationPreview.warningSummary && <p role="status">{t(
+                  `Đã kiểm tra ${optimizationPreview.warningSummary.checked} cảnh báo trước tối ưu; ${optimizationPreview.warningSummary.noLongerReported} cảnh báo không còn xuất hiện sau khi xếp lại. Còn ${optimizationPreview.warningSummary.remaining} cảnh báo trong phương án.`,
+                  `Rechecked ${optimizationPreview.warningSummary.checked} prior warnings; ${optimizationPreview.warningSummary.noLongerReported} no longer appear after rescheduling. ${optimizationPreview.warningSummary.remaining} warnings remain in the proposal.`
+                )}</p>}
+                {optimizationPreview.warningSummary?.resolutions?.length > 0 && <div><strong>{t('Cách xử lý từng cảnh báo', 'How each warning was handled')}</strong><ul>{optimizationPreview.warningSummary.resolutions.map((resolution, index) => <li key={`${resolution.day}-${resolution.location || resolution.status}-${index}`}>
+                  <strong>{resolution.status === 'removed' ? t('Đã lược bỏ', 'Removed') : resolution.status === 'rescheduled' ? t('Đã xếp lại', 'Rescheduled') : resolution.status === 'remaining' ? t('Còn cần xử lý', 'Still needs attention') : t('Đã kiểm tra lại', 'Rechecked')}</strong> · {resolution.message}
+                </li>)}</ul></div>}
+                {optimizationPreview.warnings?.length > 0 && <div><strong>{t('Cảnh báo sau khi tối ưu', 'Warnings after optimization')}</strong><ul>{optimizationPreview.warnings.slice(0, 20).map((warning, index) => <li key={`${warning.day}-${warning.locationId || warning.location}-${index}`}>
+                  {warning.day ? t(`Ngày ${warning.day}`, `Day ${warning.day}`) : t('Toàn chuyến', 'Full trip')}{warning.location ? ` · ${warning.location}` : ''}: {warning.reason}
+                </li>)}</ul>{optimizationPreview.warnings.length > 20 && <p>{t(`Còn ${optimizationPreview.warnings.length - 20} cảnh báo khác.`, `${optimizationPreview.warnings.length - 20} more warnings.`)}</p>}</div>}
                 {optimizationPreview.changes.length > 0 && <ul>{optimizationPreview.changes.slice(0, 30).map((change, index) => <li key={`${change.name}-${index}`}>
-                  {change.name}: {change.fromDay !== change.toDay ? t(`Ngày ${change.fromDay} → ${change.toDay}`, `Day ${change.fromDay} → ${change.toDay}`) : t(`Ngày ${change.toDay}`, `Day ${change.toDay}`)}
-                  {change.fromPosition !== change.toPosition && t(` · điểm ${change.fromPosition} → ${change.toPosition}`, ` · stop ${change.fromPosition} → ${change.toPosition}`)}
-                  {` · ${change.fromStart || t('chưa đặt giờ', 'unscheduled')}–${change.fromEnd || '—'} → ${change.toStart || t('chưa đặt giờ', 'unscheduled')}–${change.toEnd || '—'}`}
-                  {change.userTimeLocked && t(' · giờ người dùng đã khóa', ' · user-locked time')}
+                  {change.removed
+                    ? <>{change.name}: {t(`Đề xuất lược bỏ khỏi Ngày ${change.fromDay} vì không thể xếp lịch.`, `Proposed removal from Day ${change.fromDay} because it cannot be scheduled.`)} {change.removalReason}</>
+                    : <>{change.name}: {change.fromDay !== change.toDay ? t(`Ngày ${change.fromDay} → ${change.toDay}`, `Day ${change.fromDay} → ${change.toDay}`) : t(`Ngày ${change.toDay}`, `Day ${change.toDay}`)}
+                      {change.fromPosition !== change.toPosition && t(` · điểm ${change.fromPosition} → ${change.toPosition}`, ` · stop ${change.fromPosition} → ${change.toPosition}`)}
+                      {` · ${change.fromStart || t('chưa đặt giờ', 'unscheduled')}–${change.fromEnd || '—'} → ${change.toStart || t('chưa đặt giờ', 'unscheduled')}–${change.toEnd || '—'}`}
+                      {change.userTimeLocked && t(' · giờ người dùng đã khóa', ' · user-locked time')}</>}
                 </li>)}</ul>}
                 {optimizationPreview.changes.length > 30 && <p>{t(`Còn ${optimizationPreview.changes.length - 30} thay đổi khác.`, `${optimizationPreview.changes.length - 30} more changes.`)}</p>}
                 {optimizationPreview.conflicts.length > 0 && <div><strong>{t('Xung đột còn lại', 'Remaining conflicts')}</strong><ul>{optimizationPreview.conflicts.slice(0, 20).map((conflict, index) => <li key={`${conflict.day}-${conflict.name}-${index}`}>{t(`Ngày ${conflict.day}`, `Day ${conflict.day}`)} · {conflict.name}: {conflict.reason} {conflict.suggestion}</li>)}</ul></div>}
                 <div className="wizard-nav-buttons" style={{ justifyContent: 'flex-start' }}>
-                  <button type="button" className="btn btn-primary" onClick={applyOptimizationPreview}>{t('Áp dụng phương án', 'Apply proposal')}</button>
+                  <button type="button" className="btn btn-primary" onClick={applyOptimizationPreview}>{optimizationPreview.unchanged ? t('Áp dụng lịch trình', 'Apply itinerary') : t('Áp dụng phương án', 'Apply proposal')}</button>
                   <button type="button" className="btn btn-outline" onClick={() => setOptimizationPreview(null)}>{t('Hủy, giữ lịch hiện tại', 'Cancel and keep current plan')}</button>
                 </div>
               </section>}
