@@ -41,6 +41,13 @@ const revisionVisitKey = (item, dayNumber) => {
   return `custom:${revisionNormalize(item?.customName || item?.locationName || item?.location?.name)}:${Number(dayNumber) || 1}`;
 };
 const hasCoordinates = location => Number.isFinite(Number(location?.lat ?? location?.latitude)) && Number.isFinite(Number(location?.lng ?? location?.longitude));
+const locationIdentityKeys = entry => {
+  const location = entry?.location || entry || {};
+  const id = entry?.locationId ?? location.id ?? entry?.id;
+  const externalId = location.externalId ?? location.external_id ?? entry?.externalId ?? entry?.external_id;
+  return [id == null ? null : `id:${String(id)}`, externalId == null || externalId === '' ? null : `external:${String(externalId)}`].filter(Boolean);
+};
+const locationSuggestionKey = entry => locationIdentityKeys(entry).find(key => key.startsWith('external:')) || locationIdentityKeys(entry)[0];
 const revisionMapLocation = (item, day, stopNumber) => {
   const location = item?.location || item || {};
   return {
@@ -134,6 +141,12 @@ const PlannerWizard = () => {
   const [showEditTripInfo, setShowEditTripInfo] = useState(false);
   const [pendingAdjustment, setPendingAdjustment] = useDraft(scope, 'pendingAdjustment', null);
   const [adjustmentLoading, setAdjustmentLoading] = useDraft(scope, 'adjustmentLoading', false);
+  const [optimizationLoading, setOptimizationLoading] = useState(false);
+  const [optimizationPreview, setOptimizationPreview] = useState(null);
+  const [optimizationFeedback, setOptimizationFeedback] = useState(null);
+  const optimizationRequestRef = useRef(false);
+  const currentPlanRef = useRef(currentPlan);
+  currentPlanRef.current = currentPlan;
   const [acknowledgedLongTravel, setAcknowledgedLongTravel] = useDraft(scope, 'acknowledgedLongTravel', emptyAcknowledgements);
   const [showRevision, setShowRevision] = useState(false);
   const [revisionDescription, setRevisionDescription] = useState('');
@@ -236,17 +249,23 @@ const PlannerWizard = () => {
         if (!/^\d+$/.test(String(saved.id))) throw new Error(t(`Chưa lưu được địa điểm “${location.name}”. Hãy thử lại.`, `Could not save “${location.name}”. Try again.`));
         selectedLocationIds.push(String(saved.id));
       }
-      const plan = await locationService.getAutoPlan({
+      const [plan, rankedSuggestionResult] = await Promise.all([locationService.getAutoPlan({
         region: tripInfo.destination.trim(), days: computeDays(), budget: getEffectiveBudget(),
         preferences: tripInfo.preferences, travelerCount,
         transportMode: tripInfo.transportMode, startDate: tripInfo.startDate, endDate: tripInfo.endDate,
         selectedLocationIds, departureTime: tripInfo.departureTime, maxStopsPerDay: tripInfo.maxStopsPerDay,
         startLocation: tripInfo.startLocation
-      });
+      }), locationService.getSuggestions(tripInfo.destination.trim(), computeDays(), getEffectiveBudget(), tripInfo.preferences).catch(error => {
+        console.warn('Planner suggestion ranking failed:', error.message);
+        return { suggestions: [] };
+      })]);
       if (!plan.days?.some(day => day.items?.length)) throw new Error(t('Chưa có dữ liệu địa điểm cho điểm đến này. Hãy thử lại sau.', "There are no places available for this destination yet. Try again later."));
       const stops = plan.days.flatMap(day => [...day.items, ...(day.unassignedItems || [])].map(item => item.location || item).filter(stop => stop && (stop.id || stop.name)));
       const uniqueStops = [...new Map(stops.map(stop => [String(stop.id || stop.name), stop])).values()];
-      setSuggestions(uniqueStops);
+      const rankedSuggestions = Array.isArray(rankedSuggestionResult?.suggestions) ? rankedSuggestionResult.suggestions : [];
+      setSuggestions(previous => [...new Map([...previous, ...rankedSuggestions, ...uniqueStops]
+        .filter(location => locationIdentityKeys(location).length)
+        .map(location => [locationSuggestionKey(location), location])).values()]);
       setSelectedLocations(uniqueStops);
       setAutoPlan(plan);
       setCurrentPlan(plan);
@@ -407,6 +426,60 @@ const PlannerWizard = () => {
     const revisedLocations = revisedPlan.days.flatMap(day => [...day.items, ...(day.unassignedItems || [])].map(item => item.location || item).filter(location => location && (location.id || location.name)));
     setSelectedLocations([...new Map(revisedLocations.map(location => [String(location.id || location.name), location])).values()]);
     setPendingAdjustment(null);
+  };
+
+  const optimizeCurrentPlan = async () => {
+    if (!currentPlan || optimizationRequestRef.current) return;
+    const snapshot = currentPlan;
+    const fingerprint = JSON.stringify(snapshot);
+    optimizationRequestRef.current = true;
+    setOptimizationLoading(true);
+    setOptimizationPreview(null);
+    setOptimizationFeedback(null);
+    setPlanNotice('');
+    try {
+      const result = await locationService.optimizeAutoPlan({
+        plan: snapshot,
+        region: tripInfo.destination,
+        days: snapshot.days?.length || computeDays(),
+        travelerCount: Number(tripInfo.travelerCount) || 1,
+        departureTime: tripInfo.departureTime || snapshot.departureTime || '08:00',
+        startLocation: tripInfo.startLocation || snapshot.startLocation || null,
+        maxStopsPerDay: tripInfo.maxStopsPerDay === 'auto' ? 8 : Number(tripInfo.maxStopsPerDay),
+        transportMode: snapshot.transportMode || tripInfo.transportMode || 'auto',
+        budget: getEffectiveBudget(),
+        preferences: tripInfo.preferences || []
+      });
+      if (JSON.stringify(currentPlanRef.current) !== fingerprint) {
+        setPlanNotice(t('Lịch trình đã thay đổi trong lúc tối ưu. Kết quả cũ bị bỏ; hãy chạy lại trên bản mới.', 'The itinerary changed while optimization was running. The stale result was discarded; run it again on the latest plan.'));
+        return;
+      }
+      if (!result?.plan || !result.changed) {
+        setOptimizationFeedback(result?.conflicts?.length ? result.conflicts : null);
+        setPlanNotice(result?.conflicts?.length
+          ? t(`Lịch được giữ nguyên; còn ${result.conflicts.length} xung đột cần bạn xử lý.`, `The itinerary was kept; ${result.conflicts.length} conflicts still need your review.`)
+          : t('Không tìm thấy thay đổi khả thi. Lịch trình hiện tại được giữ nguyên.', 'No feasible improvement was found. The current itinerary was kept.'));
+        return;
+      }
+      setOptimizationPreview({ plan: result.plan, changes: result.changes || [], conflicts: result.conflicts || [], fingerprint, routeEstimateCount: result.routeEstimateCount || 0 });
+    } catch (error) {
+      setPlanNotice(error.response?.data?.message || error.message || t('Không thể tối ưu lịch trình lúc này. Lịch hiện tại vẫn được giữ nguyên.', 'Could not optimize the itinerary. Your current plan was kept.'));
+    } finally {
+      optimizationRequestRef.current = false;
+      setOptimizationLoading(false);
+    }
+  };
+
+  const applyOptimizationPreview = () => {
+    if (!optimizationPreview) return;
+    if (JSON.stringify(currentPlanRef.current) !== optimizationPreview.fingerprint) {
+      setOptimizationPreview(null);
+      setPlanNotice(t('Lịch trình đã được chỉnh sửa sau khi xem trước. Phương án cũ không được áp dụng; hãy tối ưu lại.', 'The itinerary changed after this preview. The stale proposal was not applied; optimize again.'));
+      return;
+    }
+    setCurrentPlan(optimizationPreview.plan);
+    setPlanNotice(t('Đã áp dụng phương án tối ưu. Các giờ bạn đã khóa được giữ nguyên; xung đột còn lại được đánh dấu trong lịch.', 'Optimization applied. Your locked times were preserved; remaining conflicts are marked in the itinerary.'));
+    setOptimizationPreview(null);
   };
 
   const saveManualPlan = async () => {
@@ -609,7 +682,35 @@ const PlannerWizard = () => {
               exit={{ opacity: 0, x: -30 }}
               className="wizard-step-content"
             >
+              <div className="wizard-nav-buttons" style={{ justifyContent: 'flex-start', marginBottom: '.75rem' }}>
+                <button type="button" className="btn btn-primary" onClick={optimizeCurrentPlan} disabled={optimizationLoading || adjustmentLoading} aria-busy={optimizationLoading}>
+                  {optimizationLoading ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
+                  {optimizationLoading ? t(' Đang tối ưu lịch…', ' Optimizing itinerary…') : t(' Tối ưu lịch trình', ' Optimize itinerary')}
+                </button>
+              </div>
               {planNotice && <p role="status" className="card" style={{ padding: '1rem', marginBottom: '1rem' }}>{planNotice}</p>}
+              {optimizationFeedback && <section className="card" style={{ padding: '1rem', marginBottom: '1rem' }} aria-label={t('Xung đột chưa giải quyết', 'Unresolved conflicts')}>
+                <ul>{optimizationFeedback.map((conflict, index) => <li key={`${conflict.day}-${conflict.name}-${index}`}>{t(`Ngày ${conflict.day}`, `Day ${conflict.day}`)} · {conflict.name}: {conflict.reason} {conflict.suggestion}</li>)}</ul>
+              </section>}
+              {optimizationPreview && <section className="card" style={{ padding: '1rem', marginBottom: '1rem', border: '1px solid var(--color-primary, #6f7f57)' }} aria-label={t('Xem trước tối ưu lịch trình', 'Itinerary optimization preview')}>
+                <strong>{t('Xem trước phương án tối ưu', 'Preview optimization')}</strong>
+                <p>{t(`Đề xuất thay đổi ${optimizationPreview.changes.length} điểm về thứ tự, ngày hoặc giờ. Không có địa điểm nào bị xóa; xem lại trước khi áp dụng.`, `The proposal changes the order, day, or time of ${optimizationPreview.changes.length} stops. No locations are removed; review before applying.`)}</p>
+                <p role="status">{optimizationPreview.routeEstimateCount > 0
+                  ? t(`Có dữ liệu tuyến cho ${optimizationPreview.routeEstimateCount} chặng; các chặng còn lại dùng thời gian ước tính.`, `Route data is available for ${optimizationPreview.routeEstimateCount} legs; remaining legs use estimated travel times.`)
+                  : t('Chưa có dữ liệu tuyến đường; thời gian di chuyển dùng ước tính và được đánh dấu trong lịch.', 'Route data is unavailable; travel times are estimates and are marked in the itinerary.')}</p>
+                {optimizationPreview.changes.length > 0 && <ul>{optimizationPreview.changes.slice(0, 30).map((change, index) => <li key={`${change.name}-${index}`}>
+                  {change.name}: {change.fromDay !== change.toDay ? t(`Ngày ${change.fromDay} → ${change.toDay}`, `Day ${change.fromDay} → ${change.toDay}`) : t(`Ngày ${change.toDay}`, `Day ${change.toDay}`)}
+                  {change.fromPosition !== change.toPosition && t(` · điểm ${change.fromPosition} → ${change.toPosition}`, ` · stop ${change.fromPosition} → ${change.toPosition}`)}
+                  {` · ${change.fromStart || t('chưa đặt giờ', 'unscheduled')}–${change.fromEnd || '—'} → ${change.toStart || t('chưa đặt giờ', 'unscheduled')}–${change.toEnd || '—'}`}
+                  {change.userTimeLocked && t(' · giờ người dùng đã khóa', ' · user-locked time')}
+                </li>)}</ul>}
+                {optimizationPreview.changes.length > 30 && <p>{t(`Còn ${optimizationPreview.changes.length - 30} thay đổi khác.`, `${optimizationPreview.changes.length - 30} more changes.`)}</p>}
+                {optimizationPreview.conflicts.length > 0 && <div><strong>{t('Xung đột còn lại', 'Remaining conflicts')}</strong><ul>{optimizationPreview.conflicts.slice(0, 20).map((conflict, index) => <li key={`${conflict.day}-${conflict.name}-${index}`}>{t(`Ngày ${conflict.day}`, `Day ${conflict.day}`)} · {conflict.name}: {conflict.reason} {conflict.suggestion}</li>)}</ul></div>}
+                <div className="wizard-nav-buttons" style={{ justifyContent: 'flex-start' }}>
+                  <button type="button" className="btn btn-primary" onClick={applyOptimizationPreview}>{t('Áp dụng phương án', 'Apply proposal')}</button>
+                  <button type="button" className="btn btn-outline" onClick={() => setOptimizationPreview(null)}>{t('Hủy, giữ lịch hiện tại', 'Cancel and keep current plan')}</button>
+                </div>
+              </section>}
               {visiblePlanWarnings.length > 0 && <section className="card" style={{ padding: '1rem', marginBottom: '1rem' }} role="alert"><strong>{t("Lịch trình cần bạn xác nhận", "Review your itinerary")}</strong>{visiblePlanWarnings.map((warning, index) => {
                 if (warning.longTravel && acknowledgedLongTravel.has(warningKey(warning))) return null;
                 const dayItems = currentPlan.days?.find(day => Number(day.dayNumber) === Number(warning.day))?.items || [];
@@ -644,6 +745,7 @@ const PlannerWizard = () => {
                 key={scope}
                 plan={currentPlan}
                 selectedLocations={selectedLocations}
+                suggestionLocations={suggestions}
                 totalDays={computeDays()}
                 maxStopsPerDay={tripInfo.maxStopsPerDay === 'auto' ? 8 : Number(tripInfo.maxStopsPerDay)}
                 destination={tripInfo.destination}

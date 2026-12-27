@@ -10,6 +10,7 @@ router.post('/assistant', optionalAuth, rateLimit({ limit: 60, windowMs: 60 * 60
 router.post('/planner/locations', authenticate, userOnly, asyncHandler(controller.getPlannerLocations));
 router.post('/planner/generate', authenticate, userOnly, asyncHandler(controller.generatePlan));
 router.post('/planner/revise', authenticate, userOnly, asyncHandler(controller.revisePlan));
+router.post('/planner/optimize', authenticate, userOnly, asyncHandler(controller.optimizePlan));
 router.post('/places/search', authenticate, userOnly, asyncHandler(controller.searchPlaces));
 router.post('/places/search-image', authenticate, userOnly, asyncHandler(controller.searchPlacesByImage));
 export default router;

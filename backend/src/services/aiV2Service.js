@@ -547,6 +547,147 @@ export async function revisePlanDraft(body = {}) {
     revision: { description: String(body.description || ''), diff, expectedUpdatedAt: body.expectedUpdatedAt || null } }, diff, expectedUpdatedAt: body.expectedUpdatedAt || null };
 }
 
+export async function optimizePlanDraft(body = {}) {
+  const plan = body.plan;
+  const requestedDays = Number(body.days || plan?.days?.length);
+  if (!plan || !Array.isArray(plan.days) || !Number.isInteger(requestedDays) || requestedDays < 1 || requestedDays > 30 || plan.days.length !== requestedDays) {
+    throw { status: 400, code: 'INVALID_OPTIMIZATION_PLAN', message: 'Lịch trình cần có từ 1 đến 30 ngày hợp lệ.' };
+  }
+  const totalItems = plan.days.reduce((sum, day) => sum + (Array.isArray(day?.items) ? day.items.length : 0) + (Array.isArray(day?.unassignedItems) ? day.unassignedItems.length : 0), 0);
+  if (plan.days.some(day => !Array.isArray(day?.items) || (day.unassignedItems != null && !Array.isArray(day.unassignedItems))) || totalItems < 1 || totalItems > 600) {
+    throw { status: 400, code: 'INVALID_OPTIMIZATION_ITEMS', message: 'Lịch trình cần có từ 1 đến 600 điểm dừng hợp lệ.' };
+  }
+  const maxStopsPerDay = Number(body.maxStopsPerDay || plan.maxStopsPerDay || 8);
+  if (!Number.isInteger(maxStopsPerDay) || maxStopsPerDay < 1 || maxStopsPerDay > 8) {
+    throw { status: 400, code: 'INVALID_OPTIMIZATION_LIMIT', message: 'Giới hạn điểm hoạt động mỗi ngày của AI Planner phải từ 1 đến 8.' };
+  }
+  const validClock = value => value == null || value === '' || /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(String(value));
+  if (plan.days.some(day => [...day.items, ...(day.unassignedItems || [])].some(item => !item || typeof item !== 'object' || !validClock(item.startTime) || !validClock(item.endTime)))) {
+    throw { status: 400, code: 'INVALID_OPTIMIZATION_TIME', message: 'Một hoặc nhiều điểm có giờ không hợp lệ (định dạng HH:mm).' };
+  }
+  const clockMinutes = value => value ? Number(value.slice(0, 2)) * 60 + Number(value.slice(3, 5)) : null;
+  if (plan.days.some(day => [...day.items, ...(day.unassignedItems || [])].some(item => item.startTime && item.endTime && clockMinutes(item.startTime) >= clockMinutes(item.endTime)))) {
+    throw { status: 400, code: 'INVALID_OPTIMIZATION_INTERVAL', message: 'Giờ kết thúc phải sau giờ bắt đầu trong cùng ngày.' };
+  }
+  const startLocation = plannerStartLocation(body.startLocation || plan.startLocation);
+  const transportMode = String(body.transportMode || plan.transportMode || 'auto').slice(0, 40);
+  const travelerCount = Number(body.travelerCount || plan.travelerCount || 1);
+  if (!Number.isInteger(travelerCount) || travelerCount < 1 || travelerCount > 100) {
+    throw { status: 400, code: 'INVALID_OPTIMIZATION_TRAVELERS', message: 'Số người đi cần từ 1 đến 100.' };
+  }
+  const budget = body.budget ?? plan.budget ?? null;
+  if (budget != null && (!Number.isFinite(Number(budget)) || Number(budget) < 0 || Number(budget) > 1_000_000_000_000)) {
+    throw { status: 400, code: 'INVALID_OPTIMIZATION_BUDGET', message: 'Ngân sách không hợp lệ.' };
+  }
+  const requestedDeparture = body.departureTime || plan.departureTime || '08:00';
+  if (!validClock(requestedDeparture)) throw { status: 400, code: 'INVALID_OPTIMIZATION_DEPARTURE', message: 'Giờ khởi hành không hợp lệ (định dạng HH:mm).' };
+  const departureTime = String(requestedDeparture);
+  const originalDays = plan.days.map((day, dayIndex) => ({
+    ...day,
+    dayNumber: dayIndex + 1,
+    items: [...day.items, ...(day.unassignedItems || [])].map((item, itemIndex) => ({
+      ...item,
+      _optimizerKey: `d${dayIndex + 1}-i${itemIndex + 1}`,
+      _optimizerOriginalDay: dayIndex + 1,
+      ...(item.userTimeLocked && item.startTime ? { notBeforeTime: item.startTime, latestStartTime: item.startTime } : {})
+    })),
+    unassignedItems: []
+  }));
+  const stableOriginal = originalDays.flatMap(day => day.items.map((item, itemIndex) => ({
+    key: item._optimizerKey, day: item._optimizerOriginalDay, start: item.startTime || null, end: item.endTime || null,
+    name: item.locationName || item.location?.name || item.customName || 'Điểm dừng', locked: Boolean(item.userTimeLocked), position: itemIndex + 1
+  })));
+  const scheduleOptions = {
+    days: requestedDays,
+    travelerCount,
+    departureTime,
+    startLocation,
+    maxStopsPerDay,
+    transportMode,
+    budget,
+    selectedLocationOrder: [],
+    costScope: plan.costScope || 'GROUP',
+    costBreakdown: plan.costBreakdown || plan.costEstimates?.costBreakdown || []
+  };
+  const [{ schedulePlan }, { buildRouteEstimates }] = await Promise.all([
+    import('./aiPlannerEngine.js'), import('./aiSuggestionService.js')
+  ]);
+  const basePlan = { ...plan, days: originalDays };
+  const routeDraft = schedulePlan(basePlan, scheduleOptions);
+  const routeEstimates = await buildRouteEstimates(routeDraft, { startLocation, transportMode });
+  const scheduled = schedulePlan(basePlan, { ...scheduleOptions, routeEstimates });
+  const originalByKey = new Map(stableOriginal.map(item => [item.key, item]));
+  const schedulerKeys = new Set(scheduled.days.flatMap(day => [...(day.items || []), ...(day.unassignedItems || [])].map(item => item._optimizerKey).filter(Boolean)));
+  const resultDays = scheduled.days.map(day => {
+    const merged = [...(day.items || []), ...(day.unassignedItems || [])];
+    const foundKeys = new Set(merged.map(item => item._optimizerKey));
+    // The scheduler may return over-capacity stops separately. Keep them visible in the day editor.
+    for (const original of originalDays.find(source => source.dayNumber === day.dayNumber)?.items || []) {
+      if (!foundKeys.has(original._optimizerKey) && !schedulerKeys.has(original._optimizerKey)) merged.push({ ...original, scheduleConflict: original.scheduleConflict || `Chưa thể xếp trong giới hạn ${maxStopsPerDay} điểm/ngày; điểm được giữ lại.` });
+    }
+    const items = merged.map(item => {
+      const source = originalByKey.get(item._optimizerKey);
+      const { _optimizerKey, _optimizerOriginalDay, ...clean } = item;
+      if (!source?.locked) return { ...clean, optimizationKey: _optimizerKey };
+      const exactStart = source.start;
+      const exactEnd = source.end;
+      return { ...clean, optimizationKey: _optimizerKey, startTime: exactStart, endTime: exactEnd,
+        scheduleConflict: clean.scheduleConflict || null };
+    });
+    return { ...day, items, unassignedItems: [] };
+  });
+  const finalPlan = { ...scheduled, days: resultDays, startLocation,
+    missingData: [...new Set([...(scheduled.missingData || []), ...(!startLocation ? ['Chưa có vị trí khởi hành; điểm đầu tiên của ngày được dùng làm mốc tuyến.'] : [])])] };
+  const overlapWarnings = [];
+  finalPlan.days = finalPlan.days.map(day => {
+    const items = [...day.items];
+    for (let first = 0; first < items.length; first += 1) {
+      const firstStart = clockMinutes(items[first].startTime);
+      const firstEnd = clockMinutes(items[first].endTime);
+      if (firstStart == null || firstEnd == null) continue;
+      for (let second = first + 1; second < items.length; second += 1) {
+        const secondStart = clockMinutes(items[second].startTime);
+        const secondEnd = clockMinutes(items[second].endTime);
+        if (secondStart == null || secondEnd == null || Math.max(firstStart, secondStart) >= Math.min(firstEnd, secondEnd)) continue;
+        const firstName = items[first].locationName || items[first].location?.name || items[first].customName || 'Điểm dừng';
+        const secondName = items[second].locationName || items[second].location?.name || items[second].customName || 'Điểm dừng';
+        const reason = `Giờ bị chồng lấn với “${secondName}”; giữ nguyên giờ đã chọn nhưng cần bạn điều chỉnh.`;
+        items[first] = { ...items[first], scheduleConflict: items[first].scheduleConflict ? `${items[first].scheduleConflict}; ${reason}` : reason };
+        const otherReason = `Giờ bị chồng lấn với “${firstName}”; cần bạn điều chỉnh.`;
+        items[second] = { ...items[second], scheduleConflict: items[second].scheduleConflict ? `${items[second].scheduleConflict}; ${otherReason}` : otherReason };
+        overlapWarnings.push({ day: day.dayNumber, locationId: items[first].locationId || items[first].location?.id || null, location: firstName,
+          reason: `Khung giờ chồng lấn với ${secondName}; không tự đổi giờ người dùng đã khóa.`, severity: 'high' });
+      }
+    }
+    return { ...day, items };
+  });
+  finalPlan.warnings = [...(finalPlan.warnings || []), ...overlapWarnings];
+  const finalItems = finalPlan.days.flatMap((day, dayIndex) => day.items.map((item, itemIndex) => ({
+    key: item.optimizationKey || `d${dayIndex + 1}-i${itemIndex + 1}`, day: dayIndex + 1,
+    start: item.startTime || null, end: item.endTime || null, position: itemIndex + 1,
+    name: item.locationName || item.location?.name || item.customName || 'Điểm dừng', locked: Boolean(item.userTimeLocked)
+  })));
+  const beforeByKey = new Map(stableOriginal.map(item => [item.key, item]));
+  const changed = finalItems.some(item => {
+    const before = beforeByKey.get(item.key);
+    return !before || before.day !== item.day || before.position !== item.position || before.start !== item.start || before.end !== item.end;
+  });
+  const changes = finalItems.flatMap(item => {
+    const before = beforeByKey.get(item.key);
+    if (!before || (before.day === item.day && before.position === item.position && before.start === item.start && before.end === item.end)) return [];
+    return [{ name: item.name, fromDay: before.day, toDay: item.day, fromPosition: before.position, toPosition: item.position, fromStart: before.start, toStart: item.start,
+      fromEnd: before.end, toEnd: item.end, userTimeLocked: item.locked }];
+  });
+  finalPlan.days = finalPlan.days.map(day => ({ ...day, items: day.items.map(({ optimizationKey, ...item }) => item) }));
+  const conflicts = finalPlan.days.flatMap(day => day.items.filter(item => item.scheduleConflict).map(item => ({
+    day: day.dayNumber, name: item.locationName || item.location?.name || item.customName || 'Điểm dừng',
+    reason: item.scheduleConflict,
+    suggestion: /giới hạn/i.test(item.scheduleConflict) ? 'Thử chuyển sang ngày còn chỗ; chỉ bỏ điểm sau khi người dùng xác nhận.' : 'Thử đổi thứ tự/giờ hoặc thời lượng; nếu vẫn xung đột, giữ điểm để người dùng quyết định.'
+  })));
+  return { plan: finalPlan, changed, changes, conflicts, requiresConfirmation: changed,
+    routeEstimateCount: Object.keys(routeEstimates || {}).length };
+}
+
 
 export async function searchManualPlaces(body = {}) {
   const query = String(body.query || '').trim();
