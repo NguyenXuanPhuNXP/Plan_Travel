@@ -118,9 +118,11 @@ export function applicationView(a) {
     events: a.events?.map(e => ({ action: e.action, actorId: String(e.actor_id), reason: e.reason, at: e.created_at })) || [] };
 }
 export async function requireManager(userId, businessId, db = prisma) {
-  const user = await db.users.findUnique({ where: { id: idOf(userId) }, select: { is_active: true } });
+  const accountId = idOf(userId);
+  const user = await db.users.findUnique({ where: { id: accountId }, select: { is_active: true, role: true } });
   if (!user?.is_active) fail(403, 'Tài khoản đã bị vô hiệu hóa.');
-  const manager = await db.business_managers.findUnique({ where: { business_id_user_id: { business_id: businessId, user_id: idOf(userId) } } });
+  if (user.role !== 'business') fail(403, 'Tài khoản cần quyền Business để quản lý cơ sở.');
+  const manager = await db.business_managers.findUnique({ where: { business_id_user_id: { business_id: businessId, user_id: accountId } } });
   if (!manager || manager.status !== 'active') fail(403, 'Bạn không có quyền quản lý cơ sở này.');
   return manager;
 }

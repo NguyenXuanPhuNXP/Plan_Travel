@@ -3,6 +3,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import AdminLayout from '../Components/AdminLayout/AdminLayout';
 import { adminService } from '../services/adminService';
+import { toast } from '../services/toast';
 import { UserCheck, UserX, History } from 'lucide-react';
 import './Admin.css';
 
@@ -10,8 +11,7 @@ const AdminUsers = () => {
   const { t } = usePreferences();
   const navigate = useNavigate();
   const [users, setUsers] = useState([]);
-
-  const _loadUsers = async () => setUsers(await adminService.getUsers());
+  const [updating, setUpdating] = useState(false);
 
   useEffect(() => {
     adminService.getUsers().then(setUsers).catch(console.error);
@@ -23,8 +23,24 @@ const AdminUsers = () => {
   );
 
   const updateUser = async (id, data) => {
-    const updated = await adminService.updateUser(id, data);
-    setUsers((prev) => prev.map((u) => String(u.id) === String(id) ? { ...u, ...updated } : u));
+    setUpdating(true);
+    try {
+      const updated = await adminService.updateUser(id, data);
+      setUsers((prev) => prev.map((u) => String(u.id) === String(id) ? { ...u, ...updated } : u));
+      if (data.role === 'user') toast.success(t('Đã gỡ quyền Business.', 'Business role removed.'));
+    } catch (error) {
+      toast.error(error.response?.data?.message || t('Không cập nhật được tài khoản.', 'Could not update the account.'));
+    } finally {
+      setUpdating(false);
+    }
+  };
+
+  const revokeBusiness = (user) => {
+    const reason = window.prompt(t(
+      `Gỡ quyền Business của ${user.fullName || user.email}? Quyền quản lý các cơ sở cũng sẽ bị đình chỉ. Nhập lý do để xác nhận.`,
+      `Remove the Business role from ${user.fullName || user.email}? This also suspends their access to managed businesses. Enter a reason to confirm.`
+    ))?.trim();
+    if (reason) void updateUser(user.id, { role: 'user', reason });
   };
 
   const openActivity = (user) => {
@@ -60,7 +76,7 @@ const AdminUsers = () => {
                       <div style={{ color: 'var(--text-muted)', fontSize: '0.82rem' }}>{user.email}</div>
                     </td>
                     <td>
-                      <span className="admin-badge info">User</span>
+                      <span className="admin-badge info">{user.role === 'business' ? 'Business' : t('Người dùng', 'User')}</span>
                     </td>
                     <td>
                       <span className={`admin-badge ${user.isActive ? 'ok' : 'warn'}`}>
@@ -71,7 +87,10 @@ const AdminUsers = () => {
                     <td>{user.planCount}</td>
                     <td>
                       <div className="admin-actions">
-                        <button className="btn btn-outline" onClick={() => updateUser(user.id, { isActive: !user.isActive })}>
+                        {user.role === 'business' && <button type="button" className="btn btn-outline" disabled={updating} onClick={() => revokeBusiness(user)}>
+                          {t('Gỡ quyền Business', 'Remove Business role')}
+                        </button>}
+                        <button className="btn btn-outline" disabled={updating} onClick={() => updateUser(user.id, { isActive: !user.isActive })}>
                           {user.isActive ? t('Khóa', "Lock") : t('Mở khóa', "Unlock")}
                         </button>
                         <button className="btn btn-outline" onClick={() => openActivity(user)}>

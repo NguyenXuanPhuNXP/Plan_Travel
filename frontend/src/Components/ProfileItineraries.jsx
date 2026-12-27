@@ -6,6 +6,7 @@ import PlanDialog from './Layout/PlanDialog';
 import CommunityPlan from './CommunityPlan';
 import ProfileVisibilityOptions from './ProfileVisibilityOptions';
 import AccountPresence from './AccountPresence';
+import BusinessProfileBadge from './BusinessProfileBadge';
 import ProfileFriendActions from './ProfileFriendActions';
 import { PublicAchievementShowcase } from './ProfileAchievements';
 import { ProfileRankLabel } from './ProfileRank';
@@ -158,6 +159,7 @@ export default function ProfileItineraries({ profileId, viewerId, manage = false
             onError={event => { if (!event.currentTarget.src.endsWith('/avatars/traveler.svg')) event.currentTarget.src = '/avatars/traveler.svg'; }} />
           <div className="profile-person-label">
             <h1>{result.profile.name}</h1>
+            {result.profile.isBusiness && <BusinessProfileBadge />}
             <ProfileRankLabel rank={result.profile.rank} />
             <AccountPresence profileId={profileId} />
           </div>

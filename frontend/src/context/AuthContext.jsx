@@ -43,9 +43,9 @@ export const AuthProvider = ({ children }) => {
         console.error('Lỗi phân tích dữ liệu user:', e);
       }
     }
-    let roleRefresh;
     const refreshCurrentUser = () => {
       const sessionId = sessionStorage.getItem('plantravel:auth-session');
+      if (!sessionId || !localStorage.getItem('access_token')) return Promise.resolve();
       const isCurrent = () => active && sessionId === sessionStorage.getItem('plantravel:auth-session');
       return apiClient.get('/auth/me').then(({ data }) => {
         if (!isCurrent()) return;
@@ -63,15 +63,15 @@ export const AuthProvider = ({ children }) => {
       });
     };
     window.addEventListener('auth:refresh-user', refreshCurrentUser);
+    const roleRefresh = window.setInterval(refreshCurrentUser, 30000);
     if (storedToken) {
       refreshCurrentUser().finally(() => { if (active) setLoading(false); });
-      roleRefresh = window.setInterval(refreshCurrentUser, 30000);
     } else {
       setLoading(false);
     }
     return () => {
       active = false;
-      if (roleRefresh) window.clearInterval(roleRefresh);
+      window.clearInterval(roleRefresh);
       window.removeEventListener('auth:updated', syncSession);
       window.removeEventListener('auth:refresh-user', refreshCurrentUser);
     };
