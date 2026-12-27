@@ -11,6 +11,7 @@ router.post('/planner/locations', authenticate, userOnly, asyncHandler(controlle
 router.post('/planner/generate', authenticate, userOnly, asyncHandler(controller.generatePlan));
 router.post('/planner/revise', authenticate, userOnly, asyncHandler(controller.revisePlan));
 router.post('/planner/optimize', authenticate, userOnly, asyncHandler(controller.optimizePlan));
+router.post('/planner/adjust-actual-time', authenticate, userOnly, asyncHandler(controller.adjustPlanTime));
 router.post('/places/search', authenticate, userOnly, asyncHandler(controller.searchPlaces));
 router.post('/places/search-image', authenticate, userOnly, asyncHandler(controller.searchPlacesByImage));
 export default router;

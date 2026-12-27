@@ -156,13 +156,9 @@ export function schedulePlan(plan, {
         })
     } : day);
     const normalizedDays = [];
-    let deferredItems = [];
     for (let index = 0; index < days; index += 1) {
         const source = inputDays.find(day => Number(day.dayNumber) === index + 1) || inputDays[index] || {};
-        const carriedItems = deferredItems;
-        deferredItems = [];
         const allItems = [
-            ...carriedItems,
             ...(Array.isArray(source.items) ? source.items : []),
             ...(Array.isArray(source.unassignedItems) ? source.unassignedItems : [])
         ].filter(Boolean);
@@ -251,19 +247,6 @@ export function schedulePlan(plan, {
                     ? 'Thời lượng hoạt động vượt quá 21:30 của ngày'
                     : null);
             const exceedsDayEnd = !isOvernightStay && start + duration > dayEnd;
-            // Manual optimization is scoped to each user's chosen day. Keep
-            // infeasible stops there and surface a conflict instead of moving
-            // them into another date; AI-plan carry-over keeps its old policy.
-            if (exceedsDayEnd && index + 1 < days && !prioritizeRelevance) {
-                deferredItems.push({
-                    ...item,
-                    location,
-                    movedFromDay: index + 1,
-                    movedToDay: index + 2,
-                    scheduleConflict: null
-                });
-                return null;
-            }
             if (conflictReason || duration < 30) {
                 const reason = conflictReason || 'Thời lượng hoạt động không đủ tối thiểu 30 phút';
                 const locationName = location?.name || item.locationName || 'Địa điểm';
@@ -482,7 +465,7 @@ function optimizeDayOrder(items, startLocation, startMinutes, routeEstimates, tr
             if(isMealItem(item,location)&&item.scheduleSlot!=='rest')score+=mealTimingPenalty(start);
             if (prioritizeRelevance) {
                 const rank = Number(item.manualPreferenceRank ?? location?.manualPreferenceRank);
-                if (Number.isFinite(rank) && rank >= 0) score += rank * 90 * (activities.length - depth);
+                if (Number.isFinite(rank)) score += rank * 90 * (activities.length - depth);
             }
             const id=item.locationId||location?.id;
             if(depth===0&&focusLocationId!=null&&String(id)!==String(focusLocationId))score+=200;
