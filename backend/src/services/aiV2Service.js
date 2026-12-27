@@ -589,6 +589,11 @@ export async function optimizePlanDraft(body = {}) {
       ...item,
       _optimizerKey: `d${dayIndex + 1}-i${itemIndex + 1}`,
       _optimizerOriginalDay: dayIndex + 1,
+      // Recompute generated meal windows when the existing meal warning says
+      // its slot was missed. Other explicit time constraints remain intact.
+      ...(!item.userTimeLocked ? { startTime: null, endTime: null } : {}),
+      ...(!item.userTimeLocked && /khung giờ ăn\/nghỉ tham khảo đã bị vượt/i.test(String(item.scheduleConflict || ''))
+        ? { notBeforeTime: null, latestStartTime: null } : {}),
       ...(item.userTimeLocked && item.startTime ? { notBeforeTime: item.startTime, latestStartTime: item.startTime } : {})
     })),
     unassignedItems: []
@@ -606,6 +611,7 @@ export async function optimizePlanDraft(body = {}) {
     transportMode,
     budget,
     selectedLocationOrder: [],
+    prioritizeRelevance: body.prioritizeRelevance !== false,
     costScope: plan.costScope || 'GROUP',
     costBreakdown: plan.costBreakdown || plan.costEstimates?.costBreakdown || []
   };
@@ -618,6 +624,7 @@ export async function optimizePlanDraft(body = {}) {
   const scheduled = schedulePlan(basePlan, { ...scheduleOptions, routeEstimates });
   const originalByKey = new Map(stableOriginal.map(item => [item.key, item]));
   const schedulerKeys = new Set(scheduled.days.flatMap(day => [...(day.items || []), ...(day.unassignedItems || [])].map(item => item._optimizerKey).filter(Boolean)));
+  const autoRemovedItems = [];
   const resultDays = scheduled.days.map(day => {
     const merged = [...(day.items || []), ...(day.unassignedItems || [])];
     const foundKeys = new Set(merged.map(item => item._optimizerKey));
@@ -634,7 +641,20 @@ export async function optimizePlanDraft(body = {}) {
       return { ...clean, optimizationKey: _optimizerKey, startTime: exactStart, endTime: exactEnd,
         scheduleConflict: clean.scheduleConflict || null };
     });
-    return { ...day, items, unassignedItems: [] };
+    const isFinalDay = Number(day.dayNumber) === requestedDays;
+    const hardScheduleConflict = /21:30|ngoài giờ mở cửa|không đủ thời gian tham quan|không còn khung giờ ăn phù hợp|khung giờ ăn\/nghỉ.*bị vượt|vượt khung giờ|đạt giới hạn \d+ điểm hoạt động|chưa thể xếp trong giới hạn/i;
+    const retainedItems = items.filter(item => {
+      if (!isFinalDay || item.userTimeLocked || !hardScheduleConflict.test(String(item.scheduleConflict || ''))) return true;
+      autoRemovedItems.push({
+        key: item.optimizationKey,
+        dayNumber: Number(day.dayNumber),
+        locationId: item.locationId || item.location?.id || item.id || null,
+        name: item.locationName || item.location?.name || item.customName || 'Điểm dừng',
+        reason: item.scheduleConflict
+      });
+      return false;
+    });
+    return { ...day, items: retainedItems, unassignedItems: [] };
   });
   const finalPlan = { ...scheduled, days: resultDays, startLocation,
     missingData: [...new Set([...(scheduled.missingData || []), ...(!startLocation ? ['Chưa có vị trí khởi hành; điểm đầu tiên của ngày được dùng làm mốc tuyến.'] : [])])] };
@@ -661,31 +681,263 @@ export async function optimizePlanDraft(body = {}) {
     }
     return { ...day, items };
   });
-  finalPlan.warnings = [...(finalPlan.warnings || []), ...overlapWarnings];
+  const removedIds = new Set(autoRemovedItems.map(item => String(item.locationId || '')).filter(Boolean));
+  const removedNames = new Set(autoRemovedItems.map(item => item.name));
+  const removedFinalDays = new Set(autoRemovedItems.map(item => item.dayNumber));
+  finalPlan.warnings = [...(finalPlan.warnings || []).filter(warning =>
+    !(warning.locationId != null && removedIds.has(String(warning.locationId))) && !removedNames.has(warning.location) &&
+    !(removedFinalDays.has(Number(warning.day)) && /vượt giới hạn \d+ điểm hoạt động\/ngày/i.test(String(warning.reason || '')))
+  ), ...overlapWarnings];
   const finalItems = finalPlan.days.flatMap((day, dayIndex) => day.items.map((item, itemIndex) => ({
     key: item.optimizationKey || `d${dayIndex + 1}-i${itemIndex + 1}`, day: dayIndex + 1,
     start: item.startTime || null, end: item.endTime || null, position: itemIndex + 1,
     name: item.locationName || item.location?.name || item.customName || 'Điểm dừng', locked: Boolean(item.userTimeLocked)
   })));
   const beforeByKey = new Map(stableOriginal.map(item => [item.key, item]));
-  const changed = finalItems.some(item => {
+  const finalKeys = new Set(finalItems.map(item => item.key));
+  const removedOriginals = stableOriginal.filter(item => !finalKeys.has(item.key));
+  const changed = removedOriginals.length > 0 || finalItems.some(item => {
     const before = beforeByKey.get(item.key);
     return !before || before.day !== item.day || before.position !== item.position || before.start !== item.start || before.end !== item.end;
   });
-  const changes = finalItems.flatMap(item => {
+  const changes = [...finalItems.flatMap(item => {
     const before = beforeByKey.get(item.key);
     if (!before || (before.day === item.day && before.position === item.position && before.start === item.start && before.end === item.end)) return [];
     return [{ name: item.name, fromDay: before.day, toDay: item.day, fromPosition: before.position, toPosition: item.position, fromStart: before.start, toStart: item.start,
       fromEnd: before.end, toEnd: item.end, userTimeLocked: item.locked }];
-  });
+  }), ...removedOriginals.map(item => ({ name: item.name, fromDay: item.day, toDay: null, fromPosition: item.position,
+    toPosition: null, fromStart: item.start, toStart: null, fromEnd: item.end, toEnd: null, removed: true,
+    removalReason: autoRemovedItems.find(removed => removed.key === item.key)?.reason || 'Không thể xếp trong giới hạn ngày cuối.' }))];
   finalPlan.days = finalPlan.days.map(day => ({ ...day, items: day.items.map(({ optimizationKey, ...item }) => item) }));
-  const conflicts = finalPlan.days.flatMap(day => day.items.filter(item => item.scheduleConflict).map(item => ({
-    day: day.dayNumber, name: item.locationName || item.location?.name || item.customName || 'Điểm dừng',
-    reason: item.scheduleConflict,
-    suggestion: /giới hạn/i.test(item.scheduleConflict) ? 'Thử chuyển sang ngày còn chỗ; chỉ bỏ điểm sau khi người dùng xác nhận.' : 'Thử đổi thứ tự/giờ hoặc thời lượng; nếu vẫn xung đột, giữ điểm để người dùng quyết định.'
+  const conflicts = finalPlan.days.flatMap(day => day.items.filter(item => item.scheduleConflict).map(item => {
+    const finalDayConflict = Number(day.dayNumber) === finalPlan.days.length;
+    return {
+      day: day.dayNumber, name: item.locationName || item.location?.name || item.customName || 'Điểm dừng',
+      reason: item.scheduleConflict,
+      suggestion: finalDayConflict
+        ? 'Đây là ngày cuối: thử đổi thứ tự, rút ngắn thời lượng hoặc thay/bỏ điểm này sau khi xác nhận.'
+        : 'Giữ điểm trong ngày đã chọn; thử đổi thứ tự hoặc rút ngắn thời lượng. Chỉ chuyển ngày/bỏ điểm khi bạn chủ động xác nhận.'
+    };
+  }));
+  const itemWarnings = originalDays.flatMap(day => day.items.filter(item => item.scheduleConflict).map(item => ({
+    day: day.dayNumber, locationId: item.locationId || item.location?.id || item.id || null,
+    location: item.locationName || item.location?.name || item.customName || 'Điểm dừng', reason: item.scheduleConflict
   })));
-  return { plan: finalPlan, changed, changes, conflicts, requiresConfirmation: changed,
+  const warningSignature = warning => `${Number(warning.day || 0)}|${warning.locationId || warning.location || ''}|${String(warning.reason || '').trim().toLowerCase()}`;
+  const sourceWarnings = [...new Map([...(Array.isArray(plan.warnings) ? plan.warnings : []), ...itemWarnings]
+    .map(warning => [warningSignature(warning), warning])).values()];
+  const remainingWarningSignatures = new Set((finalPlan.warnings || []).map(warningSignature));
+  const resolvedWarningCount = sourceWarnings.filter(warning => !remainingWarningSignatures.has(warningSignature(warning))).length;
+  const warningResolutions = sourceWarnings.map(warning => {
+    const warningDay = Number(warning.day || 0);
+    const warningLocationId = warning.locationId == null ? null : String(warning.locationId);
+    const warningLocationName = String(warning.location || '').trim().toLowerCase();
+    const matchesLocation = item => warningLocationId != null
+      ? String(item.locationId || item.location?.id || item.id || '') === warningLocationId
+      : warningLocationName && String(item.locationName || item.location?.name || item.customName || '').trim().toLowerCase() === warningLocationName;
+    const removed = autoRemovedItems.find(item => item.dayNumber === warningDay && (
+      (warningLocationId != null && String(item.locationId || '') === warningLocationId) || item.name.trim().toLowerCase() === warningLocationName
+    ));
+    if (removed) return { day: warningDay || null, location: removed.name, status: 'removed', reason: warning.reason,
+      message: `Đã lược bỏ khỏi Ngày ${removed.dayNumber} vì không thể xếp lịch: ${removed.reason}` };
+    const stillWarned = (finalPlan.warnings || []).some(item => Number(item.day || 0) === warningDay && (
+      (warningLocationId != null && String(item.locationId || '') === warningLocationId) ||
+      (warningLocationName && String(item.location || '').trim().toLowerCase() === warningLocationName) ||
+      (warningLocationId == null && !warningLocationName && warningSignature(item) === warningSignature(warning))
+    ));
+    const itineraryItem = finalPlan.days.find(day => Number(day.dayNumber) === warningDay)?.items.find(matchesLocation);
+    if (stillWarned) return { day: warningDay || null, location: warning.location || null, status: 'remaining', reason: warning.reason,
+      message: `${warning.location ? `${warning.location}: ` : ''}${warning.reason}` };
+    if (itineraryItem) {
+      const startTime = itineraryItem.startTime ? ` lúc ${itineraryItem.startTime}` : '';
+      return { day: warningDay || null, location: warning.location || null, status: 'rescheduled', reason: warning.reason,
+        message: `Đã xếp lại ${warning.location || 'địa điểm'}${startTime}; cảnh báo cũ không còn phát sinh.` };
+    }
+    return { day: warningDay || null, location: warning.location || null, status: 'rechecked', reason: warning.reason,
+      message: `Đã tính lại cảnh báo: ${warning.reason}` };
+  });
+  const warningSummary = {
+    checked: sourceWarnings.length,
+    noLongerReported: resolvedWarningCount,
+    remaining: (finalPlan.warnings || []).length,
+    resolutions: warningResolutions
+  };
+  return { plan: finalPlan, changed, changes, conflicts, warnings: finalPlan.warnings || [], warningSummary,
+    removedCount: autoRemovedItems.length, requiresConfirmation: changed,
     routeEstimateCount: Object.keys(routeEstimates || {}).length };
+}
+
+async function analyzePlanAdjustmentInstruction(instruction, day, selectedItemIndex) {
+  if (instruction.length > 500) throw { status: 400, code: 'ACTUAL_TIME_INSTRUCTION_TOO_LONG', message: 'Mô tả tình huống không được dài quá 500 ký tự.' };
+  const items = day.items.slice(0, 30).map((item, index) => ({
+    index, name: String(item.locationName || item.location?.name || item.customName || 'Địa điểm').slice(0, 200),
+    startTime: item.startTime || null, durationMinutes: Number(item.durationMinutes) || null
+  }));
+  try {
+    const { data } = await axios.post(`${AI_V2_URL}/assistant/plan-adjustment`, {
+      instruction, selectedItemIndex, items
+    }, { timeout: 25000 });
+    const scenarioByIntent = { delay: 'later', early: 'earlier', actual_time: 'actual_time',
+      prefer: 'prefer', deprioritize: 'deprioritize', unavailable: 'unavailable' };
+    const scenario = scenarioByIntent[data?.intent];
+    const itemIndex = Number(data?.itemIndex);
+    if (!scenario || !Number.isInteger(itemIndex) || itemIndex < 0 || itemIndex >= items.length) {
+      throw { status: 422, code: 'UNRECOGNIZED_ACTUAL_TIME_INSTRUCTION', message: 'Mình chưa hiểu tình huống hoặc chưa xác định được điểm. Thử “Trễ 30 phút”, “Ưu tiên điểm thứ 3” hoặc “Không thể đến điểm này”.' };
+    }
+    if (scenario === 'later' || scenario === 'earlier') {
+      const minutes = Number(data.minutes);
+      if (!Number.isInteger(minutes) || minutes < 1 || minutes > 720) {
+        throw { status: 422, code: 'INVALID_PARSED_TIME_OFFSET', message: 'Hãy nêu số phút chênh lệch từ 1 đến 720.' };
+      }
+      return { scenario, itemIndex, minutes };
+    }
+    if (scenario === 'actual_time') {
+      if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(String(data.actualTime || ''))) {
+        throw { status: 422, code: 'INVALID_PARSED_ACTUAL_TIME', message: 'Hãy nêu giờ thực tế theo dạng HH:mm, ví dụ “đến lúc 14:30”.' };
+      }
+      return { scenario, itemIndex, actualTime: data.actualTime };
+    }
+    return { scenario, itemIndex };
+  } catch (error) {
+    if (error?.status) throw error;
+    const detail = error?.response?.data?.detail;
+    throw { status: error?.response?.status || 503, code: detail?.code || 'PLAN_ADJUSTMENT_ANALYSIS_UNAVAILABLE',
+      message: detail?.message || 'Chưa thể phân tích câu mô tả bằng model trợ lý local. Lịch hiện tại vẫn được giữ.' };
+  }
+}
+
+export async function adjustPlanForActualTime(body = {}) {
+  const plan = body.plan;
+  const adjustment = body.adjustment || {};
+  const dayNumber = Number(adjustment.dayNumber);
+  let itemIndex = Number(adjustment.itemIndex);
+  let scenario = String(adjustment.scenario || '');
+  let minutes = Number(adjustment.minutes);
+  let actualTime = adjustment.actualTime;
+  const instruction = String(adjustment.description || '').trim();
+  if (!plan || !Array.isArray(plan.days) || plan.days.length < 1 || plan.days.length > 30 || plan.days.some(day => !Array.isArray(day.items))) {
+    throw { status: 400, code: 'INVALID_ACTUAL_TIME_PLAN', message: 'Không đọc được lịch trình cần điều chỉnh.' };
+  }
+  const itemCount = plan.days.reduce((count, day) => count + day.items.length + (Array.isArray(day.unassignedItems) ? day.unassignedItems.length : 0), 0);
+  if (itemCount < 1 || itemCount > 600 || plan.days.some(day => day.unassignedItems != null && !Array.isArray(day.unassignedItems))) {
+    throw { status: 400, code: 'INVALID_ACTUAL_TIME_ITEMS', message: 'Lịch trình cần có từ 1 đến 600 địa điểm hợp lệ.' };
+  }
+  if (!Number.isInteger(dayNumber) || dayNumber < 1 || dayNumber > plan.days.length || !Number.isInteger(itemIndex) || itemIndex < 0 || itemIndex >= (plan.days[dayNumber - 1]?.items?.length || 0)) {
+    throw { status: 400, code: 'INVALID_ACTUAL_TIME_ANCHOR', message: 'Hãy chọn ngày và địa điểm bắt đầu tính lại hợp lệ.' };
+  }
+  if (instruction) {
+    const parsed = await analyzePlanAdjustmentInstruction(instruction, plan.days[dayNumber - 1], itemIndex);
+    itemIndex = parsed.itemIndex;
+    scenario = parsed.scenario;
+    minutes = parsed.minutes ?? minutes;
+    actualTime = parsed.actualTime ?? actualTime;
+  }
+  if (!['earlier', 'later', 'actual_time', 'unavailable'].includes(scenario)) {
+    if (!['prefer', 'deprioritize'].includes(scenario)) throw { status: 400, code: 'INVALID_ACTUAL_TIME_SCENARIO', message: 'Tình huống điều chỉnh không hợp lệ.' };
+  }
+  const validClock = value => /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(String(value || ''));
+  const baseItem = plan.days[dayNumber - 1].items[itemIndex];
+  if (scenario === 'prefer' || scenario === 'deprioritize') {
+    const preferencePlan = { ...plan, days: plan.days.map((day, index) => index === dayNumber - 1 ? {
+      ...day, items: day.items.map((item, itemPosition) => itemPosition === itemIndex
+        ? { ...item, manualPreferenceRank: scenario === 'prefer' ? -100 : 100 } : item)
+    } : day) };
+    const result = await optimizePlanDraft({ ...body, plan: preferencePlan, days: plan.days.length, prioritizeRelevance: true,
+      maxStopsPerDay: body.maxStopsPerDay || plan.maxStopsPerDay || 8,
+      departureTime: body.departureTime || plan.departureTime || '08:00',
+      startLocation: body.startLocation || plan.startLocation || null,
+      transportMode: body.transportMode || plan.transportMode || 'auto' });
+    const name = baseItem.locationName || baseItem.location?.name || baseItem.customName || 'điểm đã chọn';
+    const reason = scenario === 'prefer' ? 'Đã ưu tiên điểm này khi sắp xếp lại lịch.' : 'Đã hạ mức ưu tiên để các điểm phù hợp hơn được xếp trước.';
+    return { ...result, summary: scenario === 'prefer' ? `Ưu tiên ${name} và sắp xếp lại lịch ngày ${dayNumber}.` : `Hạ ưu tiên ${name} và sắp xếp lại lịch ngày ${dayNumber}.`,
+      changes: (result.changes || []).map(change => ({ ...change, reason })),
+      preference: { type: scenario, dayNumber, itemIndex, locationName: name } };
+  }
+  const baseTime = baseItem?.startTime || plan.departureTime || '08:00';
+  if (scenario === 'actual_time' && !validClock(actualTime)) throw { status: 400, code: 'INVALID_ACTUAL_TIME_VALUE', message: 'Nhập giờ thực tế theo dạng HH:mm.' };
+  if (scenario === 'earlier' || scenario === 'later') {
+    if (!Number.isInteger(minutes) || minutes < 1 || minutes > 720) throw { status: 400, code: 'INVALID_ACTUAL_TIME_OFFSET', message: 'Chênh lệch giờ cần từ 1 đến 720 phút.' };
+    const baseMinutes = Number(String(baseTime).slice(0, 2)) * 60 + Number(String(baseTime).slice(3, 5));
+    const nextMinutes = baseMinutes + (scenario === 'later' ? minutes : -minutes);
+    if (nextMinutes < 0 || nextMinutes >= 24 * 60) throw { status: 400, code: 'INVALID_ACTUAL_TIME_VALUE', message: 'Giờ thực tế phải nằm trong cùng ngày.' };
+    actualTime = `${String(Math.floor(nextMinutes / 60)).padStart(2, '0')}:${String(nextMinutes % 60).padStart(2, '0')}`;
+  }
+  const allCurrentDayItems = [...plan.days[dayNumber - 1].items, ...(plan.days[dayNumber - 1].unassignedItems || [])];
+  if (scenario === 'unavailable') actualTime = allCurrentDayItems[itemIndex]?.startTime || plan.departureTime || '08:00';
+  if (!validClock(actualTime)) throw { status: 400, code: 'INVALID_ACTUAL_TIME_VALUE', message: 'Không xác định được giờ bắt đầu tính lại.' };
+  const selected = allCurrentDayItems[itemIndex];
+  const prefix = allCurrentDayItems.slice(0, itemIndex);
+  const tail = allCurrentDayItems.slice(itemIndex + 1);
+  // The selected anchor is the place where the traveler reports their real time. If no completed
+  // stop precedes it, treat that place as the current position instead of inventing a route origin.
+  const prefixOrigin = [...prefix].reverse().map(item => item.location || item).find(item => Number.isFinite(Number(item.latitude ?? item.lat)) && Number.isFinite(Number(item.longitude ?? item.lng)));
+  const origin = prefixOrigin
+    || (scenario !== 'unavailable' ? (selected.location || selected) : null)
+    || (dayNumber === 1 ? plannerStartLocation(body.startLocation || plan.startLocation) : null);
+  const anchorDuration = Math.max(15, Number(selected.durationMinutes)
+    || (validClock(selected.startTime) && validClock(selected.endTime)
+      ? Math.max(15, (Number(selected.endTime.slice(0, 2)) * 60 + Number(selected.endTime.slice(3, 5))
+        - Number(selected.startTime.slice(0, 2)) * 60 - Number(selected.startTime.slice(3, 5)) + 1440) % 1440)
+      : 60));
+  const actualAnchor = scenario === 'unavailable' ? null : {
+    ...selected,
+    startTime: actualTime,
+    endTime: `${String(Math.floor(((Number(actualTime.slice(0, 2)) * 60 + Number(actualTime.slice(3, 5)) + anchorDuration) % 1440) / 60)).padStart(2, '0')}:${String((Number(actualTime.slice(0, 2)) * 60 + Number(actualTime.slice(3, 5)) + anchorDuration) % 60).padStart(2, '0')}`,
+    durationMinutes: anchorDuration,
+    userTimeLocked: true,
+    travelMinutesFromPrevious: 0,
+    travelDistanceFromPreviousKm: 0,
+    travelIsEstimated: false,
+    scheduleConflict: null
+  };
+  const scheduledTail = tail.map((item, index) => ({
+    ...item,
+    _actualTimeKey: `d${dayNumber}-i${itemIndex + 1 + index}`,
+    ...(!item.userTimeLocked ? { startTime: null, endTime: null, userTimeLocked: false } : {})
+  }));
+  let nextDay = { ...plan.days[dayNumber - 1], items: prefix, unassignedItems: [] };
+  let routeEstimateCount = 0;
+  if (scheduledTail.length) {
+    const miniPlan = { ...plan, days: [{ dayNumber: 1, items: scheduledTail }], startLocation: actualAnchor ? (selected.location || selected) : origin };
+    const anchorEndMinutes = Number(actualTime.slice(0, 2)) * 60 + Number(actualTime.slice(3, 5)) + (actualAnchor ? anchorDuration : 0);
+    const departureAfterAnchor = `${String(Math.floor((anchorEndMinutes % 1440) / 60)).padStart(2, '0')}:${String(anchorEndMinutes % 60).padStart(2, '0')}`;
+    const routeOrigin = actualAnchor ? (selected.location || selected) : origin;
+    const options = { days: 1, travelerCount: Number(body.travelerCount) || plan.travelerCount || 1, departureTime: departureAfterAnchor,
+      startLocation: routeOrigin, maxStopsPerDay: Math.min(8, Math.max(1, Number(body.maxStopsPerDay || plan.maxStopsPerDay || 8))),
+      transportMode: body.transportMode || plan.transportMode || 'auto', budget: body.budget ?? plan.budget ?? null };
+    const [{ schedulePlan }, { buildRouteEstimates }] = await Promise.all([import('./aiPlannerEngine.js'), import('./aiSuggestionService.js')]);
+    const draft = schedulePlan(miniPlan, options);
+    const estimates = await buildRouteEstimates(draft, { startLocation: routeOrigin, transportMode: options.transportMode });
+    const scheduled = schedulePlan(miniPlan, { ...options, routeEstimates: estimates });
+    routeEstimateCount = Object.keys(estimates || {}).length;
+    const lockedByKey = new Map(scheduledTail.filter(item => item.userTimeLocked && item.startTime).map(item => [item._actualTimeKey, item]));
+    const remaining = [...(scheduled.days[0]?.items || []), ...(scheduled.days[0]?.unassignedItems || [])].map(item => {
+      const original = lockedByKey.get(item._actualTimeKey);
+      const { _actualTimeKey, ...clean } = item;
+      return original ? { ...clean, startTime: original.startTime, endTime: original.endTime, userTimeLocked: true } : clean;
+    });
+    nextDay = { ...nextDay, items: [...prefix, ...(actualAnchor ? [actualAnchor] : []), ...remaining] };
+  } else if (actualAnchor) {
+    nextDay = { ...nextDay, items: [...prefix, actualAnchor] };
+  }
+  const nextPlan = { ...plan, days: plan.days.map((day, index) => index === dayNumber - 1 ? nextDay : day) };
+  const changes = nextDay.items.flatMap((item, position) => {
+    const previous = allCurrentDayItems.find(candidate => String(candidate.locationId || candidate.location?.id || candidate.id || candidate.locationName) === String(item.locationId || item.location?.id || item.id || item.locationName));
+    const beforeIndex = previous ? allCurrentDayItems.indexOf(previous) : -1;
+    if (!previous || beforeIndex === position && previous.startTime === item.startTime && previous.endTime === item.endTime) return [];
+    return [{ name: item.locationName || item.location?.name || item.customName || 'Điểm dừng', fromStart: previous.startTime || null,
+      toStart: item.startTime || null, fromEnd: previous.endTime || null, toEnd: item.endTime || null,
+      reordered: beforeIndex !== position, durationChanged: Number(previous.durationMinutes || 0) !== Number(item.durationMinutes || 0),
+      reason: beforeIndex !== position ? 'Đổi thứ tự để phù hợp giờ thực tế và quãng đường.' : 'Dời giờ theo mốc thực tế, thời lượng và quãng đường.',
+      travelMinutes: item.travelMinutesFromPrevious ?? item.travelMinutesToNext ?? null }];
+  });
+  const skipped = scenario === 'unavailable' ? [{ name: selected.locationName || selected.location?.name || selected.customName || 'Địa điểm',
+    reason: String(adjustment.note || instruction || 'Bạn cho biết không thể đến địa điểm này.').slice(0, 300) }] : [];
+  const unsourcedOpeningHours = [...(actualAnchor ? [selected] : []), ...tail].some(item => !String((item.location || item)?.openingHours || '').trim());
+  return { plan: nextPlan, changed: changes.length > 0 || skipped.length > 0, changes, skipped, routeEstimateCount,
+    summary: scenario === 'unavailable' ? `Đề xuất bỏ qua ${skipped[0]?.name} và xếp lại các điểm phía sau.` : `Tính lại lịch từ ${actualTime} cho ${tail.length + 1} điểm chưa diễn ra.`,
+    missingData: [...(routeEstimateCount < Math.max(0, tail.length - 1) ? ['Một số thời gian di chuyển là ước tính do thiếu dữ liệu tuyến.'] : []),
+      ...(unsourcedOpeningHours ? ['Một số địa điểm chưa có giờ mở cửa đáng tin cậy; hãy kiểm tra trực tiếp trước khi đi.'] : [])] };
 }
 
 

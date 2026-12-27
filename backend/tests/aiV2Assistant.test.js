@@ -62,6 +62,46 @@ test('assistant carries an explicitly named city into place search without askin
   }
 });
 
+test('assistant place rank excludes locations whose structured city contradicts the requested destination', async () => {
+  const originalPost = axios.post;
+  const originalFindMany = prisma.locations.findMany;
+  const originalReviewGroupBy = prisma.reviews.groupBy;
+  const calls = [];
+  prisma.locations.findMany = async () => [
+    { id: 21n, external_id: 'vt-1', name: 'Bãi Sau', address: 'Vũng Tàu', city: 'Vũng Tàu', province: 'Bà Rịa - Vũng Tàu', country: 'Vietnam', category: 'tourism', tags: [] },
+    { id: 22n, external_id: 'vt-old-1', name: 'Võ Nguyên Giáp', address: 'Võ Nguyên Giáp, Thành phố Hồ Chí Minh', city: 'Thành phố Hồ Chí Minh', region: 'Ba Ria - Vung Tau', district: 'Phường Phước Thắng', province: null, country: 'Vietnam', category: 'tourism', tags: [] },
+    { id: 23n, external_id: 'hcm-1', name: 'Phan Văn Trị', address: 'Phan Văn Trị, Thành phố Hồ Chí Minh', city: 'Thành phố Hồ Chí Minh', region: 'Ba Ria - Vung Tau', district: 'Phường Bà Rịa', province: null, country: 'Vietnam', category: 'tourism', tags: [] },
+  ];
+  prisma.reviews.groupBy = async () => [];
+  axios.post = async (url, body) => {
+    calls.push({ url, body });
+    if (url.endsWith('/assistant/triage')) return { data: { inScope: true, intent: 'plan', place: 'Vũng Tàu', missing: [] } };
+    if (url.endsWith('/places/rank')) {
+      assert.deepEqual(body.candidates.map(row => row.id), ['vt-1', 'vt-old-1']);
+      return { data: { results: [{ id: 'vt-1', score: 0.91, reason: 'đúng khu vực' }, { id: 'vt-old-1', score: 0.82, reason: 'thuộc địa bàn Vũng Tàu cũ' }] } };
+    }
+    if (url.endsWith('/assistant/respond')) return { data: { answer: 'Bãi Sau phù hợp.', sources: [{ stableId: 'vt-1', fields: ['name'] }] } };
+    throw new Error(`Unexpected assistant URL: ${url}`);
+  };
+  try {
+    const result = await askAssistantV2({}, 'Lập kế hoạch du lịch Vũng Tàu 1 ngày', {});
+    assert.equal(result.places.length, 2);
+    assert.deepEqual(result.places.map(item => item.id), ['21', '22']);
+    assert.ok(calls.some(call => call.url.endsWith('/places/rank')));
+  } finally {
+    axios.post = originalPost;
+    prisma.locations.findMany = originalFindMany;
+    prisma.reviews.groupBy = originalReviewGroupBy;
+  }
+});
+
+test('assistant recognizes Vung Tau places under the current HCMC city when the old Vung Tau locality is preserved', async () => {
+  const { matchesRequestedPlace } = aiV2AssistantInternals;
+  assert.equal(matchesRequestedPlace({ city: 'Thành phố Hồ Chí Minh', region: 'Ba Ria - Vung Tau', district: 'Phường Phước Thắng' }, 'Vũng Tàu'), true);
+  assert.equal(matchesRequestedPlace({ city: 'Thành phố Hồ Chí Minh', region: 'Ba Ria - Vung Tau', district: 'Phường Bà Rịa' }, 'Vũng Tàu'), false);
+  assert.equal(matchesRequestedPlace({ city: 'Thành phố Hồ Chí Minh', region: 'Ba Ria - Vung Tau', district: 'Phường Tam Long' }, 'Vũng Tàu'), false);
+});
+
 test('assistant does not query weather with a stale place when the new place name is ambiguous', async () => {
   const originalPost = axios.post;
   const calls = [];

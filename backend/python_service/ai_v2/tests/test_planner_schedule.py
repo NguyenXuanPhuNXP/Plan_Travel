@@ -2,8 +2,8 @@ import unittest
 from fastapi import HTTPException
 from unittest.mock import patch
 
-from backend.python_service.ai_v2.app import _materialize_model_schedule, _normalize_mixed_word_case, _unavailable, _validated_plan, generate_plan, triage_assistant, respond_assistant
-from backend.python_service.ai_v2.schemas import AssistantRequest, PlannerRequest
+from backend.python_service.ai_v2.app import _materialize_model_schedule, _normalize_mixed_word_case, _unavailable, _validated_plan, analyze_plan_adjustment, generate_plan, triage_assistant, respond_assistant
+from backend.python_service.ai_v2.schemas import AssistantRequest, PlanAdjustmentRequest, PlannerRequest
 
 
 def request(**overrides):
@@ -22,6 +22,66 @@ def request(**overrides):
 
 
 class PlannerScheduleTests(unittest.TestCase):
+    def test_concrete_trip_request_is_not_misclassified_as_system_help(self):
+        req = AssistantRequest(question="Lập kế hoạch du lịch Vũng Tàu 1 ngày?")
+        with patch("backend.python_service.ai_v2.app.generate_json", return_value={
+            "inScope": True, "intent": "system_help", "purpose": "create_ai_plan",
+            "place": None, "date": None, "missing": []
+        }), patch("backend.python_service.ai_v2.app.classify_place_reference", return_value={"mode": "explicit", "confidence": 0.9}):
+            result = triage_assistant(req)
+        self.assertEqual(result["intent"], "plan")
+        self.assertEqual(result["place"], "Vũng Tàu")
+
+    def test_how_to_plan_question_stays_system_help(self):
+        req = AssistantRequest(question="Làm thế nào để lập kế hoạch du lịch bằng AI?")
+        with patch("backend.python_service.ai_v2.app.generate_json", return_value={
+            "inScope": True, "intent": "system_help", "purpose": "create_ai_plan",
+            "place": None, "date": None, "missing": []
+        }), patch("backend.python_service.ai_v2.app.classify_place_reference", return_value={"mode": "missing", "confidence": 0.9}):
+            result = triage_assistant(req)
+        self.assertEqual(result["intent"], "system_help")
+
+    def test_assistant_language_model_returns_a_valid_third_stop_preference(self):
+        req = PlanAdjustmentRequest(instruction="Không thích điểm thứ 3", selectedItemIndex=0, items=[
+            {"index": 0, "name": "Bảo tàng"}, {"index": 1, "name": "Quán ăn"}, {"index": 2, "name": "Công viên"}
+        ])
+        with patch("backend.python_service.ai_v2.app.generate_json", return_value={
+            "intent": "prefer", "itemIndex": 0, "minutes": 30, "actualTime": "12:30"
+        }) as model:
+            result = analyze_plan_adjustment(req)
+        self.assertEqual(result, {"intent": "deprioritize", "itemIndex": 2, "minutes": None, "actualTime": None})
+        payload = model.call_args.args[2]
+        self.assertEqual(payload["selectedItemIndex"], 0)
+        self.assertEqual([item["name"] for item in payload["items"]], ["Bảo tàng", "Quán ăn", "Công viên"])
+
+    def test_assistant_language_model_parses_delay_and_grounds_target_and_minutes(self):
+        req = PlanAdjustmentRequest(instruction="Tôi đang trễ 30 phút", selectedItemIndex=1, items=[
+            {"index": 0, "name": "Địa điểm 1"}, {"index": 1, "name": "Địa điểm 2"}
+        ])
+        with patch("backend.python_service.ai_v2.app.generate_json", return_value={
+            "intent": "delay", "itemIndex": 1, "minutes": 30, "actualTime": None
+        }):
+            result = analyze_plan_adjustment(req)
+        self.assertEqual(result["intent"], "delay")
+        self.assertEqual(result["minutes"], 30)
+        with patch("backend.python_service.ai_v2.app.generate_json", return_value={
+            "intent": "prefer", "itemIndex": 9, "minutes": None, "actualTime": None
+        }):
+            corrected = analyze_plan_adjustment(req)
+        self.assertEqual(corrected["intent"], "delay")
+        self.assertEqual(corrected["itemIndex"], 1)
+        self.assertEqual(corrected["minutes"], 30)
+
+    def test_explicit_clock_overrides_unrelated_model_fields(self):
+        req = PlanAdjustmentRequest(instruction="Đến điểm thứ 2 lúc 14:30", selectedItemIndex=0, items=[
+            {"index": 0, "name": "Bảo tàng"}, {"index": 1, "name": "Quán ăn"}
+        ])
+        with patch("backend.python_service.ai_v2.app.generate_json", return_value={
+            "intent": "delay", "itemIndex": 0, "minutes": 30, "actualTime": None
+        }):
+            result = analyze_plan_adjustment(req)
+        self.assertEqual(result, {"intent": "actual_time", "itemIndex": 1, "minutes": None, "actualTime": "14:30"})
+
     def test_mixed_uppercase_typo_is_normalized_without_lowercasing_place_acronyms(self):
         self.assertEqual(_normalize_mixed_word_case("THời tiết SÀI GÒN ngày mai ở TP.HCM"), "Thời tiết SÀI GÒN ngày mai ở TP.HCM")
 
@@ -195,6 +255,16 @@ class PlannerScheduleTests(unittest.TestCase):
         self.assertIn("50.000 VND", result["answer"])
         self.assertIn("09:00-17:00", result["answer"])
         self.assertEqual(result["sources"][0]["stableId"], "p-1")
+
+    @patch("backend.python_service.ai_v2.app.generate_json")
+    def test_plan_answer_uses_ranked_evidence_without_unneeded_json_generation(self, generate):
+        result = respond_assistant(AssistantRequest(question="Lập kế hoạch du lịch Vũng Tàu 1 ngày", context={"intent": "plan"}, evidence=[
+            {"stableId": "vt-1", "name": "Bãi Sau"}, {"stableId": "vt-2", "name": "Hải đăng Vũng Tàu"}
+        ]))
+        self.assertIn("Bãi Sau; Hải đăng Vũng Tàu", result["answer"])
+        self.assertEqual(result["placeIds"], ["vt-1", "vt-2"])
+        self.assertEqual(result["intent"], "plan")
+        generate.assert_not_called()
 
     @patch("backend.python_service.ai_v2.app.generate_json")
     def test_system_help_evidence_is_cited_and_used(self, generate):

@@ -50,6 +50,17 @@ class AssistantRequest(BaseModel):
     context: dict[str, Any] = Field(default_factory=dict)
     evidence: list[dict[str, Any]] = Field(default_factory=list, max_length=30)
 
+class PlanAdjustmentItem(BaseModel):
+    index: int = Field(ge=0, le=29)
+    name: str = Field(min_length=1, max_length=200)
+    startTime: Optional[str] = Field(default=None, max_length=5)
+    durationMinutes: Optional[int] = Field(default=None, ge=1, le=1440)
+
+class PlanAdjustmentRequest(BaseModel):
+    instruction: str = Field(min_length=1, max_length=500)
+    selectedItemIndex: int = Field(ge=0, le=29)
+    items: list[PlanAdjustmentItem] = Field(min_length=1, max_length=30)
+
 class BusinessReviewRequest(BaseModel):
     task: str = Field(pattern="^(evidence_ocr_review|vietqr_reconciliation_summary)$")
     submitted: dict[str, Any] = Field(default_factory=dict)

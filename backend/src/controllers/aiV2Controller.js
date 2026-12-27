@@ -1,6 +1,6 @@
 import axios from 'axios';
 import { askAssistantV2 } from '../services/aiV2AssistantService.js';
-import { generatePlanDraft, optimizePlanDraft, revisePlanDraft, searchManualPlaces, searchManualPlacesByImage, suggestPlanLocations } from '../services/aiV2Service.js';
+import { adjustPlanForActualTime, generatePlanDraft, optimizePlanDraft, revisePlanDraft, searchManualPlaces, searchManualPlacesByImage, suggestPlanLocations } from '../services/aiV2Service.js';
 import { hasPlannerLineage, markPlannerDraft } from '../services/plannerProof.js';
 
 export async function health(_req, res) {
@@ -21,6 +21,9 @@ export async function revisePlan(req, res) {
 }
 export async function optimizePlan(req, res) {
   res.json(await optimizePlanDraft(req.body || {}));
+}
+export async function adjustPlanTime(req, res) {
+  res.json(await adjustPlanForActualTime(req.body || {}));
 }
 export async function searchPlaces(req, res) { res.json(await searchManualPlaces(req.body || {})); }
 export async function searchPlacesByImage(req, res) { res.json(await searchManualPlacesByImage(req.body || {})); }

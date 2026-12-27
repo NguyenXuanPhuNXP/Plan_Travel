@@ -8,6 +8,14 @@ import { aiV2Internals } from './aiV2Service.js';
 const AI_V2_URL = process.env.AI_V2_URL || 'http://127.0.0.1:8002';
 const publicCountryFilter = { OR: [{ country: 'Vietnam' }, { country: null }] };
 const norm = aiV2Internals.norm;
+// NQ 1685/NQ-UBTVQH15 (2025), items 102–105, maps old Vũng Tàu wards into
+// today's Vũng Tàu, Tam Thắng, Rạch Dừa and Phước Thắng wards.
+const OLD_VUNG_TAU_LOCALITIES = new Set([
+  ...Array.from({ length: 12 }, (_, index) => `phuong ${index + 1}`).filter(value => value !== 'phuong 6'),
+  'phuong thang nhat', 'phuong thang nhi', 'phuong thang tam', 'phuong nguyen an ninh', 'nguyen an ninh',
+  'phuong rach dua', 'rach dua', 'xa long son', 'long son',
+  'phuong vung tau', 'phuong tam thang', 'phuong phuoc thang', 'phuoc thang',
+]);
 const SYSTEM_HELP_PATH = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../docs/assistant/system-help.md');
 
 async function systemHelpEvidence(purpose) {
@@ -58,11 +66,29 @@ async function callLocal(route, body, timeout = 20000) {
 
 async function placesFor(place) {
   const where = place ? [{ OR: [{ name: { contains: place } }, { city: { contains: place } }, { district: { contains: place } }, { province: { contains: place } }, { region: { contains: place } }, { address: { contains: place } }] }] : [];
-  const rows = await prisma.locations.findMany({ where: { AND: [publicCountryFilter, ...where] }, select: {
+  const select = {
     id: true, external_id: true, name: true, address: true, region: true, city: true, province: true, district: true,
     category: true, subcategory: true, description: true, estimated_cost: true, suggested_duration: true,
     latitude: true, longitude: true, image_url: true, rating: true, tags: true, raw_json: true
-  }, orderBy: [{ updated_at: 'desc' }, { id: 'desc' }], take: place ? 100 : 500 });
+  };
+  // Prefer exact city records before the broader address/region search. Some
+  // imported records carry a current metro city but a historical province in
+  // `region`; mixing both tiers before `take` can hide the actual city results.
+  const cityRows = place ? await prisma.locations.findMany({
+    where: { AND: [publicCountryFilter, { city: { contains: place } }] },
+    select, orderBy: [{ updated_at: 'desc' }, { id: 'desc' }], take: 100
+  }) : [];
+  const isVungTauCity = /vung\s*tau/.test(norm(place)) && !/ba\s*ria/.test(norm(place));
+  const legacyVungTauRows = isVungTauCity ? await prisma.locations.findMany({
+    where: { AND: [publicCountryFilter, { region: { contains: 'Vung Tau' } },
+      { OR: [...OLD_VUNG_TAU_LOCALITIES].map(value => ({ district: { equals: value } })) }] },
+    select, orderBy: [{ updated_at: 'desc' }, { id: 'desc' }], take: 100
+  }) : [];
+  const fallbackRows = !cityRows.length && !legacyVungTauRows.length ? await prisma.locations.findMany({
+    where: { AND: [publicCountryFilter, ...where] }, select,
+    orderBy: [{ updated_at: 'desc' }, { id: 'desc' }], take: place ? 100 : 500
+  }) : [];
+  const rows = [...new Map([...cityRows, ...legacyVungTauRows, ...fallbackRows].map(row => [String(row.id), row])).values()];
   const ids = rows.map(row => row.id);
   const reviewGroups = ids.length ? await prisma.reviews.groupBy({ by: ['location_id'], where: { location_id: { in: ids }, is_hidden: false }, _avg: { rating: true }, _count: { _all: true } }) : [];
   const reviewsById = new Map(reviewGroups.map(item => [String(item.location_id), item]));
@@ -70,7 +96,7 @@ async function placesFor(place) {
     const raw = row.raw_json && typeof row.raw_json === 'object' ? row.raw_json : {};
     const review = reviewsById.get(String(row.id));
     return { id: String(row.id), stableId: String(row.external_id || `db_${row.id}`), name: row.name,
-      address: row.address, region: row.region, city: row.city, province: row.province, category: row.category,
+      address: row.address, region: row.region, city: row.city, province: row.province, district: row.district, category: row.category,
       autoPlanEligible: raw.classificationReview?.autoPlanEligible !== false,
       subcategory: row.subcategory, description: row.description, tags: Array.isArray(row.tags) ? row.tags : [],
       estimatedCost: Number(row.estimated_cost) > 0 ? Number(row.estimated_cost) : null,
@@ -80,6 +106,34 @@ async function placesFor(place) {
       reviewCount: Number(review?._count?._all || 0), openingHours: raw?.properties?.opening_hours || raw?.opening_hours || null,
       bestSeason: raw?.adminDisplay?.bestSeason || null };
   });
+}
+
+function matchesRequestedPlace(row, place) {
+  const requested = norm(place);
+  if (!requested) return true;
+  const city = norm(row.city);
+  if (city) {
+    if (city === requested || city.includes(requested)) return true;
+    const region = norm(row.region || row.province);
+    if (region === requested) return true;
+    const isVungTauCity = /vung\s*tau/.test(requested) && !/ba\s*ria/.test(requested);
+    if (isVungTauCity && /ba\s*ria.*vung\s*tau/.test(region)) {
+      return OLD_VUNG_TAU_LOCALITIES.has(norm(row.district));
+    }
+    return false;
+  }
+  const isVungTauCity = /vung\s*tau/.test(requested) && !/ba\s*ria/.test(requested);
+  if (isVungTauCity && /ba\s*ria.*vung\s*tau/.test(norm(row.region || row.province))) {
+    return OLD_VUNG_TAU_LOCALITIES.has(norm(row.district));
+  }
+  const geographicFields = [row.region, row.city, row.province, row.district]
+    .map(norm).filter(Boolean);
+  if (geographicFields.length) {
+    return geographicFields.some(area => area === requested || area.includes(requested));
+  }
+  // Use an address only when the structured geographic fields are absent.
+  const address = norm(row.address);
+  return address ? address.includes(requested) : true;
 }
 
 async function rankQuery(query, candidates, limit = 8) {
@@ -147,7 +201,8 @@ export async function askAssistantV2(req, question, incomingContext = {}) {
   } else if (intent === 'place' || intent === 'plan') {
     const rows = await placesFor(place || '');
     const questionNorm = norm(clean);
-    let venues = rows.filter(row => aiV2Internals.isAccessibleCandidate(row) && norm(row.name) !== norm(place))
+    let venues = rows.filter(row => matchesRequestedPlace(row, place))
+      .filter(row => aiV2Internals.isAccessibleCandidate(row) && norm(row.name) !== norm(place))
       .filter(row => !triage.indoorPreferred || /museum|gallery|aquarium|library|shopping_mall|cafe|coffee/.test(norm([row.category,row.subcategory].join(' '))));
     const minRating = questionNorm.match(/(?:tren|hon|tu)\s*(\d(?:[.,]\d)?)\s*sao/)?.[1];
     if (minRating) venues = venues.filter(row => row.rating != null && row.rating > Number(minRating.replace(',', '.')));
@@ -161,4 +216,4 @@ export async function askAssistantV2(req, question, incomingContext = {}) {
     places: evidence.filter(item => item.id).map(item => ({ id: item.id, name: item.name, address: item.address, imageUrl: item.imageUrl, matchScore: item.score, reason: item.reason })) };
 }
 
-export const aiV2AssistantInternals = { safeContext, fetchWeather, norm };
+export const aiV2AssistantInternals = { safeContext, fetchWeather, norm, matchesRequestedPlace, placesFor };

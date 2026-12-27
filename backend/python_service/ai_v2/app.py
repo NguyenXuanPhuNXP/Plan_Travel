@@ -5,10 +5,10 @@ from pathlib import Path
 from dotenv import load_dotenv
 load_dotenv(Path(__file__).resolve().parents[2] / ".env")
 from fastapi import FastAPI, HTTPException
-from .model_runtime import (IMAGE_INDEX, SYSTEM_ASSISTANT_ANSWER, SYSTEM_ASSISTANT_HELP_TOPIC, SYSTEM_ASSISTANT_TRIAGE,
+from .model_runtime import (IMAGE_INDEX, SYSTEM_ASSISTANT_ANSWER, SYSTEM_ASSISTANT_HELP_TOPIC, SYSTEM_ASSISTANT_PLAN_ADJUSTMENT, SYSTEM_ASSISTANT_TRIAGE,
     SYSTEM_PLANNER, generate_json, model_status, rank_candidates, norm_text)
 from .image_search import search_image
-from .schemas import AssistantRequest, BusinessReviewRequest, ImageSearchRequest, PlannerRequest, RankRequest
+from .schemas import AssistantRequest, BusinessReviewRequest, ImageSearchRequest, PlanAdjustmentRequest, PlannerRequest, RankRequest
 from .place_reference_model import classify_place_reference
 from .business_review_prompt import BUSINESS_REVIEW_SYSTEM
 
@@ -285,6 +285,22 @@ def triage_assistant(req: AssistantRequest):
         "latestMessageOverridesHistory": True, "evidence": []}
     try:
         result = generate_json("assistant", SYSTEM_ASSISTANT_TRIAGE, payload, 400)
+        # A concrete trip request with a duration is an action request, even
+        # when the small assistant model confuses "Lập kế hoạch ..." with a
+        # system-help question. Do not override genuine how-to questions.
+        concrete_plan = re.match(
+            r"^\s*(?:(?:hay|giup\s+(?:toi|minh|anh|chi))\s+)?(?:(?:toi|minh|em|anh|chi)\s+muon\s+)?(?:lap|tao|len)\s+(?:ke\s+hoach|lich\s+trinh)\b",
+            norm_text(req.question))
+        duration_match = re.search(r"\b(\d{1,2})\s*(?:ngay|dem|days?)\b", norm_text(req.question))
+        if concrete_plan and duration_match:
+            result["intent"] = "plan"
+            result["purpose"] = None
+            if not str(result.get("place") or "").strip():
+                place_match = re.search(
+                    r"\b(?:du\s+lịch|đến|tới|ở|tại)\s+(.+?)\s+(?:trong\s+)?\d{1,2}\s*(?:ngày|đêm|days?)\b",
+                    req.question, flags=re.I)
+                if place_match:
+                    result["place"] = place_match.group(1).strip()
         if re.search(r"(?<!\w)ngay\s+mai(?!\w)", norm_text(req.question)):
             result["date"] = (datetime.fromisoformat(payload["today"]).date() + timedelta(days=1)).isoformat()
         allowed_intents = {"weather", "place", "plan", "system_help", "account", "out_of_scope", "clarification"}
@@ -323,6 +339,74 @@ def triage_assistant(req: AssistantRequest):
     except HTTPException:
         raise
     except Exception as exc: _unavailable(exc, "assistant")
+
+@app.post("/assistant/plan-adjustment")
+def analyze_plan_adjustment(req: PlanAdjustmentRequest):
+    payload = {"instruction": req.instruction.strip(), "selectedItemIndex": req.selectedItemIndex,
+        "items": [item.model_dump(exclude_none=True) for item in req.items]}
+    try:
+        result = generate_json("assistant", SYSTEM_ASSISTANT_PLAN_ADJUSTMENT, payload, 180)
+        if not isinstance(result, dict): raise ValueError("INVALID_PLAN_ADJUSTMENT_SCHEMA")
+        intent = result.get("intent")
+        # The assistant adapter is a small generative model and may copy fields
+        # from another schema. Keep its language understanding, but only accept
+        # targets and values explicitly grounded in the user's sentence.
+        text = req.instruction.strip().casefold()
+        explicit_index = None
+        ordinal_match = re.search(r"(?:điểm|địa điểm|chỗ|stop|place)\s*(?:thứ\s*)?(\d{1,2})\b", text)
+        if ordinal_match:
+            explicit_index = int(ordinal_match.group(1)) - 1
+        if explicit_index is None:
+            explicit_index = req.selectedItemIndex
+        if explicit_index not in {item.index for item in req.items}:
+            raise ValueError("INVALID_PLAN_ADJUSTMENT_TARGET")
+        result["itemIndex"] = explicit_index
+
+        # Explicit Vietnamese wording is a safety correction for common model
+        # polarity errors; a dislike never becomes a request to delete a stop.
+        if re.search(r"\b(?:không thể đến|bỏ qua|không đến được|đã đóng cửa|cannot visit|skip)\b", text):
+            intent = "unavailable"
+        elif re.search(r"không\s+(?:thích|muốn|ưa)|(?:ghét|chán)\b|\bdo not like\b|\bdon't like\b", text):
+            intent = "deprioritize"
+        elif re.search(r"\b(?:thích|ưu tiên|muốn giữ|like|prefer)\b", text):
+            intent = "prefer"
+        elif re.search(r"\b(?:trễ|muộn|chậm|late)\b", text) and re.search(r"\b\d{1,3}\s*(?:phút|p|minutes?|mins?)\b", text):
+            intent = "delay"
+        elif re.search(r"\b(?:sớm|early)\b", text) and re.search(r"\b\d{1,3}\s*(?:phút|p|minutes?|mins?)\b", text):
+            intent = "early"
+        elif re.search(r"\b(?:lúc|vào|tới|đến|at)\s*(?:[01]?\d|2[0-3]):[0-5]\d\b", text):
+            intent = "actual_time"
+        result["intent"] = intent
+
+        minute_match = re.search(r"(?:trễ|muộn|chậm|sớm|nhanh hơn|trễ hơn|muộn hơn|late|early)\s*(\d{1,3})\s*(?:phút|p|minutes?|mins?)\b|\b(\d{1,3})\s*(?:phút|p|minutes?|mins?)\b", text)
+        if intent in {"delay", "early"} and minute_match:
+            result["minutes"] = int(next(value for value in minute_match.groups() if value is not None))
+        else:
+            result["minutes"] = None
+        if intent == "actual_time":
+            result["actualTime"] = re.search(r"\b([01]?\d|2[0-3]):([0-5]\d)\b", text).group(0) if re.search(r"\b([01]?\d|2[0-3]):([0-5]\d)\b", text) else None
+        else:
+            result["actualTime"] = None
+        allowed = {"delay", "early", "actual_time", "prefer", "deprioritize", "unavailable", "unknown"}
+        if intent not in allowed: raise ValueError("INVALID_PLAN_ADJUSTMENT_INTENT")
+        index = result.get("itemIndex")
+        allowed_indices = {item.index for item in req.items}
+        if isinstance(index, bool) or not isinstance(index, int) or index not in allowed_indices:
+            raise ValueError("INVALID_PLAN_ADJUSTMENT_TARGET")
+        minutes = result.get("minutes")
+        actual_time = result.get("actualTime")
+        if intent in {"delay", "early"} and (isinstance(minutes, bool) or not isinstance(minutes, int) or not 1 <= minutes <= 720):
+            raise ValueError("INVALID_PLAN_ADJUSTMENT_MINUTES")
+        if intent == "actual_time" and not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", str(actual_time or "")):
+            raise ValueError("INVALID_PLAN_ADJUSTMENT_CLOCK")
+        return {"intent": intent, "itemIndex": index,
+            "minutes": minutes if intent in {"delay", "early"} else None,
+            "actualTime": actual_time if intent == "actual_time" else None}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logging.exception("Assistant plan adjustment analysis failed")
+        _unavailable(exc, "assistant")
 
 @app.post("/assistant/respond")
 def respond_assistant(req: AssistantRequest):
@@ -370,6 +454,16 @@ def respond_assistant(req: AssistantRequest):
             return {"inScope": True, "intent": intent, "needsClarification": False,
                     "answer": ("Nếu muốn tránh mưa, có thể cân nhắc " if req.context.get("indoorPreferred") else "Mình tìm thấy trong dữ liệu PlanTravel: ") + "; ".join(rendered) + "." + popularity_note + preparation,
                     "sources": [{"stableId": row["stableId"], "fields": fields} for row in rows],
+                    "placeIds": [row["stableId"] for row in rows], "missing": []}
+        if intent == "plan":
+            rows = [row for row in req.evidence if row.get("name") and row.get("stableId")][:5]
+            if not rows:
+                return {"inScope": True, "intent": intent, "needsClarification": True,
+                        "answer": "Mình chưa tìm thấy địa điểm phù hợp ở khu vực này. Bạn cho biết thêm tỉnh/thành hoặc khu vực muốn ghé nhé.",
+                        "sources": [], "placeIds": [], "missing": ["places"]}
+            return {"inScope": True, "intent": intent, "needsClarification": False,
+                    "answer": "Mình đã tìm được một số địa điểm phù hợp trong PlanTravel: " + "; ".join(row["name"] for row in rows) + ". Bạn có thể mở Lập kế hoạch AI để xếp các điểm này thành lịch trình theo ngày.",
+                    "sources": [{"stableId": row["stableId"], "fields": ["name"]} for row in rows],
                     "placeIds": [row["stableId"] for row in rows], "missing": []}
         if intent == "weather":
             return _verified_weather_reply(req.evidence)

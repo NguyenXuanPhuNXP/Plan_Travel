@@ -8,6 +8,7 @@ import torch
 import torch.nn.functional as F
 from peft import PeftModel
 from transformers import AutoModel, AutoModelForCausalLM, AutoTokenizer
+from .json_output import decode_generated_json
 
 ROOT = Path(__file__).resolve().parent
 BASE_ID = os.getenv("AI_V2_BASE_MODEL", "Qwen/Qwen2.5-0.5B-Instruct")
@@ -48,6 +49,16 @@ SYSTEM_ASSISTANT_TRIAGE = ("Phân tích câu hỏi mới nhất trước khi tra
     "Không tự đặt ngày trong quá khứ cho yêu cầu tương lai. Chỉ dùng context để hoàn tất câu nối tiếp có tham chiếu rõ; không chép ngày cũ nếu người dùng hỏi ‘hôm nay/ngày mai’. "
     "Ngày tương đối phải tính từ trường today trong input: nếu today=2026-12-24 thì ‘ngày mai’ là 2026-12-25 (cộng đúng một ngày), không cộng hai ngày và không lấy ngày trong history. Tên địa điểm phải phản ánh địa danh được nêu trong câu hỏi mới nhất; tuyệt đối không thay bằng thành phố trong context. Nếu có thể, chép đúng tên địa điểm từ câu hỏi. "
     "Thiếu địa điểm/ngày cần thiết thì nêu missing; không tự tra cứu, bịa hoặc điền giả.")
+SYSTEM_ASSISTANT_PLAN_ADJUSTMENT = ("Tác vụ riêng: phân loại đúng một yêu cầu điều chỉnh lịch. Không trả lời hội thoại, không tạo lịch. "
+    "Chỉ trả JSON thuần theo mẫu {intent,itemIndex,minutes,actualTime}. Không dùng intent của tác vụ trợ lý khác như plan, place, weather. "
+    "intent chỉ được là delay, early, actual_time, prefer, deprioritize, unavailable, unknown. itemIndex là số 0-based trong mảng items. "
+    "Ví dụ: input ‘Tôi đang trễ 30 phút’, selectedItemIndex=0 => {intent:'delay',itemIndex:0,minutes:30,actualTime:null}. "
+    "Ví dụ: ‘Tôi không thích điểm thứ 3’, selectedItemIndex=0 => {intent:'deprioritize',itemIndex:2,minutes:null,actualTime:null}. "
+    "Ví dụ: ‘Tôi thích điểm này’, selectedItemIndex=1 => {intent:'prefer',itemIndex:1,minutes:null,actualTime:null}. "
+    "Ví dụ: ‘Đến điểm thứ 2 lúc 14:30’ => {intent:'actual_time',itemIndex:1,minutes:null,actualTime:'14:30'}. "
+    "Ví dụ: ‘Không thể đến điểm thứ 2’ => {intent:'unavailable',itemIndex:1,minutes:null,actualTime:null}. "
+    "Trễ/muộn/chậm N phút => delay; sớm N phút => early. Chỉ câu nói rõ bỏ qua/không thể đến/đã đóng mới là unavailable; không thích nghĩa là deprioritize, không xóa. "
+    "Nếu không nêu điểm, dùng selectedItemIndex. Nếu câu không rõ hoặc nói sang ngày khác, dùng unknown. Không bịa index, phút hoặc giờ. minutes là số nguyên 1-720 hoặc null; actualTime là HH:mm hoặc null.")
 SYSTEM_ASSISTANT_ANSWER = ("Bạn là trợ lý du lịch PlanTravel. Chỉ dùng evidence và context trong input. Trả JSON thuần {inScope,intent,needsClarification,answer,sources:[{stableId,fields}],placeIds,missing}. "
     "Ngôn ngữ câu trả lời phải đồng nhất với ngôn ngữ câu hỏi mới nhất. Nếu câu hỏi bằng tiếng Việt, toàn bộ answer phải bằng tiếng Việt có dấu; tuyệt đối không chèn câu hoặc cụm tiếng Anh, Trung hay ngôn ngữ khác. Không nhắc lại prompt hoặc quá trình suy luận. "
     "Giọng trả lời thân thiện, tự nhiên như một người tư vấn du lịch đang trò chuyện: ưu tiên xưng ‘mình’ và gọi người dùng là ‘bạn’, dùng câu ngắn gọn, nối ý mềm mại; tránh mở đầu lặp lại kiểu ‘Theo dữ liệu...’, tránh văn phong biểu mẫu hoặc máy móc. Vẫn phải chính xác và không thêm dữ kiện ngoài evidence. "
@@ -166,16 +177,14 @@ def _generate_json(adapter_name: str, system: str, payload: dict, max_new_tokens
     generated = tokenizer.decode(output[0, tokens["input_ids"].shape[1]:], skip_special_tokens=True).strip()
     generated = re.sub(r"^```(?:json)?\s*|\s*```$", "", generated, flags=re.I).strip()
     try:
-        start = generated.find("{")
-        if start < 0: raise ValueError("No JSON object")
-        value, _ = json.JSONDecoder().raw_decode(generated[start:])
-        if not isinstance(value, dict): raise ValueError("Expected JSON object")
+        value = decode_generated_json(generated)
         if canonical:
             for day in value["days"]:
                 day["locationIds"] = [canonical[str(key)] for key in day["locationIds"]]
         return value
     except (json.JSONDecodeError, ValueError) as exc:
         raise RuntimeError("MODEL_INVALID_JSON") from exc
+
 
 def generate_json(adapter_name: str, system: str, payload: dict, max_new_tokens: int = 1800):
     # Adapter selection and inference must be atomic across concurrent requests.

@@ -230,7 +230,7 @@ test('AI does not schedule an activity past 21:30 of the day', () => {
     assert.match(item.scheduleConflict, /21:30/);
 });
 
-test('AI moves a late activity to the next day when another day is available', () => {
+test('AI keeps a late activity on its selected day and reports a conflict instead of moving it', () => {
     const plan = schedulePlan({ days: [{ dayNumber: 1, items: [
         { locationId: 'late', locationName: 'Điểm muộn', location: { id: 'late', name: 'Điểm muộn', latitude: 16, longitude: 108 }, durationMinutes: 120 },
         { locationId: 'hotel', locationName: 'Khách sạn', location: { id: 'hotel', name: 'Khách sạn', category: 'accommodation', latitude: 16, longitude: 108 }, durationMinutes: 30 }
@@ -239,11 +239,11 @@ test('AI moves a late activity to the next day when another day is available', (
         departureTime: '22:30',
         startLocation: { latitude: 16, longitude: 108 }
     });
-    assert.equal(plan.days[0].items.some(item => item.locationId === 'late'), false);
-    assert.equal(plan.days[1].items[0].locationId, 'late');
-    assert.equal(plan.days[1].items[0].movedFromDay, 1);
-    assert.equal(plan.days[1].items[0].movedToDay, 2);
-    assert.ok(plan.days[1].items[0].startTime);
+    const lateItem = plan.days[0].items.find(item => item.locationId === 'late');
+    assert.ok(lateItem);
+    assert.equal(lateItem.startTime, null);
+    assert.match(lateItem.scheduleConflict, /21:30/);
+    assert.equal(plan.days[1].items.some(item => item.locationId === 'late'), false);
 });
 
 test('AI marks more-than-half-day travel with a transport alternative and user choices', () => {
