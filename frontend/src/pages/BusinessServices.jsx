@@ -33,12 +33,37 @@ function ActivityStatus({ active }) {
   </span>;
 }
 
-export function BusinessProfileServices({ hasBusinessRole }) {
+function PaymentRecords({ payments, checking, onSync }) {
+  const { t } = usePreferences();
+  const labels = {
+    pending: t('Chờ thanh toán', 'Awaiting payment'), paid: t('Đã thanh toán', 'Paid'),
+    cancelled: t('Đã hủy', 'Cancelled'), expired: t('Đã hết hạn', 'Expired'),
+    review: t('Cần đối soát', 'Needs reconciliation')
+  };
+  const statuses = { pending: 'pending', paid: 'approved', cancelled: 'cancelled', expired: 'cancelled', review: 'pending' };
+  const amounts = new Intl.NumberFormat(t('vi-VN', 'en-GB'), { style: 'currency', currency: 'VND' });
+  if (!payments.length) return <p className="service-note">{t('Chưa có giao dịch trực tuyến.', 'No online transactions yet.')}</p>;
+  return payments.map(payment => <article className="service-record" key={payment.orderCode}>
+    <div>
+      <strong>{planName(payment.plan, t)} · {amounts.format(payment.amountVnd)}</strong>
+      <small>payOS #{payment.orderCode} · {new Date(payment.paidAt || payment.createdAt).toLocaleString(t('vi-VN', 'en-GB'))}</small>
+      {payment.name && <small>{payment.name} · {payment.email}</small>}
+      {payment.status === 'review' && <small>{t('Đã nhận', 'Received')} {amounts.format(payment.receivedVnd)}</small>}
+    </div>
+    <span className={`service-status service-status--${statuses[payment.status]}`}>{labels[payment.status]}</span>
+    {onSync && ['pending', 'review'].includes(payment.status) && <button type="button" disabled={checking} onClick={() => onSync(payment.orderCode)}>
+      {t('Kiểm tra giao dịch', 'Check payment')}
+    </button>}
+  </article>);
+}
+
+export function BusinessProfileServices({ hasBusinessRole, paymentOrder }) {
   const { t } = usePreferences();
   const [data, setData] = useState(null);
   const [loadError, setLoadError] = useState('');
   const [busy, setBusy] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [checking, setChecking] = useState(false);
   useEffect(() => {
     if (busy) return;
     let active = true;
@@ -47,6 +72,7 @@ export function BusinessProfileServices({ hasBusinessRole }) {
         if (active) {
           setData(response.data);
           setLoadError('');
+          if (response.data.canRegister && !hasBusinessRole) window.dispatchEvent(new Event('auth:refresh-user'));
         }
       }).catch(() => { if (active) setLoadError(t('Không tải được gói quyền Business.', 'Could not load Business role plans.')); });
     };
@@ -59,6 +85,52 @@ export function BusinessProfileServices({ hasBusinessRole }) {
       window.removeEventListener('focus', load);
     };
   }, [attempt, busy, hasBusinessRole, t]);
+
+  useEffect(() => {
+    if (!/^\d{12}$/.test(paymentOrder ?? '')) return;
+    const controller = new AbortController();
+    let timer;
+    let checks = 0;
+    async function check() {
+      try {
+        const { data: payment } = await api.post(`/business/payments/${paymentOrder}/sync`, {}, { signal: controller.signal });
+        if (controller.signal.aborted) return;
+        setAttempt(value => value + 1);
+        if (payment.status !== 'pending') return;
+      } catch (error) {
+        if (controller.signal.aborted || [400, 403, 404].includes(error.response?.status)) return;
+      }
+      checks += 1;
+      if (checks < 5) timer = window.setTimeout(check, 5_000);
+    }
+    void check();
+    return () => { controller.abort(); window.clearTimeout(timer); };
+  }, [paymentOrder]);
+
+  async function checkout() {
+    setBusy(true);
+    try {
+      const { data: payment } = await api.post('/business/payments');
+      if (payment.checkoutUrl) window.location.assign(payment.checkoutUrl);
+    } catch (error) {
+      toast.error(error.response?.data?.message || t('Không mở được trang thanh toán payOS.', 'Could not open payOS checkout.'));
+    } finally {
+      setBusy(false);
+      setAttempt(value => value + 1);
+    }
+  }
+
+  async function syncPayment(orderCode) {
+    setChecking(true);
+    try {
+      await api.post(`/business/payments/${orderCode}/sync`);
+    } catch (error) {
+      toast.error(error.response?.data?.message || t('Chưa kiểm tra được giao dịch.', 'Could not check payment.'));
+    } finally {
+      setChecking(false);
+      setAttempt(value => value + 1);
+    }
+  }
 
   async function updateRequest(path, body, fallbackError) {
     setBusy(true);
@@ -88,13 +160,19 @@ export function BusinessProfileServices({ hasBusinessRole }) {
             ? t('Xuất báo cáo hoạt động dạng CSV', 'Export activity reports as CSV')
             : t('Xem báo cáo hoạt động', 'View activity reports')}</li>
         </ul>
-        {!data.canRegister && <button type="button" className="service-cta" disabled={busy || data.request?.status === 'pending'}
+        {plan.id === 'basic' && !data.canRegister && <button type="button" className="service-cta" disabled={busy || data.request?.status === 'pending'}
           onClick={() => updateRequest('/business/role', { plan: plan.id }, t('Không gửi được yêu cầu.', 'Could not submit your request.'))}>
           {t('Gửi yêu cầu cấp vai trò', 'Request Business role')}
         </button>}
+        {plan.id === 'advanced' && data.activePlan?.id !== 'advanced' && <button type="button" className="service-cta"
+          disabled={busy || !data.paymentEnabled || data.openPayment?.status === 'review'} onClick={checkout}>
+          {data.openPayment?.status === 'pending' ? t('Tiếp tục thanh toán', 'Continue payment') : t('Thanh toán qua payOS', 'Pay with payOS')}
+        </button>}
       </article>)}
     </div>}
-    {data && <p className="service-note">{t('Sau khi Admin duyệt vai trò Business, bạn có thể nộp hồ sơ doanh nghiệp. Hiện chưa có thanh toán trực tuyến.', 'You can apply to register a business after an administrator grants the Business role. Online payments are unavailable.')}</p>}
+    {data && <p className="service-note">{data.paymentEnabled
+      ? t('Gói Nâng cao được kích hoạt sau khi payOS xác nhận thanh toán. Hồ sơ đăng ký doanh nghiệp vẫn cần Admin duyệt.', 'payOS confirmation activates the Advanced plan. An administrator still reviews business applications.')
+      : t('Thanh toán payOS tạm thời chưa khả dụng.', 'payOS payments are currently unavailable.')}</p>}
     {data && <div className="service-owned" aria-live="polite">
       <h3>{t('Yêu cầu cấp vai trò của tôi', 'My Business role request')}</h3>
       <div className="service-record">
@@ -114,7 +192,34 @@ export function BusinessProfileServices({ hasBusinessRole }) {
         {t('Đăng ký doanh nghiệp', 'Register a business')}
       </Link>}
     </div>}
+    {!!data?.payments?.length && <section className="service-owned" aria-live="polite">
+      <h3>{t('Lịch sử thanh toán', 'Payment history')}</h3>
+      <PaymentRecords payments={data.payments} checking={checking || busy} onSync={syncPayment} />
+    </section>}
   </div>;
+}
+
+export function AdminBusinessPayments({ businessId }) {
+  const { t } = usePreferences();
+  const [result, setResult] = useState(null);
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    api.get('/admin/business/payments', { params: { businessId }, signal: controller.signal })
+      .then(({ data }) => { if (!controller.signal.aborted) setResult({ businessId, revision, data }); })
+      .catch(() => { if (!controller.signal.aborted) setResult({ businessId, revision, error: true }); });
+    return () => controller.abort();
+  }, [businessId, revision]);
+  const current = result?.businessId === businessId && result?.revision === revision ? result : null;
+  return <section className={businessId ? 'service-owned' : 'service-panel'}>
+    <header className="service-panel-heading">
+      <h3>{t('Giao dịch payOS', 'payOS transactions')}</h3>
+      <button type="button" onClick={() => setRevision(value => value + 1)}>{t('Tải lại', 'Reload')}</button>
+    </header>
+    {!current && <p role="status">{t('Đang tải giao dịch…', 'Loading payments…')}</p>}
+    {current?.error && <p role="alert">{t('Không tải được lịch sử thanh toán.', 'Could not load payments.')}</p>}
+    {current?.data && <PaymentRecords payments={current.data} />}
+  </section>;
 }
 
 export function AdminBusinessRoleRequests() {
@@ -214,7 +319,7 @@ export function AdminBusinessDirectory({ businesses, busy, onSuspend }) {
           <div><strong>{manager.name}</strong><small>{planName(manager.rolePlan, t)}</small></div>
         </div>)}
       </div>}
-      {section === 'payments' && <p className="service-note">{t('Chưa có giao dịch trực tuyến.', 'No online transactions yet.')}</p>}
+      {section === 'payments' && <AdminBusinessPayments businessId={business.id} />}
     </> : <p>{t('Chưa có doanh nghiệp được duyệt.', 'No approved businesses yet.')}</p>}
   </section>;
 }

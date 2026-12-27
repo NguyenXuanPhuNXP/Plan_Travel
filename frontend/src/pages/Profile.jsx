@@ -65,12 +65,15 @@ const Profile = () => {
             if (searchParams.has('business-role')) setSearchParams(current => {
               const next = new URLSearchParams(current);
               next.delete('business-role');
+              if (next.has('payosOrder')) {
+                for (const key of ['payosOrder', 'code', 'id', 'cancel', 'status', 'orderCode']) next.delete(key);
+              }
               return next;
             }, { replace: true });
             requestAnimationFrame(() => businessServicesButton.current?.focus());
           }}
         >
-          <BusinessProfileServices key={user.id} hasBusinessRole={hasBusinessRole} />
+          <BusinessProfileServices key={user.id} hasBusinessRole={hasBusinessRole} paymentOrder={searchParams.get('payosOrder')} />
         </PlanDialog>}
       </div>
     </Layout>

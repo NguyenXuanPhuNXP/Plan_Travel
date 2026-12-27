@@ -327,6 +327,7 @@ model users {
   community_reports   trip_comment_reports[]
   business_managers   business_managers[]
   business_role_request business_role_requests?
+  business_payments     business_payments[]
   business_applications business_applications[]
   business_reviews_reported business_review_reports[]
   business_verification_user business_verification_requests[] @relation("business_verification_user")
@@ -585,6 +586,31 @@ enum business_role_status {
   approved
   rejected
   cancelled
+}
+
+model business_payments {
+  order_code      BigInt                  @id @db.UnsignedBigInt
+  user_id         BigInt?                 @db.UnsignedBigInt
+  plan            business_service_plan
+  amount_vnd      Int
+  received_vnd    Int                     @default(0)
+  status          business_payment_status @default(pending)
+  payment_link_id String?                 @unique @db.VarChar(64)
+  checkout_url    String?                 @db.VarChar(500)
+  created_at      DateTime                @default(now()) @db.Timestamp(0)
+  paid_at         DateTime?               @db.Timestamp(0)
+  user            users?                  @relation(fields: [user_id], references: [id], onDelete: SetNull)
+
+  @@index([user_id, status, created_at])
+  @@index([created_at])
+}
+
+enum business_payment_status {
+  pending
+  paid
+  cancelled
+  expired
+  review
 }
 
 model business_matching_results {

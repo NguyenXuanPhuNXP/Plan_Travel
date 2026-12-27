@@ -44,13 +44,16 @@ export const AuthProvider = ({ children }) => {
       }
     }
     let roleRefresh;
-    const refreshCurrentUser = () => apiClient.get('/auth/me').then(({ data }) => {
-        if (!active) return;
+    const refreshCurrentUser = () => {
+      const sessionId = sessionStorage.getItem('plantravel:auth-session');
+      const isCurrent = () => active && sessionId === sessionStorage.getItem('plantravel:auth-session');
+      return apiClient.get('/auth/me').then(({ data }) => {
+        if (!isCurrent()) return;
         setUser(data);
         setToken(localStorage.getItem('access_token'));
         localStorage.setItem('travel_user', JSON.stringify(data));
       }).catch(error => {
-        if (active && [401, 403, 404].includes(error.response?.status)) {
+        if (isCurrent() && [401, 403, 404].includes(error.response?.status)) {
           ['access_token', 'travel_token', 'refresh_token', 'travel_user'].forEach(key => localStorage.removeItem(key));
           sessionStorage.removeItem('plantravel:auth-session');
           setUser(null);
@@ -58,13 +61,20 @@ export const AuthProvider = ({ children }) => {
           setAuthSessionId(null);
         }
       });
+    };
+    window.addEventListener('auth:refresh-user', refreshCurrentUser);
     if (storedToken) {
       refreshCurrentUser().finally(() => { if (active) setLoading(false); });
       roleRefresh = window.setInterval(refreshCurrentUser, 30000);
     } else {
       setLoading(false);
     }
-    return () => { active = false; if (roleRefresh) window.clearInterval(roleRefresh); window.removeEventListener('auth:updated', syncSession); };
+    return () => {
+      active = false;
+      if (roleRefresh) window.clearInterval(roleRefresh);
+      window.removeEventListener('auth:updated', syncSession);
+      window.removeEventListener('auth:refresh-user', refreshCurrentUser);
+    };
   }, []);
 
   useEffect(() => {
