@@ -38,12 +38,13 @@ function provider() {
 export function paymentView(row) {
   return {
     orderCode: String(row.order_code), plan: businessPlanView(row.plan), amountVnd: row.amount_vnd,
-    receivedVnd: row.received_vnd, status: row.status, createdAt: row.created_at, paidAt: row.paid_at
+    receivedVnd: row.received_vnd, status: row.status, roleRevoked: row.role_revoked,
+    createdAt: row.created_at, paidAt: row.paid_at
   };
 }
 
 export function findOpenPayment(db, userId) {
-  return db.business_payments.findFirst({ where: { user_id: userId, status: { in: openStatuses } }, orderBy: { created_at: 'desc' } });
+  return db.business_payments.findFirst({ where: { user_id: userId, role_revoked: false, status: { in: openStatuses } }, orderBy: { created_at: 'desc' } });
 }
 
 async function reservePayment(userId) {
@@ -51,7 +52,6 @@ async function reservePayment(userId) {
     await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
     const user = await tx.users.findUnique({ where: { id: userId }, select: { role: true, is_active: true, business_role_request: true } });
     if (!user?.is_active || !['user', 'business'].includes(user.role)) fail(403, 'Tài khoản không thể mua gói Business.');
-    if (user.business_role_request?.status === 'revoked') fail(403, 'Quyền Business đã bị gỡ. Hãy liên hệ Admin để được cấp lại.');
     if (user.role === 'business' && approvedRolePlan(user.business_role_request).id === plan.id) fail(409, 'Gói Nâng cao đã được kích hoạt.');
     return await findOpenPayment(tx, userId) ?? tx.business_payments.create({
       data: { user_id: userId, order_code: BigInt(randomInt(100_000_000_000, 999_999_999_999)), plan: plan.id, amount_vnd: plan.priceVnd }
@@ -74,7 +74,7 @@ async function reconcile(payment, link, checkoutUrl) {
     let status = current.status;
     if (link.status === 'PAID' && link.amountPaid === current.amount_vnd) {
       const user = current.user_id && await tx.users.findUnique({ where: { id: current.user_id }, select: { role: true, is_active: true, business_role_request: true } });
-      if (user?.is_active && ['user', 'business'].includes(user.role) && user.business_role_request?.status !== 'revoked' &&
+      if (!current.role_revoked && user?.is_active && ['user', 'business'].includes(user.role) &&
           (user.role === 'user' || approvedRolePlan(user.business_role_request).id !== current.plan)) {
         await tx.users.update({ where: { id: current.user_id }, data: { role: 'business' } });
         await tx.business_role_requests.upsert({
@@ -141,7 +141,7 @@ export async function startBusinessPayment(userId) {
   }
 
   // The lookup API returns a link ID, including after recovery from a timed-out create.
-  const checkoutUrl = payment.status === 'pending'
+  const checkoutUrl = payment.status === 'pending' && !payment.role_revoked
     ? payment.checkout_url || `https://pay.payos.vn/web/${payment.payment_link_id}` : null;
   return { ...paymentView(payment), checkoutUrl };
 }

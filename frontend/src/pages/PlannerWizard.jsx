@@ -21,6 +21,7 @@ import MapComponent from '../Components/Map/MapComponent';
 import { aiTripDates, aiPlanItems } from '../utils/aiPlan';
 import { aiPlanDescription } from '../utils/aiPlanDetails';
 import AiPlanOverview from '../Components/AiPlanOverview';
+import OptimizationPreview from '../Components/OptimizationPreview';
 import './PlannerWizard.css';
 
 const nullableCost = value => value == null || value === '' ? null : Number(value);
@@ -692,25 +693,11 @@ const PlannerWizard = () => {
               {optimizationFeedback && <section className="card" style={{ padding: '1rem', marginBottom: '1rem' }} aria-label={t('Xung đột chưa giải quyết', 'Unresolved conflicts')}>
                 <ul>{optimizationFeedback.map((conflict, index) => <li key={`${conflict.day}-${conflict.name}-${index}`}>{t(`Ngày ${conflict.day}`, `Day ${conflict.day}`)} · {conflict.name}: {conflict.reason} {conflict.suggestion}</li>)}</ul>
               </section>}
-              {optimizationPreview && <section className="card" style={{ padding: '1rem', marginBottom: '1rem', border: '1px solid var(--color-primary, #6f7f57)' }} aria-label={t('Xem trước tối ưu lịch trình', 'Itinerary optimization preview')}>
-                <strong>{t('Xem trước phương án tối ưu', 'Preview optimization')}</strong>
-                <p>{t(`Đề xuất thay đổi ${optimizationPreview.changes.length} điểm về thứ tự, ngày hoặc giờ. Không có địa điểm nào bị xóa; xem lại trước khi áp dụng.`, `The proposal changes the order, day, or time of ${optimizationPreview.changes.length} stops. No locations are removed; review before applying.`)}</p>
-                <p role="status">{optimizationPreview.routeEstimateCount > 0
-                  ? t(`Có dữ liệu tuyến cho ${optimizationPreview.routeEstimateCount} chặng; các chặng còn lại dùng thời gian ước tính.`, `Route data is available for ${optimizationPreview.routeEstimateCount} legs; remaining legs use estimated travel times.`)
-                  : t('Chưa có dữ liệu tuyến đường; thời gian di chuyển dùng ước tính và được đánh dấu trong lịch.', 'Route data is unavailable; travel times are estimates and are marked in the itinerary.')}</p>
-                {optimizationPreview.changes.length > 0 && <ul>{optimizationPreview.changes.slice(0, 30).map((change, index) => <li key={`${change.name}-${index}`}>
-                  {change.name}: {change.fromDay !== change.toDay ? t(`Ngày ${change.fromDay} → ${change.toDay}`, `Day ${change.fromDay} → ${change.toDay}`) : t(`Ngày ${change.toDay}`, `Day ${change.toDay}`)}
-                  {change.fromPosition !== change.toPosition && t(` · điểm ${change.fromPosition} → ${change.toPosition}`, ` · stop ${change.fromPosition} → ${change.toPosition}`)}
-                  {` · ${change.fromStart || t('chưa đặt giờ', 'unscheduled')}–${change.fromEnd || '—'} → ${change.toStart || t('chưa đặt giờ', 'unscheduled')}–${change.toEnd || '—'}`}
-                  {change.userTimeLocked && t(' · giờ người dùng đã khóa', ' · user-locked time')}
-                </li>)}</ul>}
-                {optimizationPreview.changes.length > 30 && <p>{t(`Còn ${optimizationPreview.changes.length - 30} thay đổi khác.`, `${optimizationPreview.changes.length - 30} more changes.`)}</p>}
-                {optimizationPreview.conflicts.length > 0 && <div><strong>{t('Xung đột còn lại', 'Remaining conflicts')}</strong><ul>{optimizationPreview.conflicts.slice(0, 20).map((conflict, index) => <li key={`${conflict.day}-${conflict.name}-${index}`}>{t(`Ngày ${conflict.day}`, `Day ${conflict.day}`)} · {conflict.name}: {conflict.reason} {conflict.suggestion}</li>)}</ul></div>}
-                <div className="wizard-nav-buttons" style={{ justifyContent: 'flex-start' }}>
-                  <button type="button" className="btn btn-primary" onClick={applyOptimizationPreview}>{t('Áp dụng phương án', 'Apply proposal')}</button>
-                  <button type="button" className="btn btn-outline" onClick={() => setOptimizationPreview(null)}>{t('Hủy, giữ lịch hiện tại', 'Cancel and keep current plan')}</button>
-                </div>
-              </section>}
+              {optimizationPreview && <OptimizationPreview
+                preview={optimizationPreview}
+                onApply={applyOptimizationPreview}
+                onCancel={() => setOptimizationPreview(null)}
+              />}
               {visiblePlanWarnings.length > 0 && <section className="card" style={{ padding: '1rem', marginBottom: '1rem' }} role="alert"><strong>{t("Lịch trình cần bạn xác nhận", "Review your itinerary")}</strong>{visiblePlanWarnings.map((warning, index) => {
                 if (warning.longTravel && acknowledgedLongTravel.has(warningKey(warning))) return null;
                 const dayItems = currentPlan.days?.find(day => Number(day.dayNumber) === Number(warning.day))?.items || [];

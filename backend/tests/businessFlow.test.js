@@ -281,8 +281,14 @@ test('Business payOS checkout, application approval, GPS visit and verified revi
     assert.equal(roleAfterRevoke.request.status, 'revoked');
     assert.equal(roleAfterRevoke.request.reason, revoke.reason);
     assert.equal(roleAfterRevoke.payments.find(payment => payment.orderCode === `${orderCode}`).status, 'paid');
-    assert.equal((await request('POST', '/business/role', owner, { plan: 'basic' })).status, 403);
-    assert.equal((await request('POST', '/business/payments', owner)).status, 403);
+    assert.equal(roleAfterRevoke.openPayment, null);
+    assert.equal(roleAfterRevoke.payments.find(payment => payment.orderCode === outstanding.orderCode).roleRevoked, true);
+    assert.equal((await request('POST', accountRolePath, admin, { action: 'approve', plan: 'basic' })).status, 409);
+    const reopened = await request('POST', '/business/role', owner, { plan: 'basic' });
+    assert.equal(reopened.status, 200);
+    assert.equal(reopened.data.status, 'pending');
+    assert.equal(reopened.data.reason, null);
+    assert.equal((await request('POST', '/business/role', owner, { plan: 'basic' })).data.status, 'pending');
     assert.equal((await request('POST', '/business/applications', owner, profile)).status, 403);
     assert.equal((await request('GET', `/business/${businessId}/dashboard`, owner)).status, 403);
     assert.equal((await request('GET', `/business/${businessId}/dashboard`, outsider)).status, 200);
@@ -291,9 +297,21 @@ test('Business payOS checkout, application approval, GPS visit and verified revi
     const lateData = { ...data, orderCode: settledLink.orderCode, paymentLinkId: settledLink.id };
     assert.equal((await request('POST', webhook, '', { ...webhookBody, data: lateData, signature: await sign(lateData) })).status, 200);
     assert.equal((await request('POST', `/business/payments/${outstanding.orderCode}/sync`, owner)).data.status, 'review');
-    assert.equal((await request('GET', '/business/role', owner)).data.request.status, 'revoked');
-    assert.equal((await request('PATCH', account, admin, { role: 'business' })).data.role, 'business');
+    assert.equal((await request('GET', '/business/role', owner)).data.request.status, 'pending');
+    assert.equal((await request('POST', accountRolePath, admin, { action: 'approve', plan: 'basic' })).data.status, 'approved');
     assert.equal((await request('GET', '/business/role', owner)).data.request.status, 'approved');
+    assert.equal((await request('GET', `/business/${businessId}/dashboard`, owner)).status, 403);
+
+    assert.equal((await request('PATCH', account, admin, revoke)).data.role, 'user');
+    const freshCheckout = await request('POST', '/business/payments', owner);
+    assert.equal(freshCheckout.status, 200);
+    assert.equal(freshCheckout.data.status, 'pending');
+    assert.notEqual(freshCheckout.data.orderCode, outstanding.orderCode);
+    assert.equal((await request('POST', `/business/payments/${outstanding.orderCode}/sync`, owner)).data.status, 'review');
+    assert.equal((await request('GET', '/business/role', owner)).data.canRegister, false);
+    Object.assign(links.get(Number(freshCheckout.data.orderCode)), { status: 'PAID', amountPaid: 100_000 });
+    assert.equal((await request('POST', `/business/payments/${freshCheckout.data.orderCode}/sync`, owner)).data.status, 'paid');
+    assert.equal((await request('GET', '/business/role', owner)).data.activePlan.id, 'advanced');
     assert.equal((await request('GET', `/business/${businessId}/dashboard`, owner)).status, 403);
   } finally {
     if (privateTripId) await prisma.itineraries.delete({ where: { id: privateTripId } });
