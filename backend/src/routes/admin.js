@@ -9,6 +9,7 @@ import path from "path";
 import { generateLocationEmbedding, refreshSearchCache } from "../services/embeddingService.js";
 import { getRankStatus, recomputeRanks } from "../services/rankService.js";
 import { asyncHandler } from '../middleware/asyncHandler.js';
+import { idOf } from '../services/businessService.js';
 
 const router = express.Router();
 
@@ -228,28 +229,47 @@ router.get("/users", async (_req, res) => {
     }
 });
 
-router.patch("/users/:id", async (req, res) => {
-    try {
-        const updateData = {};
-        if (req.body.isActive !== undefined) updateData.is_active = Boolean(req.body.isActive);
-        if (req.body.role !== undefined) {
-            if (!["user", "business", "admin"].includes(req.body.role)) {
-                return res.status(400).json({ message: "Role không hợp lệ." });
-            }
-            updateData.role = req.body.role;
-        }
-        updateData.updated_at = new Date();
-
-        const user = await prisma.users.update({
-            where: { id: BigInt(req.params.id) },
-            data: updateData
-        });
-
-        res.json(serializeUser(user));
-    } catch (error) {
-        res.status(500).json({ message: error.message || "Không thể cập nhật user." });
+router.patch("/users/:id", asyncHandler(async (req, res) => {
+    const id = idOf(req.params.id);
+    const { role, isActive } = req.body ?? {};
+    const reason = String(req.body?.reason ?? '').trim();
+    if (role !== undefined && !["user", "business", "admin"].includes(role)) {
+        throw { status: 400, message: "Role không hợp lệ." };
     }
-});
+    if (reason.length > 1000) throw { status: 400, message: 'Lý do không được vượt quá 1000 ký tự.' };
+
+    const user = await prisma.$transaction(async tx => {
+        await tx.$queryRaw`SELECT id FROM users WHERE id = ${id} FOR UPDATE`;
+        const current = await tx.users.findUnique({ where: { id }, select: { role: true } });
+        if (!current) throw { status: 404, message: 'Không tìm thấy người dùng.' };
+
+        if (current.role === 'business' && role === 'user') {
+            const message = reason || 'Admin đã gỡ quyền Business khỏi tài khoản của bạn.';
+            await tx.business_role_requests.upsert({
+                where: { user_id: id },
+                create: { user_id: id, plan: 'basic', status: 'revoked', reason: message },
+                update: { status: 'revoked', reason: message }
+            });
+            await tx.business_managers.updateMany({
+                where: { user_id: id, status: 'active' }, data: { status: 'suspended' }
+            });
+            await tx.user_notifications.create({ data: {
+                user_id: id, type: 'business_role', title: 'Đã gỡ quyền Business', message
+            } });
+        }
+        if (current.role !== 'business' && role === 'business') {
+            await tx.business_role_requests.updateMany({
+                where: { user_id: id, status: 'revoked' }, data: { status: 'approved', reason: null }
+            });
+        }
+        return tx.users.update({ where: { id }, data: {
+            ...(isActive !== undefined && { is_active: Boolean(isActive) }),
+            ...(role !== undefined && { role }),
+            updated_at: new Date()
+        } });
+    });
+    res.json(serializeUser(user));
+}));
 
 router.get("/users/:id/activity", async (req, res) => {
     try {

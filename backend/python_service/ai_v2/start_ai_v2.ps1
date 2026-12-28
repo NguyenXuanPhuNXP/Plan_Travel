@@ -1,14 +1,28 @@
 $ErrorActionPreference = 'Stop'
-$pythonExe = $env:AI_V2_PYTHON
-if (-not $pythonExe) {
-    $pythonCandidates = @(
-        (Join-Path $env:TEMP 'plantravel-ai-v2\Scripts\python.exe'),
-        (Join-Path $env:USERPROFILE 'AppData\Local\Temp\tttrainvenv\Scripts\python.exe'),
-        (Join-Path $env:LOCALAPPDATA 'Temp\tttrainvenv\Scripts\python.exe')
-    )
-    $pythonExe = $pythonCandidates | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
+$pythonCandidates = @()
+if ($env:AI_V2_PYTHON) { $pythonCandidates += $env:AI_V2_PYTHON }
+$pythonCandidates += @(
+    (Join-Path $env:TEMP 'plantravel-ai-v2\Scripts\python.exe'),
+    (Join-Path $env:USERPROFILE 'AppData\Local\Temp\tttrainvenv\Scripts\python.exe'),
+    (Join-Path $env:LOCALAPPDATA 'Temp\tttrainvenv\Scripts\python.exe')
+)
+
+$pythonExe = $null
+$environmentErrors = @()
+foreach ($candidate in ($pythonCandidates | Where-Object { $_ } | Select-Object -Unique)) {
+    if (-not (Test-Path -LiteralPath $candidate)) { continue }
+    $runtimeCheck = & $candidate -c 'import fastapi, uvicorn, anyio; from anyio._core._sockets import convert_ipv6_sockaddr' 2>&1
+    if ($LASTEXITCODE -eq 0) {
+        $pythonExe = $candidate
+        break
+    }
+    $environmentErrors += "$candidate`: $runtimeCheck"
 }
-if ([string]::IsNullOrWhiteSpace($pythonExe) -or -not (Test-Path -LiteralPath $pythonExe)) { throw "Không tìm thấy Python AI v2. Xem ai_v2/README.md để tạo môi trường local." }
+
+if (-not $pythonExe) {
+    $details = if ($environmentErrors.Count) { " Chi tiết: $($environmentErrors -join ' | ')" } else { '' }
+    throw "Không tìm thấy môi trường Python AI v2 hợp lệ. Hãy tạo lại môi trường tại `$env:TEMP\plantravel-ai-v2 và cài backend/python_service/ai_v2/requirements.txt. `$env:AI_V2_PYTHON có thể dùng để chỉ định Python khác.$details"
+}
 $serviceRoot = Split-Path -Parent $PSScriptRoot
 Set-Location $serviceRoot
 $env:PYTHONPATH = $serviceRoot

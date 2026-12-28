@@ -5,6 +5,7 @@ import { adminOnly } from '../middleware/adminMiddleware.js';
 import { asyncHandler } from '../middleware/asyncHandler.js';
 import { idOf, applicationView, publicBusiness, readEvidence, applyApproval, analyzeApplication, businessRoleView, approvedRolePlan } from '../services/businessService.js';
 import { createVerificationRequest, verificationRequestView } from '../services/businessVerificationService.js';
+import { findOpenPayment, paymentView } from '../services/businessPaymentService.js';
 
 const router = express.Router();
 router.use(authenticate, adminOnly);
@@ -35,6 +36,7 @@ router.post('/role-requests/:userId/decision', asyncHandler(async (req, res) => 
     if (request.status === status) return request;
     if (request.status !== 'pending') fail(409, 'Yêu cầu đã được xử lý.');
     if (status === 'approved') {
+      if (request.plan === 'advanced' && await findOpenPayment(tx, userId)) fail(409, 'Tài khoản đang có giao dịch payOS cần đối soát.');
       const changed = await tx.users.updateMany({ where: { id: userId, role: 'user', is_active: true }, data: { role: 'business' } });
       if (!changed.count) fail(409, 'Tài khoản không đủ điều kiện để cấp vai trò Business.');
     }
@@ -45,6 +47,16 @@ router.post('/role-requests/:userId/decision', asyncHandler(async (req, res) => 
     return updated;
   });
   res.json(businessRoleView(result));
+}));
+
+router.get('/payments', asyncHandler(async (req, res) => {
+  const businessId = req.query.businessId ? idOf(req.query.businessId) : null;
+  const rows = await prisma.business_payments.findMany({
+    where: businessId ? { user: { business_managers: { some: { business_id: businessId } } } } : undefined,
+    orderBy: { created_at: 'desc' }, take: 100,
+    include: { user: { select: { full_name: true, email: true } } }
+  });
+  res.set('Cache-Control', 'no-store').json(rows.map(row => ({ ...paymentView(row), name: row.user?.full_name, email: row.user?.email })));
 }));
 
 router.get('/stats', asyncHandler(async (_req, res) => {

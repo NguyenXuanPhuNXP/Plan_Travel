@@ -6,6 +6,7 @@ import { idOf, validateProfile, publicBusiness, applicationView, requireManager,
 import { checkBusinessInformation, verificationRequestView } from '../services/businessVerificationService.js';
 import { createNotification } from '../services/notificationService.js';
 import { awardActivityXp } from '../services/profileXpService.js';
+import { findOpenPayment, paymentEnabled, paymentView, receivePayosWebhook, startBusinessPayment, syncBusinessPayment } from '../services/businessPaymentService.js';
 
 const router = express.Router();
 const fail = (status, message) => { throw { status, message }; };
@@ -37,20 +38,28 @@ router.get('/', optionalAuth, asyncHandler(async (req, res) => {
   res.json(rows.map(publicBusiness));
 }));
 router.get('/role', authenticate, requireRoles('user', 'business'), asyncHandler(async (req, res) => {
-  const request = await prisma.business_role_requests.findUnique({ where: { user_id: idOf(req.user.id) } });
-  const canRegister = req.user.role === 'business';
+  const userId = idOf(req.user.id);
+  const [request, payments, openPayment] = await Promise.all([
+    prisma.business_role_requests.findUnique({ where: { user_id: userId } }),
+    prisma.business_payments.findMany({ where: { user_id: userId }, orderBy: { created_at: 'desc' }, take: 10 }),
+    findOpenPayment(prisma, userId)
+  ]);
+  const canRegister = req.user.role === 'business' && request?.status !== 'revoked';
   res.set('Cache-Control', 'no-store').json({ plans: businessPlans, request: businessRoleView(request),
-    activePlan: canRegister ? approvedRolePlan(request) : null, canRegister });
+    activePlan: canRegister ? approvedRolePlan(request) : null, canRegister,
+    paymentEnabled: paymentEnabled(), payments: payments.map(paymentView), openPayment: openPayment ? paymentView(openPayment) : null });
 }));
 router.post('/role', authenticate, requireRoles('user', 'business'), asyncHandler(async (req, res) => {
   const userId = idOf(req.user.id);
   const plan = req.body?.plan;
   if (!businessPlanView(plan)) fail(400, 'Gói quyền Business không hợp lệ.');
+  if (plan === 'advanced') fail(409, 'Gói Nâng cao được đăng ký qua thanh toán payOS.');
   const request = await prisma.$transaction(async tx => {
     await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
     const user = await tx.users.findUnique({ where: { id: userId }, select: { role: true, is_active: true } });
     if (!user?.is_active || user.role !== 'user') fail(409, 'Tài khoản không thể gửi yêu cầu cấp vai trò Business.');
     const existing = await tx.business_role_requests.findUnique({ where: { user_id: userId } });
+    if (existing?.status === 'revoked') fail(403, 'Quyền Business đã bị gỡ. Hãy liên hệ Admin để được cấp lại.');
     if (existing?.status === 'pending' && existing.plan === plan) return existing;
     if (existing?.status === 'pending') fail(409, 'Tài khoản đã có yêu cầu đang chờ duyệt.');
     return tx.business_role_requests.upsert({
@@ -72,6 +81,17 @@ router.post('/role/cancel', authenticate, requireRoles('user', 'business'), asyn
     return tx.business_role_requests.update({ where: { user_id: userId }, data: { status: 'cancelled' } });
   });
   res.set('Cache-Control', 'no-store').json(businessRoleView(request));
+}));
+router.post('/payments/payos/webhook', asyncHandler(async (req, res) => {
+  await receivePayosWebhook(req.body);
+  res.json({ success: true });
+}));
+router.post('/payments', authenticate, requireRoles('user', 'business'), asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'no-store').json(await startBusinessPayment(idOf(req.user.id)));
+}));
+router.post('/payments/:orderCode/sync', authenticate, requireRoles('user', 'business'), asyncHandler(async (req, res) => {
+  if (!/^\d{12}$/.test(req.params.orderCode)) fail(400, 'Mã giao dịch không hợp lệ.');
+  res.set('Cache-Control', 'no-store').json(await syncBusinessPayment(idOf(req.user.id), BigInt(req.params.orderCode)));
 }));
 router.get('/mine', authenticate, requireRoles('user', 'business'), asyncHandler(async (req, res) => {
   const [managers, applications, roleRequest] = await Promise.all([

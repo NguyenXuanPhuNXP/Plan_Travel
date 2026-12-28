@@ -2,7 +2,6 @@ import { usePreferences } from '../context/PreferencesContext';
 import React, { useRef, useState } from 'react';
 import Layout from '../Components/Layout/Layout';
 import { useAuth } from '../context/AuthContext';
-import { motion } from 'framer-motion';
 import { Store } from 'lucide-react';
 import ProfileItineraries from '../Components/ProfileItineraries';
 import ProfileAchievements from '../Components/ProfileAchievements';
@@ -10,6 +9,7 @@ import PlanDialog from '../Components/Layout/PlanDialog';
 import './Profile.css';
 import { BusinessProfileServices } from './BusinessServices';
 import AccountPresence from '../Components/AccountPresence';
+import BusinessProfileBadge from '../Components/BusinessProfileBadge';
 import { useSearchParams } from 'react-router-dom';
 import { AccountAvatar } from '../Components/ProfileEditor';
 
@@ -39,6 +39,7 @@ const Profile = () => {
                 <AccountAvatar user={user} />
                 <div className="profile-person-label">
                   <strong>{nameOf(user) || t('Người dùng PlanTravel', "PlanTravel user")}</strong>
+                  {hasBusinessRole && <BusinessProfileBadge />}
                   <AccountPresence profileId={user.id} />
                 </div>
               </div>
@@ -65,12 +66,15 @@ const Profile = () => {
             if (searchParams.has('business-role')) setSearchParams(current => {
               const next = new URLSearchParams(current);
               next.delete('business-role');
+              if (next.has('payosOrder')) {
+                for (const key of ['payosOrder', 'code', 'id', 'cancel', 'status', 'orderCode']) next.delete(key);
+              }
               return next;
             }, { replace: true });
             requestAnimationFrame(() => businessServicesButton.current?.focus());
           }}
         >
-          <BusinessProfileServices key={user.id} hasBusinessRole={hasBusinessRole} />
+          <BusinessProfileServices key={user.id} hasBusinessRole={hasBusinessRole} paymentOrder={searchParams.get('payosOrder')} />
         </PlanDialog>}
       </div>
     </Layout>

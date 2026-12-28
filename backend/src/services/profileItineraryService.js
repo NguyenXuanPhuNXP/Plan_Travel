@@ -5,7 +5,7 @@ import { getFriendRequestStatus } from './friendService.js';
 import { getActivityXp, rankForXp } from './profileXpService.js';
 
 const fail = (status, message) => { throw { status, message }; };
-const profileSelect = { id: true, full_name: true, avatar_url: true };
+const profileSelect = { id: true, full_name: true, avatar_url: true, role: true };
 
 function idOf(value) {
   if (!/^[1-9]\d{0,18}$/.test(String(value)) || BigInt(value) > 9223372036854775807n) fail(404, 'Không tìm thấy hồ sơ hoặc lịch trình.');
@@ -57,7 +57,7 @@ export async function getProfileItineraries(profileId, viewer) {
     getActivityXp(prisma, id),
   ]);
   return {
-    profile: { id: String(profile.id), name: profile.full_name, avatarUrl: profile.avatar_url,
+    profile: { id: String(profile.id), name: profile.full_name, avatarUrl: profile.avatar_url, isBusiness: profile.role === 'business',
       rank: rankForXp(activityXp + achievements.reduce((total, award) => total + award.xp, 0)) },
     achievementCodes: achievements.map(award => award.code),
     requestStatus,

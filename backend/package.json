@@ -24,6 +24,7 @@
   "dependencies": {
     "@google/genai": "^2.8.0",
     "@google/generative-ai": "^0.24.1",
+    "@payos/node": "^2.0.6",
     "@prisma/client": "^5.22.0",
     "axios": "^1.8.4",
     "bcryptjs": "^3.0.3",
