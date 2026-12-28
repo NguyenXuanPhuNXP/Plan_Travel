@@ -1,0 +1,30 @@
+{
+  "trainRows": 14000,
+  "validationRows": 3000,
+  "testRows": 3000,
+  "validation": {
+    "accuracy": 0.999,
+    "perLabel": {
+      "explicit": 0.9959731543624161,
+      "ambiguous": 1.0,
+      "follow_up": 1.0,
+      "missing": 1.0
+    }
+  },
+  "test": {
+    "accuracy": 1.0,
+    "perLabel": {
+      "explicit": 1.0,
+      "ambiguous": 1.0,
+      "follow_up": 1.0,
+      "missing": 1.0
+    }
+  },
+  "labels": [
+    "explicit",
+    "ambiguous",
+    "follow_up",
+    "missing"
+  ],
+  "featureBuckets": 16384
+}

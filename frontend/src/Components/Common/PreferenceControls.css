@@ -1,0 +1,42 @@
+.preference-controls {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  color: inherit;
+  border: 1px solid color-mix(in srgb, currentColor 28%, transparent);
+  border-radius: var(--radius-sm);
+}
+
+.preference-controls button {
+  display: grid;
+  place-items: center;
+  min-width: 34px;
+  min-height: 38px;
+  color: inherit;
+  font-size: .8rem;
+  font-weight: 700;
+}
+
+.preference-controls button + button {
+  border-inline-start: 1px solid color-mix(in srgb, currentColor 28%, transparent);
+}
+
+.preference-controls button:hover {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.preference-controls button:focus-visible {
+  outline-color: currentColor;
+  outline-offset: -3px;
+}
+
+.auth-form-panel > .preference-controls {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+}
+
+@media (max-width: 420px) {
+  .preference-controls button { min-width: 30px; }
+}
+

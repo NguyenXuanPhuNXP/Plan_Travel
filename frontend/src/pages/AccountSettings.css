@@ -1,0 +1,117 @@
+.account-settings {
+  max-width: 1180px;
+  margin-inline: auto;
+}
+
+.account-settings-header {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  margin-block-end: clamp(1.35rem, 3vw, 2.4rem);
+}
+
+.account-settings-header > img {
+  width: 60px;
+  aspect-ratio: 1;
+  flex: none;
+  object-fit: cover;
+  border-radius: 50%;
+  background: var(--bg-card);
+  border: 2px solid var(--border-color);
+}
+
+.travel-app .account-settings-header h1 { font-size: clamp(1.55rem, 3vw, 2rem); }
+.account-settings-header p { margin-block-start: 0.15rem; color: var(--text-muted); overflow-wrap: anywhere; }
+
+.account-settings-grid {
+  display: grid;
+  grid-template-columns: minmax(180px, 224px) minmax(0, 1fr);
+  gap: clamp(1.35rem, 4vw, 3.5rem);
+  align-items: start;
+}
+
+.account-settings-nav { display: grid; align-content: start; gap: 0.3rem; }
+.account-settings-nav a {
+  display: flex;
+  gap: 0.65rem;
+  align-items: center;
+  min-height: 44px;
+  padding: 0.5rem 0.8rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  color: var(--text-main);
+  font-weight: 600;
+  text-decoration: none;
+}
+.account-settings-nav svg { flex: none; color: var(--text-muted); }
+.account-settings-nav a:hover { background: var(--bg-subtle); }
+.account-settings-nav a[aria-current] { background: var(--primary-soft); border-color: var(--border-color); color: var(--primary); }
+.account-settings-nav a[aria-current] svg { color: inherit; }
+
+.account-settings-content { min-width: 0; }
+.account-settings-content > h2 {
+  margin: 0 0 1.35rem;
+  padding: 0.3rem 0 0.8rem;
+  border-bottom: 1px solid var(--border-color);
+  font-size: clamp(1.45rem, 2.4vw, 1.85rem);
+}
+
+.account-settings-content .profile-edit-form { display: grid; gap: 1.2rem; }
+.account-settings-content .profile-edit-form fieldset { grid-template-columns: minmax(0, 1fr) minmax(150px, 208px); gap: clamp(1rem, 3vw, 2.6rem); }
+.account-settings-content .profile-editor-fields { align-content: start; max-width: 33rem; }
+.account-settings-content .profile-editor-photo { align-content: start; }
+.account-settings-content .profile-edit-avatar { flex-direction: column; align-items: flex-start; }
+.account-settings-content .profile-edit-avatar img { width: min(100%, 170px); border: 1px solid var(--border-color); }
+.account-settings-content .profile-avatar-upload { position: relative; cursor: pointer; }
+.account-settings-content .profile-avatar-upload span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 44px;
+  padding-inline: 0.75rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+}
+.account-settings-content .profile-avatar-upload:hover span { background: var(--bg-subtle); }
+.account-settings-content .profile-avatar-upload:focus-within span { outline: 2px solid var(--primary); outline-offset: 3px; }
+.account-settings-content .profile-avatar-upload input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+
+.account-settings-panel { display: grid; gap: 0.95rem; max-width: 36rem; }
+.account-settings-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem; min-height: 44px; }
+.account-settings-row + .account-settings-row { border-top: 1px solid var(--border-color); padding-top: 0.85rem; }
+.account-settings-row select, .account-settings-password input, .account-settings-content .profile-editor-fields input {
+  min-height: 44px;
+  min-width: 0;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+  color: var(--text-main);
+  font: inherit;
+  font-weight: 400;
+}
+.account-settings-row select { min-width: 8rem; }
+.account-settings-row input[type='checkbox'] { margin: 0 0.5rem; width: 1.25rem; height: 1.25rem; accent-color: var(--primary-fill); }
+.account-settings-password fieldset { display: grid; gap: 0.9rem; min-width: 0; border: 0; padding: 0; }
+.account-settings-password label { display: grid; gap: 0.35rem; font-weight: 600; }
+.account-settings-password-field { position: relative; }
+.account-settings-password-field input { padding-inline-end: 48px; }
+.account-settings-password-field button { position: absolute; inset: auto 0 0 auto; width: 44px; height: 44px; display: grid; place-items: center; color: var(--text-muted); }
+.account-settings-password .btn, .account-settings-verify .btn { justify-self: start; min-height: 44px; }
+.account-settings-password fieldset:disabled input { opacity: 0.65; }
+.account-settings-verify { display: grid; gap: 0.55rem; }
+.account-settings-note, .account-settings-verify p { color: var(--text-muted); overflow-wrap: anywhere; }
+.account-settings-error { color: var(--accent-danger); background: var(--accent-danger-soft); border-radius: var(--radius-sm); padding: 0.65rem 0.75rem; }
+.account-settings-link { color: var(--primary); display: inline-flex; align-items: center; min-height: 44px; text-decoration: underline; }
+
+@media (max-width: 780px) {
+  .account-settings-content .profile-edit-form fieldset { grid-template-columns: minmax(0, 1fr); }
+  .account-settings-content .profile-edit-avatar img { width: min(100%, 115px); }
+}
+
+@media (max-width: 640px) {
+  .account-settings-grid { grid-template-columns: minmax(0, 1fr); }
+  .account-settings-nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .account-settings-nav a { padding-inline: 0.55rem; }
+}

@@ -1,0 +1,14 @@
+{
+  "sampleCount": 200,
+  "inferenceErrors": 0,
+  "schemaValidity": 1.0,
+  "exactExtraction": 1.0,
+  "mismatchPrecision": 1.0,
+  "mismatchRecall": 1.0,
+  "recommendationAccuracy": 0.94,
+  "riskLevelAccuracy": 0.94,
+  "highRiskManualReviewRecall": 1.0,
+  "highRiskRiskLevelMisses": [],
+  "data": "synthetic held-out test split only",
+  "model": "Qwen2.5-0.5B-Instruct + Business LoRA"
+}

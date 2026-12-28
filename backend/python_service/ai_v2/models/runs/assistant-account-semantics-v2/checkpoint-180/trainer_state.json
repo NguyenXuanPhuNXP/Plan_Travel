@@ -1,0 +1,48 @@
+{
+  "best_metric": 0.01902420073747635,
+  "best_model_checkpoint": "C:\\New folder\\Plan_Travel\\backend\\python_service\\ai_v2\\models\\runs\\assistant-account-semantics-v2\\checkpoint-180",
+  "epoch": 1.0,
+  "eval_steps": 180,
+  "global_step": 180,
+  "is_hyper_param_search": false,
+  "is_local_process_zero": true,
+  "is_world_process_zero": true,
+  "log_history": [
+    {
+      "epoch": 0.5555555555555556,
+      "grad_norm": 6.983279705047607,
+      "learning_rate": 2.5454545454545456e-06,
+      "loss": 1.3553,
+      "step": 100
+    },
+    {
+      "epoch": 1.0,
+      "eval_loss": 0.01902420073747635,
+      "eval_runtime": 80.1249,
+      "eval_samples_per_second": 0.749,
+      "eval_steps_per_second": 0.749,
+      "step": 180
+    }
+  ],
+  "logging_steps": 100,
+  "max_steps": 180,
+  "num_input_tokens_seen": 0,
+  "num_train_epochs": 1,
+  "save_steps": 180,
+  "stateful_callbacks": {
+    "TrainerControl": {
+      "args": {
+        "should_epoch_stop": false,
+        "should_evaluate": false,
+        "should_log": false,
+        "should_save": true,
+        "should_training_stop": true
+      },
+      "attributes": {}
+    }
+  },
+  "total_flos": 71821800099840.0,
+  "train_batch_size": 1,
+  "trial_name": null,
+  "trial_params": null
+}

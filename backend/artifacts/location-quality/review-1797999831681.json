@@ -1,0 +1,448 @@
+[
+  {
+    "decision": {
+      "id": "7665",
+      "name": "Carmelina khách sạn",
+      "status": "verified",
+      "category": "accommodation",
+      "subcategory": "accommodation.resort",
+      "source": "https://carmelinaresort.com/vi/about/",
+      "reason": "Official site identifies accommodation, not artwork."
+    },
+    "before": {
+      "id": "7665",
+      "external_id": "513eedf0d764dc5a40599a5b21acc6f22440f00103f901a54bd28f020000009203164361726d656c696e61206b68c3a163682073e1baa16e",
+      "source": "geoapify",
+      "name": "Carmelina khách sạn",
+      "address": "Carmelina khách sạn, Đường ven biển Vũng Tàu - Bình Thuận, Thành phố Hồ Chí Minh, 78507, Việt Nam",
+      "country": "Vietnam",
+      "country_code": null,
+      "province": null,
+      "city": "Thành phố Hồ Chí Minh",
+      "district": "Xã Hồ Tràm",
+      "region": "Ho Chi Minh City",
+      "category": "tourism",
+      "subcategory": "tourism.attraction, tourism.attraction.artwork",
+      "description": null,
+      "latitude": "10.474172",
+      "longitude": "107.443655",
+      "estimated_cost": 50000,
+      "suggested_duration": "2-4 giờ",
+      "image_url": null,
+      "rating": null,
+      "tags": [
+        "du-lich",
+        "bien",
+        "ho"
+      ],
+      "raw_json": {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [
+            107.443655,
+            10.474172
+          ]
+        },
+        "properties": {
+          "lat": 10.474172,
+          "lon": 107.443655,
+          "city": "Thành phố Hồ Chí Minh",
+          "name": "Carmelina khách sạn",
+          "street": "Đường ven biển Vũng Tàu - Bình Thuận",
+          "country": "Việt Nam",
+          "details": [],
+          "district": "Xã Hồ Tràm",
+          "place_id": "513eedf0d764dc5a40599a5b21acc6f22440f00103f901a54bd28f020000009203164361726d656c696e61206b68c3a163682073e1baa16e",
+          "postcode": "78507",
+          "formatted": "Carmelina khách sạn, Đường ven biển Vũng Tàu - Bình Thuận, Thành phố Hồ Chí Minh, 78507, Việt Nam",
+          "iso3166_2": "VN-SG",
+          "categories": [
+            "tourism",
+            "tourism.attraction",
+            "tourism.attraction.artwork"
+          ],
+          "datasource": {
+            "raw": {
+              "lat": 10.474172,
+              "lon": 107.443655,
+              "name": "Carmelina khách sạn",
+              "osm_id": 11002858405,
+              "tourism": "artwork",
+              "osm_type": "n"
+            },
+            "url": "https://www.openstreetmap.org/copyright",
+            "license": "Open Database License",
+            "sourcename": "openstreetmap",
+            "attribution": "© OpenStreetMap contributors"
+          },
+          "country_code": "vn",
+          "address_line1": "Carmelina khách sạn",
+          "address_line2": "Đường ven biển Vũng Tàu - Bình Thuận, Thành phố Hồ Chí Minh, 78507, Việt Nam"
+        }
+      },
+      "embedding": null,
+      "created_at": "2026-10-28T10:20:17.000Z",
+      "updated_at": "2026-10-28T10:20:17.000Z"
+    }
+  },
+  {
+    "decision": {
+      "id": "7631",
+      "name": "hưng",
+      "status": "needs_review",
+      "reason": "Insufficient corroboration of imported tourism label; exclude from automatic AI suggestions."
+    },
+    "before": {
+      "id": "7631",
+      "external_id": "51c7c7ddd64ccc5a4059f81cb34703072540f00103f901ad6cd09b0100000092030568c6b06e67",
+      "source": "geoapify",
+      "name": "hưng",
+      "address": "hưng, Nguyễn Lân, Thành phố Hồ Chí Minh, 78106, Việt Nam",
+      "country": "Vietnam",
+      "country_code": null,
+      "province": null,
+      "city": "Thành phố Hồ Chí Minh",
+      "district": "Phường Tam Long",
+      "region": "Ba Ria - Vung Tau",
+      "category": "tourism",
+      "subcategory": "tourism.attraction, tourism.attraction.artwork",
+      "description": null,
+      "latitude": "10.5136969",
+      "longitude": "107.1921899",
+      "estimated_cost": 50000,
+      "suggested_duration": "2-4 giờ",
+      "image_url": null,
+      "rating": null,
+      "tags": [
+        "du-lich",
+        "ho"
+      ],
+      "raw_json": {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [
+            107.1921899,
+            10.5136969
+          ]
+        },
+        "properties": {
+          "lat": 10.5136969,
+          "lon": 107.1921899,
+          "city": "Thành phố Hồ Chí Minh",
+          "name": "hưng",
+          "street": "Nguyễn Lân",
+          "country": "Việt Nam",
+          "details": [
+            "details"
+          ],
+          "district": "Phường Tam Long",
+          "place_id": "51c7c7ddd64ccc5a4059f81cb34703072540f00103f901ad6cd09b0100000092030568c6b06e67",
+          "postcode": "78106",
+          "formatted": "hưng, Nguyễn Lân, Thành phố Hồ Chí Minh, 78106, Việt Nam",
+          "iso3166_2": "VN-SG",
+          "categories": [
+            "tourism",
+            "tourism.attraction",
+            "tourism.attraction.artwork"
+          ],
+          "datasource": {
+            "raw": {
+              "lat": 10.5136969,
+              "lon": 107.1921899,
+              "name": "hưng",
+              "osm_id": 6909095085,
+              "name:en": "hung",
+              "name:vi": "hưng",
+              "tourism": "artwork",
+              "osm_type": "n"
+            },
+            "url": "https://www.openstreetmap.org/copyright",
+            "license": "Open Database License",
+            "sourcename": "openstreetmap",
+            "attribution": "© OpenStreetMap contributors"
+          },
+          "country_code": "vn",
+          "address_line1": "hưng",
+          "address_line2": "Nguyễn Lân, Thành phố Hồ Chí Minh, 78106, Việt Nam",
+          "neighbourhood": "Khu phố 4",
+          "name_international": {
+            "en": "hung",
+            "vi": "hưng"
+          }
+        }
+      },
+      "embedding": null,
+      "created_at": "2026-10-28T10:20:17.000Z",
+      "updated_at": "2026-10-28T10:21:23.000Z"
+    }
+  },
+  {
+    "decision": {
+      "id": "7659",
+      "name": "nhà hàng 108",
+      "status": "needs_review",
+      "reason": "Insufficient corroboration of imported tourism label; exclude from automatic AI suggestions."
+    },
+    "before": {
+      "id": "7659",
+      "external_id": "51322482cc29cb5a4059f915c6713bff2440f00103f9017d6c2b260100000092030e6e68c3a02068c3a06e6720313038",
+      "source": "geoapify",
+      "name": "nhà hàng 108",
+      "address": "nhà hàng 108, Huỳnh Tấn Phát, Thành phố Hồ Chí Minh, 78106, Việt Nam",
+      "country": "Vietnam",
+      "country_code": null,
+      "province": null,
+      "city": "Thành phố Hồ Chí Minh",
+      "district": "Phường Bà Rịa",
+      "region": "Ba Ria - Vung Tau",
+      "category": "tourism",
+      "subcategory": "tourism.attraction, tourism.attraction.artwork",
+      "description": null,
+      "latitude": "10.4985004",
+      "longitude": "107.1744262",
+      "estimated_cost": 50000,
+      "suggested_duration": "2-4 giờ",
+      "image_url": null,
+      "rating": null,
+      "tags": [
+        "du-lich",
+        "ho"
+      ],
+      "raw_json": {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [
+            107.1744262,
+            10.4985004
+          ]
+        },
+        "properties": {
+          "lat": 10.4985004,
+          "lon": 107.1744262,
+          "city": "Thành phố Hồ Chí Minh",
+          "name": "nhà hàng 108",
+          "street": "Huỳnh Tấn Phát",
+          "country": "Việt Nam",
+          "details": [
+            "details"
+          ],
+          "district": "Phường Bà Rịa",
+          "place_id": "51322482cc29cb5a4059f915c6713bff2440f00103f9017d6c2b260100000092030e6e68c3a02068c3a06e6720313038",
+          "postcode": "78106",
+          "formatted": "nhà hàng 108, Huỳnh Tấn Phát, Thành phố Hồ Chí Minh, 78106, Việt Nam",
+          "iso3166_2": "VN-SG",
+          "categories": [
+            "tourism",
+            "tourism.attraction",
+            "tourism.attraction.artwork"
+          ],
+          "datasource": {
+            "raw": {
+              "lat": 10.4985004,
+              "lon": 107.1744262,
+              "name": "nhà hàng 108",
+              "osm_id": 4935347325,
+              "name:vi": "nhà hàng 108",
+              "tourism": "artwork",
+              "osm_type": "n"
+            },
+            "url": "https://www.openstreetmap.org/copyright",
+            "license": "Open Database License",
+            "sourcename": "openstreetmap",
+            "attribution": "© OpenStreetMap contributors"
+          },
+          "country_code": "vn",
+          "address_line1": "nhà hàng 108",
+          "address_line2": "Huỳnh Tấn Phát, Thành phố Hồ Chí Minh, 78106, Việt Nam",
+          "neighbourhood": "KP Lập Thành",
+          "name_international": {
+            "vi": "nhà hàng 108"
+          }
+        }
+      },
+      "embedding": null,
+      "created_at": "2026-10-28T10:20:17.000Z",
+      "updated_at": "2026-10-28T10:21:23.000Z"
+    }
+  },
+  {
+    "decision": {
+      "id": "7664",
+      "name": "yaourt",
+      "status": "needs_review",
+      "reason": "Insufficient corroboration of imported tourism label; exclude from automatic AI suggestions."
+    },
+    "before": {
+      "id": "7664",
+      "external_id": "51823ae5d10dcc5a4059bc7bdba73e072540f00103f901ed3c2d260100000092030679616f757274",
+      "source": "geoapify",
+      "name": "yaourt",
+      "address": "yaourt, Chu Văn An, Thành phố Hồ Chí Minh, 78106, Việt Nam",
+      "country": "Vietnam",
+      "country_code": null,
+      "province": null,
+      "city": "Thành phố Hồ Chí Minh",
+      "district": "Phường Tam Long",
+      "region": "Ba Ria - Vung Tau",
+      "category": "tourism",
+      "subcategory": "tourism.attraction, tourism.attraction.artwork",
+      "description": null,
+      "latitude": "10.5141499",
+      "longitude": "107.1883435",
+      "estimated_cost": 50000,
+      "suggested_duration": "2-4 giờ",
+      "image_url": null,
+      "rating": null,
+      "tags": [
+        "du-lich",
+        "ho"
+      ],
+      "raw_json": {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [
+            107.1883435,
+            10.5141499
+          ]
+        },
+        "properties": {
+          "lat": 10.5141499,
+          "lon": 107.1883435,
+          "city": "Thành phố Hồ Chí Minh",
+          "name": "yaourt",
+          "street": "Chu Văn An",
+          "country": "Việt Nam",
+          "details": [
+            "details"
+          ],
+          "district": "Phường Tam Long",
+          "place_id": "51823ae5d10dcc5a4059bc7bdba73e072540f00103f901ed3c2d260100000092030679616f757274",
+          "postcode": "78106",
+          "formatted": "yaourt, Chu Văn An, Thành phố Hồ Chí Minh, 78106, Việt Nam",
+          "iso3166_2": "VN-SG",
+          "categories": [
+            "tourism",
+            "tourism.attraction",
+            "tourism.attraction.artwork"
+          ],
+          "datasource": {
+            "raw": {
+              "lat": 10.5141499,
+              "lon": 107.1883435,
+              "name": "yaourt",
+              "osm_id": 4935466221,
+              "name:vi": "yaourt",
+              "tourism": "artwork",
+              "osm_type": "n"
+            },
+            "url": "https://www.openstreetmap.org/copyright",
+            "license": "Open Database License",
+            "sourcename": "openstreetmap",
+            "attribution": "© OpenStreetMap contributors"
+          },
+          "country_code": "vn",
+          "address_line1": "yaourt",
+          "address_line2": "Chu Văn An, Thành phố Hồ Chí Minh, 78106, Việt Nam",
+          "neighbourhood": "Khu phố 1",
+          "name_international": {
+            "vi": "yaourt"
+          }
+        }
+      },
+      "embedding": null,
+      "created_at": "2026-10-28T10:20:17.000Z",
+      "updated_at": "2026-10-28T10:21:23.000Z"
+    }
+  },
+  {
+    "decision": {
+      "id": "9305",
+      "name": "mốc trung gian",
+      "status": "needs_review",
+      "reason": "Insufficient corroboration of imported tourism label; exclude from automatic AI suggestions."
+    },
+    "before": {
+      "id": "9305",
+      "external_id": "51b7e809f002d05a4059d248957208ee2440f00103f901e5e26b0a01000000",
+      "source": "geoapify",
+      "name": "mốc trung gian",
+      "address": "mốc trung gian, Nguyễn Hữu Cảnh, Thành phố Hồ Chí Minh, Việt Nam",
+      "country": "Vietnam",
+      "country_code": null,
+      "province": null,
+      "city": "Thành phố Hồ Chí Minh",
+      "district": "Phước Hưng",
+      "region": "Ba Ria - Vung Tau",
+      "category": "tourism",
+      "subcategory": "tourism.attraction",
+      "description": null,
+      "latitude": "10.4649082",
+      "longitude": "107.2501793",
+      "estimated_cost": 50000,
+      "suggested_duration": "2-4 giờ",
+      "image_url": null,
+      "rating": null,
+      "tags": [
+        "du-lich",
+        "ho"
+      ],
+      "raw_json": {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [
+            107.2501793,
+            10.4649082
+          ]
+        },
+        "properties": {
+          "lat": 10.4649082,
+          "lon": 107.2501793,
+          "city": "Thành phố Hồ Chí Minh",
+          "name": "mốc trung gian",
+          "town": "Xã Long Điền",
+          "street": "Nguyễn Hữu Cảnh",
+          "country": "Việt Nam",
+          "details": [
+            "details"
+          ],
+          "district": "Phước Hưng",
+          "place_id": "51b7e809f002d05a4059d248957208ee2440f00103f901e5e26b0a01000000",
+          "formatted": "mốc trung gian, Nguyễn Hữu Cảnh, Thành phố Hồ Chí Minh, Việt Nam",
+          "iso3166_2": "VN-SG",
+          "categories": [
+            "tourism",
+            "tourism.attraction"
+          ],
+          "datasource": {
+            "raw": {
+              "lat": 10.4649082,
+              "lon": 107.2501793,
+              "osm_id": 4469809893,
+              "name:vi": "mốc trung gian",
+              "tourism": "attraction",
+              "osm_type": "n"
+            },
+            "url": "https://www.openstreetmap.org/copyright",
+            "license": "Open Database License",
+            "sourcename": "openstreetmap",
+            "attribution": "© OpenStreetMap contributors"
+          },
+          "country_code": "vn",
+          "address_line1": "mốc trung gian",
+          "address_line2": "Nguyễn Hữu Cảnh, Thành phố Hồ Chí Minh, Việt Nam",
+          "name_international": {
+            "vi": "mốc trung gian"
+          }
+        }
+      },
+      "embedding": null,
+      "created_at": "2026-10-28T10:21:23.000Z",
+      "updated_at": "2026-10-28T10:21:23.000Z"
+    }
+  }
+]

@@ -1,0 +1,6 @@
+{
+  "evalLoss": 0.040113870054483414,
+  "note": "Restored after evaluating the 360-step system-help topic run; its changes were not promoted because runtime intent tests regressed.",
+  "checkpointStep": 720,
+  "promotedCheckpoint": "models/runs/assistant-system-help-v2/checkpoint-720"
+}

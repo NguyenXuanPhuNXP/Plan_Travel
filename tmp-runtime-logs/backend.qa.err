@@ -1,0 +1,3 @@
+❌ Cổng 5000 đang bị chiếm dụng bởi tiến trình khác (EADDRINUSE).
+👉 Bạn có thể giải phóng cổng bằng lệnh PowerShell:
+   Get-Process -Id (Get-NetTCPConnection -LocalPort 5000).OwningProcess | Stop-Process -Force

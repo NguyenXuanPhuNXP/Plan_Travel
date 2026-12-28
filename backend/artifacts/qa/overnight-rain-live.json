@@ -1,0 +1,264 @@
+{
+  "create": {
+    "method": "local-model-v2",
+    "days": [
+      {
+        "day": 1,
+        "items": [
+          {
+            "id": "7635",
+            "name": "Trần Hưng Đạo",
+            "start": "09:18",
+            "end": "11:18",
+            "stay": false,
+            "conflict": null
+          },
+          {
+            "id": "6584",
+            "name": "Belly’s Watering Hole",
+            "start": "11:30",
+            "end": "12:30",
+            "slot": "lunch",
+            "stay": false,
+            "conflict": null
+          },
+          {
+            "id": "7670",
+            "name": "Tượng cá voi",
+            "start": "12:35",
+            "end": "14:35",
+            "stay": false,
+            "conflict": null
+          },
+          {
+            "id": "9242",
+            "name": "Võng",
+            "start": "15:14",
+            "end": "16:14",
+            "slot": "rest",
+            "stay": false,
+            "conflict": null
+          },
+          {
+            "id": "7655",
+            "name": "Quang Trung",
+            "start": "16:34",
+            "end": "18:34",
+            "stay": false,
+            "conflict": null
+          },
+          {
+            "id": "6575",
+            "name": "Vườn Ốc WongNai",
+            "start": "18:35",
+            "end": "19:35",
+            "slot": "dinner",
+            "stay": false,
+            "conflict": null
+          },
+          {
+            "id": "7084",
+            "name": "Petro House",
+            "start": "19:40",
+            "end": "21:30",
+            "slot": "overnight",
+            "stay": true,
+            "conflict": null
+          }
+        ]
+      },
+      {
+        "day": 2,
+        "items": [
+          {
+            "id": "6726",
+            "name": "Võ Nguyên Giáp",
+            "start": "08:17",
+            "end": "10:17",
+            "stay": false,
+            "conflict": null
+          },
+          {
+            "id": "9291",
+            "name": "Phòng trưng bày Di tích Núi Dinh",
+            "start": "10:36",
+            "end": "12:36",
+            "stay": false,
+            "conflict": null
+          },
+          {
+            "id": "9252",
+            "name": "Nhà hàng Tiệc cưới Bá Hùng",
+            "start": "12:51",
+            "end": "13:51",
+            "slot": "lunch",
+            "stay": false,
+            "conflict": null
+          },
+          {
+            "id": "9281",
+            "name": "Võng",
+            "start": "14:00",
+            "end": "15:00",
+            "slot": "rest",
+            "stay": false,
+            "conflict": null
+          },
+          {
+            "id": "9287",
+            "name": "Võ Thị Sáu",
+            "start": "15:12",
+            "end": "17:12",
+            "stay": false,
+            "conflict": null
+          },
+          {
+            "id": "9319",
+            "name": "Pizza 131",
+            "start": "17:30",
+            "end": "18:30",
+            "slot": "dinner",
+            "stay": false,
+            "conflict": null
+          }
+        ]
+      }
+    ]
+  },
+  "revise": {
+    "method": "local-model-v2",
+    "days": [
+      {
+        "day": 1,
+        "items": [
+          {
+            "id": "7562",
+            "name": "Thánh Giá Núi Dinh",
+            "start": "09:54",
+            "end": "11:54",
+            "stay": false,
+            "conflict": null
+          },
+          {
+            "id": "9311",
+            "name": "Cơm niêu Quê Nhà",
+            "start": "12:00",
+            "end": "13:00",
+            "slot": "lunch",
+            "stay": false,
+            "conflict": null
+          },
+          {
+            "id": "9303",
+            "name": "Nguyễn Tất Thành",
+            "start": "13:02",
+            "end": "15:02",
+            "stay": false,
+            "conflict": null
+          },
+          {
+            "id": "9261",
+            "name": "Cafe võng",
+            "start": "15:10",
+            "end": "16:10",
+            "slot": "rest",
+            "stay": false,
+            "conflict": null
+          },
+          {
+            "id": "9301",
+            "name": "Phan Văn Trị",
+            "start": "16:19",
+            "end": "18:19",
+            "stay": false,
+            "conflict": null
+          },
+          {
+            "id": "9258",
+            "name": "Thuý Bánh canh",
+            "start": "18:30",
+            "end": "19:30",
+            "slot": "dinner",
+            "stay": false,
+            "conflict": null
+          },
+          {
+            "id": "6750",
+            "name": "Minh Hiền",
+            "start": "19:52",
+            "end": "21:30",
+            "slot": "overnight",
+            "stay": true,
+            "conflict": null
+          }
+        ]
+      },
+      {
+        "day": 2,
+        "items": [
+          {
+            "id": "7581",
+            "name": "Đất Hiền",
+            "start": "08:27",
+            "end": "10:27",
+            "stay": false,
+            "conflict": null
+          },
+          {
+            "id": "9313",
+            "name": "Nhà anh Lê Thành Duy",
+            "start": "10:40",
+            "end": "12:40",
+            "stay": false,
+            "conflict": null
+          },
+          {
+            "id": "9245",
+            "name": "quán 71",
+            "start": "12:45",
+            "end": "13:45",
+            "slot": "lunch",
+            "stay": false,
+            "conflict": null
+          },
+          {
+            "id": "9302",
+            "name": "Mộc Trà",
+            "start": "14:00",
+            "end": "15:00",
+            "slot": "rest",
+            "stay": false,
+            "conflict": null
+          },
+          {
+            "id": "6918",
+            "name": "Hồ Đá Xanh",
+            "start": "15:12",
+            "end": "17:12",
+            "stay": false,
+            "conflict": null
+          },
+          {
+            "id": "9282",
+            "name": "9 Cảnh",
+            "start": "17:30",
+            "end": "18:30",
+            "slot": "dinner",
+            "stay": false,
+            "conflict": null
+          }
+        ]
+      }
+    ]
+  },
+  "assistant": {
+    "answer": "Nếu muốn tránh mưa, bạn có thể cân nhắc 3D World; đà lạt Milk; Bảo Tàng Lâm Đồng; Morning Windows Roastery & Coffee; Cascara Coffee & More. Đây là gợi ý theo loại địa điểm; cần xác nhận khu vực có mái che và giờ mở cửa trước khi đi.",
+    "places": [
+      "3D World",
+      "đà lạt Milk",
+      "Bảo Tàng Lâm Đồng",
+      "Morning Windows Roastery & Coffee",
+      "Cascara Coffee & More"
+    ]
+  }
+}

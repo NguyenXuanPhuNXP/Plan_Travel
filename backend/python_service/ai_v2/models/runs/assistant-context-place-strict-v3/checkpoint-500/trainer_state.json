@@ -1,0 +1,76 @@
+{
+  "best_metric": 0.006467805709689856,
+  "best_model_checkpoint": "C:\\New folder\\Plan_Travel\\backend\\python_service\\ai_v2\\models\\runs\\assistant-context-place-strict-v3\\checkpoint-500",
+  "epoch": 0.0364963503649635,
+  "eval_steps": 500,
+  "global_step": 500,
+  "is_hyper_param_search": false,
+  "is_local_process_zero": true,
+  "is_world_process_zero": true,
+  "log_history": [
+    {
+      "epoch": 0.0072992700729927005,
+      "grad_norm": 0.0023984850849956274,
+      "learning_rate": 2.615217391304348e-06,
+      "loss": 0.0032,
+      "step": 100
+    },
+    {
+      "epoch": 0.014598540145985401,
+      "grad_norm": 0.00037488259840756655,
+      "learning_rate": 1.9630434782608697e-06,
+      "loss": 0.0032,
+      "step": 200
+    },
+    {
+      "epoch": 0.021897810218978103,
+      "grad_norm": 0.17418888211250305,
+      "learning_rate": 1.3108695652173913e-06,
+      "loss": 0.0006,
+      "step": 300
+    },
+    {
+      "epoch": 0.029197080291970802,
+      "grad_norm": 0.019019922241568565,
+      "learning_rate": 6.586956521739131e-07,
+      "loss": 0.0021,
+      "step": 400
+    },
+    {
+      "epoch": 0.0364963503649635,
+      "grad_norm": 0.0002951660135295242,
+      "learning_rate": 1.3043478260869566e-08,
+      "loss": 0.0029,
+      "step": 500
+    },
+    {
+      "epoch": 0.0364963503649635,
+      "eval_loss": 0.006467805709689856,
+      "eval_runtime": 107.184,
+      "eval_samples_per_second": 2.332,
+      "eval_steps_per_second": 2.332,
+      "step": 500
+    }
+  ],
+  "logging_steps": 100,
+  "max_steps": 500,
+  "num_input_tokens_seen": 0,
+  "num_train_epochs": 1,
+  "save_steps": 500,
+  "stateful_callbacks": {
+    "TrainerControl": {
+      "args": {
+        "should_epoch_stop": false,
+        "should_evaluate": false,
+        "should_log": false,
+        "should_save": true,
+        "should_training_stop": true
+      },
+      "attributes": {}
+    }
+  },
+  "total_flos": 460820320919040.0,
+  "train_batch_size": 1,
+  "trial_name": null,
+  "trial_params": null
+}
