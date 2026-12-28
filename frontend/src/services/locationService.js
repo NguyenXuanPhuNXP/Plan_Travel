@@ -165,6 +165,7 @@ export const locationService = {
     return response.data?.newPlan || response.data;
   },
   optimizeAutoPlan: async payload => (await apiClient.post('/ai-v2/planner/optimize', payload, { timeout: 90000 })).data,
+  adjustAutoPlanToActualTime: async payload => (await apiClient.post('/ai-v2/planner/adjust-actual-time', payload, { timeout: 90000 })).data,
   getManualPlaceSuggestions: async payload => (await apiClient.post('/ai-v2/places/search', payload, { timeout: 30000 })).data,
   searchManualPlacesByImage: async payload => (await apiClient.post('/ai-v2/places/search-image', payload, { timeout: 30000 })).data,
   reviseTrip: async payload => (await apiClient.post('/ai-v2/planner/revise', payload, { timeout: 90000 })).data,
