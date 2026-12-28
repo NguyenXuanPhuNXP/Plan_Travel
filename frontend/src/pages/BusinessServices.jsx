@@ -51,7 +51,9 @@ function PaymentRecords({ payments, checking, onSync }) {
       {payment.name && <small>{payment.name} · {payment.email}</small>}
       {payment.status === 'review' && <small>{t('Đã nhận', 'Received')} {amounts.format(payment.receivedVnd)}</small>}
     </div>
-    <span className={`service-status service-status--${statuses[payment.status]}`}>{labels[payment.status]}</span>
+    {payment.roleRevoked && payment.status === 'pending'
+      ? <span className="service-status service-status--cancelled">{t('Đã ngừng sử dụng', 'Checkout withdrawn')}</span>
+      : <span className={`service-status service-status--${statuses[payment.status]}`}>{labels[payment.status]}</span>}
     {onSync && ['pending', 'review'].includes(payment.status) && <button type="button" disabled={checking} onClick={() => onSync(payment.orderCode)}>
       {t('Kiểm tra giao dịch', 'Check payment')}
     </button>}
@@ -162,18 +164,17 @@ export function BusinessProfileServices({ hasBusinessRole, paymentOrder }) {
             ? t('Xuất báo cáo hoạt động dạng CSV', 'Export activity reports as CSV')
             : t('Xem báo cáo hoạt động', 'View activity reports')}</li>
         </ul>
-        {plan.id === 'basic' && !data.canRegister && !roleRevoked && <button type="button" className="service-cta" disabled={busy || data.request?.status === 'pending'}
+        {plan.id === 'basic' && !data.canRegister && <button type="button" className="service-cta" disabled={busy || data.request?.status === 'pending'}
           onClick={() => updateRequest('/business/role', { plan: plan.id }, t('Không gửi được yêu cầu.', 'Could not submit your request.'))}>
-          {t('Gửi yêu cầu cấp vai trò', 'Request Business role')}
+          {roleRevoked ? t('Gửi yêu cầu cấp lại vai trò', 'Request Business role again') : t('Gửi yêu cầu cấp vai trò', 'Request Business role')}
         </button>}
-        {plan.id === 'advanced' && data.activePlan?.id !== 'advanced' && !roleRevoked && <button type="button" className="service-cta"
+        {plan.id === 'advanced' && data.activePlan?.id !== 'advanced' && <button type="button" className="service-cta"
           disabled={busy || !data.paymentEnabled || data.openPayment?.status === 'review'} onClick={checkout}>
           {data.openPayment?.status === 'pending' ? t('Tiếp tục thanh toán', 'Continue payment') : t('Thanh toán qua payOS', 'Pay with payOS')}
         </button>}
       </article>)}
     </div>}
-    {roleRevoked && <p className="service-note">{t('Hãy liên hệ Admin để được cấp lại quyền Business.', 'Contact an administrator to have the Business role restored.')}</p>}
-    {data && !roleRevoked && <p className="service-note">{data.paymentEnabled
+    {data && <p className="service-note">{data.paymentEnabled
       ? t('Gói Nâng cao được kích hoạt sau khi payOS xác nhận thanh toán. Hồ sơ đăng ký doanh nghiệp vẫn cần Admin duyệt.', 'payOS confirmation activates the Advanced plan. An administrator still reviews business applications.')
       : t('Thanh toán payOS tạm thời chưa khả dụng.', 'payOS payments are currently unavailable.')}</p>}
     {data && <div className="service-owned" aria-live="polite">

@@ -253,6 +253,9 @@ router.patch("/users/:id", asyncHandler(async (req, res) => {
             await tx.business_managers.updateMany({
                 where: { user_id: id, status: 'active' }, data: { status: 'suspended' }
             });
+            await tx.business_payments.updateMany({
+                where: { user_id: id, status: { not: 'paid' } }, data: { role_revoked: true }
+            });
             await tx.user_notifications.create({ data: {
                 user_id: id, type: 'business_role', title: 'Đã gỡ quyền Business', message
             } });

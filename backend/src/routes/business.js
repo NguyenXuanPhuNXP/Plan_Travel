@@ -59,7 +59,6 @@ router.post('/role', authenticate, requireRoles('user', 'business'), asyncHandle
     const user = await tx.users.findUnique({ where: { id: userId }, select: { role: true, is_active: true } });
     if (!user?.is_active || user.role !== 'user') fail(409, 'Tài khoản không thể gửi yêu cầu cấp vai trò Business.');
     const existing = await tx.business_role_requests.findUnique({ where: { user_id: userId } });
-    if (existing?.status === 'revoked') fail(403, 'Quyền Business đã bị gỡ. Hãy liên hệ Admin để được cấp lại.');
     if (existing?.status === 'pending' && existing.plan === plan) return existing;
     if (existing?.status === 'pending') fail(409, 'Tài khoản đã có yêu cầu đang chờ duyệt.');
     return tx.business_role_requests.upsert({
